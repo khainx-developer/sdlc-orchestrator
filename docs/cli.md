@@ -1,0 +1,98 @@
+# Command line reference
+
+Every `sdlc-orchestrator` command and setting. `sdlc-orchestrator --help` prints the same list. For what the settings mean see [configuration.md](configuration.md); for the overview see the [README](../README.md).
+
+## Set up a repo
+
+**Use the wizard.** `sdlc-orchestrator setup [--repo D:/work/ProjectA]` needs a terminal and asks plain questions in five steps:
+
+| Step | What it asks |
+|---|---|
+| 1. AI and model | Which platform (claude, copilot, cursor, custom), the model, and optionally a different model per kind of work (triage, analysis, coding, test, review) |
+| 2. Tests | The test command (it offers the one it detected) |
+| 3. Coding checks | Tests first, what to do about files outside the plan, a git worktree per task, a static analysis command (the dependency audit is detected from the lock file) |
+| 4. Pull requests | The CI gate (it can read the required checks from GitHub with your `gh` login), PR feedback, and database structure through a database MCP server |
+| 5. Review | Every change, current value next to the new one, then one confirmation. After that, an offer to install the agent for your chat tool |
+
+Setup is done only with the CLI; the chat agent can read the configuration but cannot change it. **Changing one thing later** does not need the wizard. The same code runs behind each command (omit `--repo` on `config set` for a global setting):
+
+```
+# register, list, unregister repos
+sdlc-orchestrator repos add D:/work/ProjectA
+sdlc-orchestrator repos list
+sdlc-orchestrator repos remove D:/work/ProjectA
+
+# optional: run a command at a workflow event (see docs/hooks.md)
+sdlc-orchestrator hooks add lint-first --event pre_transition --stage test --command "npm run lint" --repo D:/work/ProjectA
+
+# what is configured now
+sdlc-orchestrator config show --repo D:/work/ProjectA
+
+# which AI does the work (claude | copilot | cursor | a custom id) and with what model
+sdlc-orchestrator config set platform copilot --repo D:/work/ProjectA
+sdlc-orchestrator config set analysis_platform claude                 # read-only stages on another tool
+sdlc-orchestrator config set coding_platform copilot --repo D:/work/ProjectA
+sdlc-orchestrator model set gpt-6-luna --repo D:/work/ProjectA        # model for this repo (reset: model reset)
+sdlc-orchestrator config set analysis_model <strong-model> --repo D:/work/ProjectA   # a model per role: triage, analysis, coding, test, review
+sdlc-orchestrator config set coding_model <cheaper-model> --repo D:/work/ProjectA    # a role left unset uses the repo model, then the platform's
+sdlc-orchestrator model show --repo D:/work/ProjectA                  # what each role uses, and where it comes from
+
+# how tests run
+sdlc-orchestrator config set test_command "dotnet test App.sln" --repo D:/work/ProjectA
+sdlc-orchestrator config set static_analysis_command "semgrep --config auto --error" --repo D:/work/ProjectA   # security pass before the AI review (the dependency audit is detected)
+
+# run several stories in parallel: each task codes in its own git worktree (off by default)
+sdlc-orchestrator config set worktree true --repo D:/work/ProjectA
+sdlc-orchestrator config set worktree_setup "npm ci" --repo D:/work/ProjectA   # run once in each new worktree
+sdlc-orchestrator config set e2e_command "pnpm e2e" --repo D:/work/ProjectA     # enables the optional end-to-end step
+sdlc-orchestrator config set e2e_paths "e2e" --repo D:/work/ProjectA            # the only folders that step may write to
+sdlc-orchestrator config unset worktree --repo D:/work/ProjectA
+
+# checks on coding sessions
+sdlc-orchestrator config set tests_first true --repo D:/work/ProjectA          # write and freeze failing tests first
+sdlc-orchestrator config set scope_check fail --repo D:/work/ProjectA          # off | warn (default) | fail
+sdlc-orchestrator config set scope_allow "package-lock.json,docs/**" --repo D:/work/ProjectA
+
+# branch names (default story/{key}; {key} = Jira key, else task id)
+sdlc-orchestrator branch set "feature/{key}" --repo D:/work/ProjectA
+sdlc-orchestrator branch show
+```
+
+Settings take effect on the next dispatch. Every setting and its meaning: [docs/configuration.md](configuration.md) (worktrees, base branches, workspaces with several repos, independent review, routing).
+
+## Command reference
+
+```
+setup     [--repo <path>]      (the wizard: platform, models, tests, checks, CI gate, PR feedback, database structure; shows every change and writes only after you confirm)
+install   --target copilot-cli|claude|cursor|all [--repo <path>]... [--mode global|repo] [--platform p] [--dry-run]
+          also: --analysis-platform, --coding-platform, --test-command, --no-integrations, --jira-server, --github-server
+repos     list | add <path>... | remove <path>...
+config    show [--repo p] | set <key> <value> [--repo p] | unset <key> [--repo p] | add-project <p> | remove-project <p>
+model     show | set <name> --repo p | reset --repo p
+branch    show | set <pattern> [--repo p] | reset [--repo p]
+ui        [--port N] [--open]      (local dashboard: inbox, tasks, documents, cost, autopilot, approve and answer; --read-only for view only; see docs/dashboard.md)
+tasks     list | stats [--repo p] [--days N] [--json] | show <task_id|JIRA-KEY|PR#> [--stage plan] | remove <task_id> [--yes] [--with-children]
+dispatches usage [--task id] [--days N] | prune [--days N] [--yes]
+features  show [--repo p] | set <option>=on|off|default ... (--repo p | --global)      (optional lifecycle options, all off; see docs/configuration.md)
+atlassian set --repo p [--jira-project KEY] [--space KEY] [--root-page ID] | show [--repo p]
+docs      status [--repo p]
+ci        detect --repo p [--branch b] [--pr N] [--dry-run]      (read the checks GitHub requires on the base branch with your gh login, save them as ci_required_checks)
+hooks     list [--repo p] | add <name> --event e --command c [--repo p] [--stage a,b] [--timeout N] | remove <name> [--repo p] | log [--tail N]
+autopilot list | status | logs | enable | disable | start --repo p [--tasks a,b] [--hours N] [--max-dispatches N] | start --resume <run_id> | status | stop | report
+evals     check | run [--case name] [--platform p] [--model m] [--repeat N]
+knowledge claims | repair | check-module | freshness      (checks of knowledge pages against the code they cite)
+```
+
+`sdlc-orchestrator --help` has the full text. Settings keys for `config set`: `platform`, `analysis_platform`, `coding_platform`, `review_platform`, `model`, `triage_model`, `analysis_model`, `coding_model`, `test_model`, `review_model`, `retry_model`, `branch_pattern`, `test_command`, `dependency_audit_command`, `static_analysis_command`, `tests_first`, `scope_check`, `scope_allow`, `redact_secrets`, `e2e_command`, `e2e_paths`, `worktree`, `worktree_setup` (per repo, or global without `--repo`); `ci_required_checks`, `pr_feedback_authors` (per repo only); `default_platform`, `dispatch_timeout_minutes`, `dispatch_retention_days`, `platforms.<id>.model`, `autopilot.platform`, `autopilot.agent`, `autopilot.command`, `autopilot.interval_seconds`, `autopilot.tick_timeout_minutes` (global only).
+
+What `install` writes (copilot-cli and cursor never modify the repo; `--repo` only updates the orchestrator's config):
+
+| Target | Agent file | MCP servers |
+|---|---|---|
+| `copilot-cli` | `~/.copilot/agents/sdlc-orchestrator.agent.md` | `~/.copilot/mcp-config.json` |
+| `claude` | `~/.claude/agents/sdlc-orchestrator.md` | prints `claude mcp add` commands to run |
+| `cursor` | `~/.cursor/agents/sdlc-orchestrator.md` | `~/.cursor/mcp.json` |
+
+Existing MCP config files are merged and backed up as `.bak` (comments in them are not preserved). With `copilot-cli --repo`, the folder is added to Copilot CLI's `trustedFolders` so it can load that folder's `.mcp.json`; review a project's MCP server definitions before trusting it.
+
+**After pulling an update:** `npm run build`, then `sdlc-orchestrator install --target <tool>`, then open a new chat. An existing `policy.json` needs no edit: new fields have defaults.

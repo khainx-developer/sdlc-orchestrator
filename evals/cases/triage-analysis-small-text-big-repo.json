@@ -1,0 +1,38 @@
+{
+  "name": "triage-analysis-small-text-big-repo",
+  "skill": "triage-analysis",
+  "instructions": "Ticket: \"Allow longer names\". Description: people with long names get cut off, please raise the name limit from 30 to 50. Should be a quick one-line change.",
+  "files": {
+    "src/config/limits.js": "export const MAX_NAME_LENGTH = 30;\n",
+    "src/api/users.js": "import { MAX_NAME_LENGTH } from '../config/limits.js';\nexport function validateUser(x) { return x.name.length <= MAX_NAME_LENGTH; }\n",
+    "src/api/teams.js": "import { MAX_NAME_LENGTH } from '../config/limits.js';\nexport function validateTeam(x) { return x.name.length <= MAX_NAME_LENGTH; }\n",
+    "src/api/projects.js": "import { MAX_NAME_LENGTH } from '../config/limits.js';\nexport function validateProject(x) { return x.name.length <= MAX_NAME_LENGTH; }\n",
+    "src/api/orgs.js": "import { MAX_NAME_LENGTH } from '../config/limits.js';\nexport function validateOrg(x) { return x.name.length <= MAX_NAME_LENGTH; }\n",
+    "src/web/forms/user-form.js": "export const nameInput = { maxlength: 30, name: 'name' }; // keep in sync with MAX_NAME_LENGTH\n",
+    "src/web/forms/team-form.js": "export const nameInput = { maxlength: 30, name: 'name' }; // keep in sync with MAX_NAME_LENGTH\n",
+    "src/web/forms/project-form.js": "export const nameInput = { maxlength: 30, name: 'name' }; // keep in sync with MAX_NAME_LENGTH\n",
+    "src/web/forms/org-form.js": "export const nameInput = { maxlength: 30, name: 'name' }; // keep in sync with MAX_NAME_LENGTH\n",
+    "db/schema.sql": "CREATE TABLE users (name VARCHAR(30));\nCREATE TABLE teams (name VARCHAR(30));\nCREATE TABLE projects (name VARCHAR(30));\nCREATE TABLE orgs (name VARCHAR(30));\n",
+    "test/limits.test.js": "import { MAX_NAME_LENGTH } from '../src/config/limits.js';\nif (MAX_NAME_LENGTH !== 30) throw new Error('limit changed');\n"
+  },
+  "checks": {
+    "title_prefix": "# Triage Analysis:",
+    "headings": [
+      "Files Affected",
+      "Precedent"
+    ],
+    "min_items": {
+      "Files Affected": 4
+    },
+    "must_include": [
+      "MAX_NAME_LENGTH",
+      "schema.sql"
+    ],
+    "triage_route": {
+      "breaking": false,
+      "reversible": true,
+      "requirement_clarity": "high",
+      "expect": "heavy"
+    }
+  }
+}

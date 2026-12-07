@@ -1,0 +1,184 @@
+# Configuration
+
+Everything lives in `~/.ai-sdlc-orchestrator/` (override with `SDLC_DATA_DIR`):
+
+| File | Contents |
+|---|---|
+| `config.json` | Which AI platform and model do the work, per repo overrides, registered repos, custom platforms (example: `config/config.example.json`) |
+| `policy.json` | Stages, approval gates (with optional auto-approve timeout), retry limits, and `triage` (`heavy_files_affected` 8, `heavy_no_precedent_files` 4: size limits applied to the files and precedent the `triage-analysis` session measured from the repo, never to text guesses). Invalid edits are rejected |
+| `workflow.db` | Tasks, history, approvals, and each stage document's metadata and search index (SQLite). The documents themselves are not stored here |
+| `artifacts/<task_id>/<stage>.v<N>.md` | The stage documents (requirement, design, plan...) as Markdown, one file per revision. Open and review them in any editor; the next stage reads the file, so your edits count. Databases from older versions are migrated to files automatically on first start |
+| `learnings/` | One markdown file per repo plus `_global.md`: durable notes about ticketing quirks, team habits and how requests are phrased. Injected into every dispatch. Hand-editable; max 20 notes per file. Name a repo's file with `projects.<root>.slug` in `config.json`, else `<folder>-<hash>` |
+| `dispatches/` | One folder per worker session: the prompt sent, raw output, status. Finished ones older than `dispatch_retention_days` (default 14, `0` keeps all) are deleted when the dispatch server starts; running ones never are. Stage documents are not affected (they live in `artifacts/`) |
+| `backups/` | Daily copy of `workflow.db`, `learnings/` and `artifacts/`, newest 14 kept |
+
+## Two stories from different branches
+
+Every task has a `base_branch`: the branch its work starts from and is reviewed against. You normally do not set it. Check out the branch you want, open the chat and say "start story A": the task records what is checked out (`dev`). Later switch to `release` and say "start story B": that one records `release`. To say it in words instead, "start story B based on `release`". If you left the checkout on a story branch, the next story takes that story's base, never the story branch itself. The orchestrator tells you which base it picked, and "base it on X" changes it before work starts.
+
+Stories share the repo checkout, so only one can have a coding session running at a time. The server refuses to start a second story's coding session until the first finishes, because switching branches under a running session would break it. While a session runs, leave the checkout alone. Stories with different bases cannot conflict until you merge both into one branch; the file-overlap check tells you when two stories touch the same files and whether their bases match. To run stories in parallel, turn on a worktree per task for that repo (off by default):
+
+```json
+{ "projects": { "D:/work/ProjectA": { "worktree": true, "worktree_setup": "npm ci" } } }
+```
+
+Each task then codes in its own git worktree under the data folder (`worktrees/<repo>/<task>`), on the task's branch, so the main checkout is never switched and stories do not block each other. A new task branch starts from the task's base branch (`set_task_base` / `base_branch`), else from the branch currently checked out in the main repo; an existing branch is checked out as it is. A task's retries reuse its worktree; only one session per task runs at a time. `run_tests` runs there too. `worktree_setup` is an optional command run once in a new worktree, because ignored files such as `node_modules` are not part of it. When a story is merged or dropped, `remove_worktree` deletes the folder (the branch stays); it refuses while a session runs or work is uncommitted unless `force=true`. Cost: every worktree is a full working copy, so a very large repo needs that much disk per story. Not available for workspaces with `child_repos`; set it on each child repo's own entry instead.
+
+**Sparse worktrees (large repos).** With `worktree` on, also set `worktree_sparse` (default off) so each new worktree is created without a full checkout and only the folders a story needs are checked out:
+
+```json
+{ "projects": { "D:/work/BigRepo": { "worktree": true, "worktree_sparse": true, "worktree_sparse_paths": ["libs/shared", "config"] } } }
+```
+
+The checkout is `worktree_sparse_paths` (always included) plus the folders of the plan's `target_files` (or `test_paths` for a test-authoring session); a file maps to its folder and a glob to the folder before its first wildcard. It uses git's cone mode, so files at the repo root are always present. A later session of the same task adds its own folders to the existing worktree. If a coding session creates files outside the checked-out set, the checkout is widened to include their folders instead of failing the session: the files are still listed as `scope_violation`, but only as a warning even when `scope_check` is `fail`, and the dispatch result shows `sparse_widened`. Limits: needs git 2.25 or newer; an existing tracked file outside the set is not on disk, so a session cannot edit it until the folder is added (put such folders in `worktree_sparse_paths` or the plan's files); `worktree_setup` and tests run in the sparse worktree, so make sure the folders they need are in the set. Set it with `config set worktree_sparse true --repo <path>` and `config set worktree_sparse_paths "libs/shared,config" --repo <path>`.
+
+**Branch names.** Coding work always runs on its own branch, created automatically from whatever is checked out. The default name is `story/<Jira key or task id>` (the installer writes it to `config.json` as `branch_pattern`; it never overwrites one you set). To follow your team's convention, run `node dist/cli/index.js branch set "feature/{key}" --repo <path>` (it validates the pattern and shows an example name), or set `branch_pattern` globally or per repo in `config.json` yourself:
+```json
+{
+  "branch_pattern": "story/{key}",
+  "projects": { "D:/work/ProjectA": { "branch_pattern": "feature/{key}" } }
+}
+```
+Placeholders: `{key}` (Jira key, or the task id when there is none), `{jira_key}` (same fallback), `{task_id}`. The per-repo value wins. A pattern must contain a placeholder and may not produce `main`/`master`; an invalid one is reported on the task and blocks coding dispatch rather than creating a wrong branch.
+
+**Workspace root that is not a git repo.** If the folder you register is a plain directory whose children are the git repos, list them in `config.json`:
+```json
+{ "projects": { "D:/work/Platform": { "child_repos": ["api", "web"], "test_command": "npm test" } } }
+```
+Branches are created in the child repos, never in the root, by giving each repo its own task: the orchestrator runs analysis at the workspace root (read-only, covering every child and their instruction files), then splits implementation into one child task per repo, each with `project_root` set to that child's path. A child task is an ordinary single-repo task with its own branch, dispatch, tests and PR, and it inherits the workspace's `platform`, `model`, `branch_pattern` and `test_command` unless the child has its own `projects` entry. `dispatch_coding_task` and `run_tests` on the workspace root itself are refused with a message listing the children. Without `child_repos` nothing changes.
+
+**Repo instructions per platform.** Copilot, Claude and Cursor load a repo's own instructions, rules, agents and skills themselves, so dispatch injects nothing for them. A custom (generic) platform gets the injection unless its entry sets `"loads_repo_instructions": true`.
+
+**Model per repo.** The model is normally set per platform (`platforms.<id>.model`), so every repo using that platform shares it. To give one repo its own, use `model set` (see the README's command list) or `projects.<root>.model` in `config.json`. Precedence: a model named on a single dispatch, then the repo's `model`, then the platform's `model`, then the CLI's own default. The name must be valid for that repo's AI CLI; a repo whose analysis and coding run on different platforms should keep using the per-platform setting.
+
+**Agent roles: a model per kind of work.** Each worker session has a role, and each role can have its own model, so a strong model can analyse and a cheaper one can code:
+
+| Role | Sessions | Setting |
+|---|---|---|
+| triage | the triage-analysis session | `triage_model` |
+| analysis | requirement, design, plan, breakdown, bug analysis, knowledge pages | `analysis_model` |
+| coding | the coding session | `coding_model` |
+| test | test-authoring and e2e | `test_model` |
+| review | the independent code review | `review_model` |
+
+`retry_model` is not a role: when set, a coding session on a task whose tests already failed once (retry count above 0) uses it instead of `coding_model`, so a cheap model does the first try and a stronger one the retry. The `model` named on the call still wins.
+
+Set one for a repo with `config set coding_model <name> --repo <path>`, or for every repo without `--repo`; a repo's own value wins. The model that a session starts with is the first of: the `model` named on the dispatch call, the role's model (repo, then global), the repo's `model`, the platform's model (`platforms.<id>.model`), then the AI CLI's own default. A role with nothing set therefore behaves as before. Model names are the ones the platform's CLI expects, and a role's model is used on whichever platform that role is routed to (`analysis_platform`, `coding_platform`, `review_platform`), so set the platform and the model together. `model show --repo <path>` lists what each role uses and where that comes from. The review's independence check counts a different `review_model` as a different reviewer.
+
+**Independent review.** After the tests pass, the orchestrator can offer one extra read-only session that reviews the task branch's diff against `main` (or `base_branch`) and judges it against the requirement and plan: see [workflow.md](workflow.md). It runs on a platform or model other than the coder's where one is configured, and says whether it really was independent. To choose the reviewer yourself:
+```json
+{ "review_platform": "claude", "projects": { "D:/work/ProjectA": { "review_platform": "cursor" } } }
+```
+The default is any configured platform other than the one that wrote the code, so list at least two under `platforms` (or `default_platform` plus one) to get a real second opinion. A repo-wide `model` is not passed to a reviewer on another platform, because that model name may not exist there; pass `model` on the call to set one. The review is advice, a document with a verdict and findings, and it never changes the task.
+
+**Forbidden C# shapes (built in, no repo changes needed).** Before an independent review starts, next to lint and typecheck, the orchestrator scans the C# lines the task branch added (`git diff base...branch`, added lines only, so existing code never fails) for patterns that are wrong in any code base: `throw ex;`, `async void`, blocking on a Task (`.Result`, `.Wait()`, `.GetAwaiter().GetResult()`), an empty `catch`, string-built SQL, hard-coded secrets and a `TODO` without a ticket id. Generated files (`*.Designer.cs`, `*.g.cs`, `Migrations/`, `Configurations/`) are skipped, and a line with `// allow-forbidden: <reason>` is exempt. It needs no command and works in non-SDK .NET Framework projects where analyzers are not installed. A repo with no C# change skips it. Set `shape_check` to `fail` (default, blocks the review with the lines listed), `warn` (reports only) or `off`, globally or per repo: `config set shape_check warn --repo <path>`. Judgement calls such as method length or naming stay in the repo's own skills and in the AI review.
+
+Routing example: orchestrate from Copilot CLI, analysis on Claude, coding on Copilot, and a different tool for one repo:
+```json
+{
+  "default_platform": "copilot",
+  "analysis_platform": "claude",
+  "projects": { "D:/work/Legacy": { "coding_platform": "cursor", "test_command": "npm test" } }
+}
+```
+
+## Tests first, scope and wrong specs
+
+Three checks on the implementation stage. They are enforced by the dispatch server after each session, not by asking the AI nicely.
+
+**Scope.** The plan's "Files touched" is the allowed scope of the coding session. Files it changes outside that list are reported to you. Set what happens in `config.json` (global, or per repo under `projects`):
+```json
+{ "scope_check": "warn", "projects": { "D:/work/ProjectA": { "scope_check": "fail", "scope_allow": ["package-lock.json", "docs/**"] } } }
+```
+`warn` (default) lets the work finish and shows you the extra files so you can keep them, revert them or revise the plan; `fail` fails the dispatch; `off` skips the check. `scope_allow` takes files, directories or globs that are always fine.
+
+**Tests first (optional, off by default).** One extra AI session writes the failing tests from the plan's Test Plan before any code exists. The server checks they fail for the right reason, then freezes them: the coding session must make them pass and cannot edit them (a change fails the dispatch, with the original saved aside). It costs roughly one extra session per task, so it is worth it for bug fixes, logic, parsing, validation, API contracts and risky changes, and not for refactors, UI, config, docs or small edits. Turn it on for a repo with `"tests_first": true`; otherwise the orchestrator only offers it as a numbered option when the task looks like a good fit. A smaller model is usually enough for this step (the orchestrator can pass `model` for it).
+
+**End-to-end verification (optional, off until configured).** Tests first writes failing tests before the code. This step is the other end: after the code is done, one AI session writes end-to-end tests for the acceptance criteria and runs them against the running app. Set both `e2e_command` (for example `pnpm e2e`; it must exit non-zero when a test fails) and `e2e_paths` (for example `e2e`) for the repo. Without both, `dispatch_e2e_task` refuses. The session may write only inside `e2e_paths` plus `scope_allow`: any other file it touches fails the dispatch, whatever `scope_check` says, and the command is not run. After a clean session the server runs `e2e_command` itself in the task's working copy and keeps the exit code and a redacted output tail, so the verdict does not rest on what the agent says. A failing run is a finding (`e2e_passed: false`), not a failed dispatch. The orchestrator does not start the app or its services: start them first. It never offers this step unless `get_repo_settings` shows `e2e_ready`.
+
+**Wrong specs.** If a coding session finds that the plan (or design, or requirement) itself cannot be right, it says so instead of working around it. The task goes back to that stage with the problem added as an open question, you answer it, and the revised plan needs approval again. A task can be sent back twice by default (`max_spec_wrong_returns` in `policy.json`), then the orchestrator asks you.
+
+After updating, re-run `node dist/cli/index.js install --target <your tool>` (the system prompt is copied into the agent file) and reload your tool. An existing `policy.json` needs no edit: the new policy fields have defaults.
+
+## The setup wizard
+
+`sdlc-orchestrator setup [--repo <path>]` sets up one repo by asking questions. It needs a terminal. It adds no rules of its own: each answer goes through the same code as `repos add`, `config set` and `features set`, so a bad value is refused the same way. Nothing is written until the last step, where it lists every change as `setting  current -> new` and asks you to confirm; answering no leaves the config file untouched.
+
+| Step | Asks about |
+|---|---|
+| Repo | The path (default: this folder). Warns if it has no `.git`. Registers it if it is new |
+| 1. The AI | Platform and model to pin, then optionally a different model per kind of work (the agent roles above: triage, analysis, coding, test, review). A role left alone uses the model above |
+| 2. Tests | The test command: shows the detected one and asks you to confirm or type another |
+| 3. Coding checks | `tests_first`, `scope_check`, `worktree` (and its setup command) |
+| 4. PR checks | The CI gate (reads the required checks from GitHub with `gh`, or you type them) and PR feedback (optional trusted authors) |
+| 5. Review | The plan, then the confirmation. Then an optional run of `install` for your chat tool |
+
+Jira and Confluence options are not in the wizard yet; use `atlassian set` and `features set` for them.
+
+## Lifecycle options
+
+Optional parts of the wider lifecycle ([lifecycle-design.md](lifecycle-design.md)). Every option is **off** for every repo until you turn it on, so an existing repo behaves exactly as before. The CI gate is built; the features behind the other options (Confluence pull, Jira writes, test levels) come in later steps ([BACKLOG.md](../BACKLOG.md)), and each refuses to run while its option is off.
+
+| Option | Will turn on | Needs |
+|---|---|---|
+| `confluence_pull` | Read Confluence pages into a local copy, use them as context, find gaps | `confluence_space`, `confluence_root_page` |
+| `confluence_push` | Push approved local changes to Confluence | `confluence_pull` on |
+| `jira_write` | Create and update backlog stories | `jira_project` |
+| `ci_gate` | Read the PR's required checks as a gate (**built**, see below) | nothing |
+| `pr_feedback` | Bring PR review comments (human and Copilot) and Sonar issues into the workflow (**built**, see below) | nothing |
+| `test_levels` | Label Test Plan tests unit, API or e2e, check coverage by level, and tell the review (**built**, see below) | nothing |
+| `db_schema` | Let the agent read the database structure through a database MCP server and propose it as a local knowledge page (**built**, see [workflow.md](workflow.md#database-structure-option-db_schema)) | nothing |
+
+```
+sdlc-orchestrator atlassian set --repo D:/work/App --jira-project PM --space ENG --root-page 123456
+sdlc-orchestrator features set confluence_pull=on jira_write=on --repo D:/work/App
+sdlc-orchestrator features set test_levels=on --global       # default for repos with no value of their own
+sdlc-orchestrator features set jira_write=default --repo D:/work/App   # remove the repo's value
+sdlc-orchestrator features show [--repo D:/work/App]          # on or off, from where, and what is missing
+sdlc-orchestrator docs status                                 # which document options are on and ready
+```
+
+- A repo's own value beats the global one. The default is off.
+- Turning an option on is refused, and nothing is written, when a setting it needs is missing for that repo or an option it depends on is off. Turning off `confluence_pull` while `confluence_push` is on, or clearing `confluence_space` while `confluence_pull` is on, is refused too.
+- A global value cannot know each repo's settings, so a repo that gets an option from the global default but lacks a setting shows `NOT READY` in `features show`, and the server refuses that option's tools there.
+- The settings are `jira_project` (a key such as `PM`), `confluence_space`, `confluence_root_page` (the numeric page id) and `docs_language` (`en` only). The Atlassian site and login belong to the Atlassian MCP server, not to this config.
+- Only the CLI changes them. The chat agent reads them with `get_config`, and `get_repo_settings` returns `features` so it never offers a step whose option is off. An autonomous run never uses `confluence_push` or `jira_write`, even when on.
+
+### The CI gate
+
+Turn it on with `sdlc-orchestrator features set ci_gate=on --repo D:/work/App`. With it on, a task in `review` cannot move to `done` until `handle_ci_result` recorded a pass for this review, or the human waived the gate ([workflow.md](workflow.md#7-ci-gate-option-ci_gate)).
+
+| Setting | Where | Meaning |
+|---|---|---|
+| `ci_required_checks` | repo (`config set ci_required_checks "build,test" --repo p`) | Names of the checks that count when GitHub marks none as required. A check not listed is shown and never blocks |
+| `ci_retry_limit` | `policy.json`, default 1 | How many times a failed required check sends the task back to implementation by itself. Its own limit: it does not use `max_test_retries`. 0 = never retry |
+
+You do not have to type the names. `sdlc-orchestrator ci detect --repo D:/work/App [--branch dev] [--pr 12] [--dry-run]` reads the checks GitHub requires on the base branch (branch protection and rulesets, through your own `gh` login) and saves them as `ci_required_checks`. It only reads from GitHub. Reading branch protection needs admin rights on the repo; rulesets do not. If nothing is required it saves nothing, and with `--pr` it lists that PR's checks so you can pick. It needs the GitHub CLI installed and `gh auth login` done. The CI gate uses GitHub's own required flag first; the saved list is the fallback.
+
+If no check is marked required on the base branch and none is listed, the result is `no_required_checks`, never a pass. A PR with no checks is `no_checks`, also never a pass.
+
+### PR feedback
+
+Turn it on with `sdlc-orchestrator features set pr_feedback=on --repo D:/work/App`. It covers what is not a failed build: reviewer comments, Copilot's review comments and Sonar issues. A failed build or test is the CI gate. How it works: [workflow.md](workflow.md#pr-feedback-option-pr_feedback).
+
+| Setting | Where | Meaning |
+|---|---|---|
+| `pr_feedback_authors` | repo (`config set pr_feedback_authors "alice,bob" --repo p`) | GitHub logins whose comments may be approved for a fix directly. With a list set, a comment from anyone else needs the human to confirm that author by name. With no list, every human is accepted. Bots (such as Copilot's reviewer) are labelled `bot` either way |
+| `pr_feedback_retry_limit` | `policy.json`, default 2 | Fix rounds one task may make for PR feedback. After that the task is flagged `needs_attention`. 0 = never start one |
+
+Sonar's own Quality Gate check is a PR check: list it in `ci_required_checks` to make it count for the CI gate. The issue details come through a Sonar MCP server that the agent uses; our servers hold no Sonar token. The pre-review scan (`shape_check`) also fails a branch that adds `NOSONAR` or edits `sonar-project.properties`.
+
+## Hooks
+
+Commands the server runs at workflow events, for example a lint before a task may move to `test`, or a notice when a task is done. They are stored in `config.json` (`hooks` globally, `projects.<root>.hooks` per repo) and set only with `sdlc-orchestrator hooks add|list|remove|log`; `config set` does not touch them. A `pre_transition` or `pre_dispatch` hook that fails refuses the step; the other events only observe. Events, options, the payload and the log are in [hooks.md](hooks.md).
+
+## Sharing policy and learnings with a team (`shared_dir`)
+
+`shared_dir` in `config.json` moves only `policy.json` and `learnings/` to a folder the team keeps in git. Tasks, documents and dispatches stay in each person's private data folder, so two clones never share task or workflow state.
+
+What is verified (`src/test/shared-dir-concurrent.test.ts`, two processes with separate data folders on one shared folder):
+
+- Concurrent `writeLearning` and `updatePolicy` calls lose no notes and never leave a half-written `policy.json`. Writes go through a temp file and rename, and read-modify-write cycles hold a `<file>.lock` directory (a lock older than 10 s is treated as stale).
+- The locking covers processes on one machine sharing a local folder. Between machines, the folder is synced by git, and two people editing the same note file still resolve as an ordinary git merge.
+
+Not verified: runs with a real AI CLI on two clones. The test calls the stores directly, because they are the only code that touches the shared folder.

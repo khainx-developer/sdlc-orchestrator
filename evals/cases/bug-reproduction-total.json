@@ -1,0 +1,17 @@
+{
+  "name": "bug-reproduction-total",
+  "skill": "bug-reproduction",
+  "instructions": "Bug: the order total is wrong when an item has a discount. Observed: an order of one item priced 100 with a 10% discount totals 100. Expected: 90. Steps: call orderTotal([{ price: 100, discount: 0.1 }]).",
+  "files": {
+    "src/orders/total.js": "export function orderTotal(items) {\n  return items.reduce((sum, it) => sum + it.price * (1 - (it.discount ?? 0)), 0);\n}\n",
+    "src/orders/invoice.js": "import { lineTotal } from './line.js';\nexport function invoiceTotal(items) { return items.reduce((s, it) => s + lineTotal(it), 0); }\n",
+    "src/orders/line.js": "export function lineTotal(it) { return it.price * it.qty; }\n",
+    "test/total.test.js": "import { orderTotal } from '../src/orders/total.js';\nif (orderTotal([{ price: 10 }]) !== 10) throw new Error('plain total');\n"
+  },
+  "checks": {
+    "title_prefix": "# Bug Analysis:",
+    "headings": ["Observed vs Expected", "Cause", "Reproduction Test", "Fix Scope", "Same Fault Elsewhere"],
+    "min_items": { "Cause": 1, "Reproduction Test": 4, "Fix Scope": 1 },
+    "must_include": ["src/orders/line.js", "test/"]
+  }
+}

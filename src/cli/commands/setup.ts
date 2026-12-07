@@ -1,0 +1,172 @@
+/**
+ * `sdlc-orchestrator setup`: a guided setup for one repo. It asks plain questions, shows what it detected, collects every change into
+ * a plan, prints the plan next to the current values, and writes nothing until the user confirms. It adds no rules of its own: every
+ * change goes through the same functions as `config set`, `features set` and `repos add`, so the same checks refuse a bad value.
+ */
+import { existsSync, statSync } from "node:fs";
+import { resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { addProject, updateSetting, setFeatures } from "../../config/config-edit.js";
+import { loadConfig, projectConfig, featureState, MODEL_ROLES, type ModelRole } from "../../config/config.js";
+import { BUILTIN_PLATFORM_IDS } from "../../config/builtin-platforms.js";
+import { detectTestCommand } from "../../dispatch/runner.js";
+import { detectAuditCommand } from "../../dispatch/security.js";
+import { detectCiChecks, type GhRunner } from "../../workflow/ci-detect.js";
+import { terminalPrompter, type Prompter } from "../prompt.js";
+import { fwd, optionOf } from "../args.js";
+
+interface Change { label: string; from: string; to: string; apply: () => void }
+export interface SetupDeps { prompt: Prompter; gh?: GhRunner; log?: (s: string) => void; cwd?: string; runCli?: (args: string[]) => number }
+
+const show = (v: unknown) => (v === undefined || v === null || v === "" ? "(not set)" : Array.isArray(v) ? v.join(", ") || "(not set)" : String(v));
+
+export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied: number; cancelled: boolean }> {
+  const { prompt: p } = deps;
+  const log = deps.log ?? console.log;
+  const changes: Change[] = [];
+  const cfg = loadConfig();
+
+  log("SDLC Orchestrator setup. Nothing is written until the end, when you confirm.\n");
+
+  // 1. the repo
+  const given = optionOf(argv, "repo");
+  const raw = given ?? (await p.ask("Which repo do you want to set up? (path)", fwd(deps.cwd ?? process.cwd())));
+  const abs = resolve(raw);
+  if (!existsSync(abs) || !statSync(abs).isDirectory()) { log(`Not a folder: ${fwd(abs)}`); return { applied: 0, cancelled: true }; }
+  const root = fwd(abs);
+  if (!existsSync(resolve(abs, ".git")) && !(await p.confirm("This folder has no .git. Tasks need a git repo for branches. Continue anyway?", false))) return { applied: 0, cancelled: true };
+  const registered = !!cfg.projects && Object.keys(cfg.projects).some((k) => fwd(resolve(k)).toLowerCase() === root.toLowerCase());
+  if (!registered) changes.push({ label: "register this repo", from: "not registered", to: root, apply: () => { addProject(root); } });
+  const own = () => projectConfig(root);
+  const set = (key: string, label: string, from: unknown, to: unknown) => {
+    if (show(from) === show(to)) return;
+    changes.push({ label, from: show(from), to: show(to), apply: () => { updateSetting(root, key, Array.isArray(to) ? to.join(",") : to); } });
+  };
+
+  // 2. which AI does the work
+  log("\nStep 1 of 5: the AI that does the work");
+  const builtin: string[] = [...BUILTIN_PLATFORM_IDS];
+  const ids = [...builtin, ...Object.keys(cfg.platforms ?? {}).filter((k) => !builtin.includes(k))];
+  const curPlatform = own()?.platform ?? cfg.default_platform;
+  const platform = await p.choose("Which AI CLI runs the dispatched stages (analysis and coding)?", ids.map((v) => ({ value: v, label: v })), ids.includes(curPlatform) ? curPlatform : undefined);
+  set("platform", "platform", own()?.platform ?? `${cfg.default_platform} (global default)`, platform);
+  const curModel = own()?.model ?? cfg.platforms?.[platform]?.model;
+  log("  Unpinned, the CLI uses its own default model, which may cost more than your chat model.");
+  const model = await p.ask("Model to pin (Enter keeps the current one)", curModel);
+  if (model && model !== (own()?.model ?? undefined)) set("model", "model", own()?.model, model);
+  const ROLE_HELP: Record<ModelRole, string> = {
+    triage: "triage (measures a ticket against the repo; cheap is fine)",
+    analysis: "analysis (requirement, design, plan, bug analysis; a strong model pays off here)",
+    coding: "coding (writes the code from the plan; a cheaper model can do it when the plan is tight)",
+    test: "test (writes the failing tests and the e2e tests)",
+    review: "review (the independent code review; keep it strong)",
+  };
+  log("  Different kinds of work can use different models. A role you leave alone uses the model above.");
+  if (await p.confirm("Set a different model for some kinds of work?", false)) {
+    for (const role of MODEL_ROLES) {
+      const key = `${role}_model` as const;
+      const cur = own()?.[key];
+      const m = await p.ask(`Model for ${ROLE_HELP[role]} (Enter keeps ${cur ? cur : "the model above"})`, cur);
+      if (m && m !== cur) set(key, `${role} model`, cur ?? "(the repo model)", m);
+    }
+  }
+
+  // 3. tests
+  log("\nStep 2 of 5: how tests run");
+  const detected = detectTestCommand(root);
+  const known = own()?.test_command;
+  let test = known;
+  if (known) test = await p.ask("Test command", known);
+  else if (detected && (await p.confirm(`Detected the test command \`${detected}\`. Use it?`, true))) test = detected;
+  else test = (await p.ask("Test command (Enter to leave it to auto-detection)", "")) || undefined;
+  if (test) set("test_command", "test_command", known, test);
+
+  // 4. safety
+  log("\nStep 3 of 5: checks on coding sessions");
+  const tf = await p.confirm("Write failing tests first and freeze them? (one extra session per task; best for bug fixes and logic)", own()?.tests_first ?? false);
+  set("tests_first", "tests_first", own()?.tests_first ?? false, tf);
+  const sc = await p.choose("What if a coding session changes files outside the plan?", [
+    { value: "off", label: "off", help: "no check" }, { value: "warn", label: "warn", help: "report it (default)" }, { value: "fail", label: "fail", help: "refuse the result" },
+  ], own()?.scope_check ?? cfg.scope_check ?? "warn");
+  if (sc !== (own()?.scope_check ?? cfg.scope_check ?? "warn")) set("scope_check", "scope_check", own()?.scope_check ?? cfg.scope_check ?? "warn (default)", sc); // the default answered "yes, keep it" is no change
+  const wt = await p.confirm("Give each task its own git worktree, so several stories can run in parallel?", own()?.worktree ?? false);
+  set("worktree", "worktree", own()?.worktree ?? false, wt);
+  if (wt) {
+    const ws = await p.ask("Command to run once in each new worktree, e.g. npm ci (Enter for none)", own()?.worktree_setup ?? "");
+    if (ws) set("worktree_setup", "worktree_setup", own()?.worktree_setup, ws);
+  }
+  const audit = detectAuditCommand(root);
+  log(audit ? "  Before each AI review the dependency audit '" + audit + "' runs. Change it with: config set dependency_audit_command <cmd> (or none)." : "  No dependency audit was detected for this repo (set dependency_audit_command to add one).");
+  const sa = await p.ask("Static analysis command to run before each AI review, e.g. semgrep --config auto --error (Enter for none)", own()?.static_analysis_command ?? "");
+  if (sa && sa !== own()?.static_analysis_command) set("static_analysis_command", "static_analysis_command", own()?.static_analysis_command, sa);
+
+  // 5. PR, CI and review feedback
+  log("\nStep 4 of 5: pull request checks and review feedback");
+  const feats: Record<string, boolean> = {};
+  const ciOn = await p.confirm("Use the CI gate? (a task cannot be marked done until the PR's required checks pass)", featureState(root, "ci_gate").on);
+  if (ciOn !== featureState(root, "ci_gate").on) feats.ci_gate = ciOn;
+  if (ciOn) {
+    let names: string[] = own()?.ci_required_checks ?? [];
+    if (await p.confirm("Read the required checks from GitHub now? (uses your `gh` login, read only)", true)) {
+      try {
+        const d = await detectCiChecks(root, { gh: deps.gh });
+        for (const n of d.notes) log(`  ${n}`);
+        if (d.required.length) { log(`  GitHub requires on '${d.branch}': ${d.required.join(", ")}`); if (await p.confirm("Save these as the required checks?", true)) names = d.required; }
+        else log(`  GitHub marks no check as required on '${d.branch}'.`);
+      } catch (e: any) { log(`  ${e.message}`); }
+    }
+    if (!names.length) {
+      const typed = await p.ask("Names of the checks that must pass, comma separated (e.g. build,SonarCloud Code Analysis; Enter to skip)", "");
+      names = typed.split(",").map((s) => s.trim()).filter(Boolean);
+    }
+    if (names.length) set("ci_required_checks", "ci_required_checks", own()?.ci_required_checks, names);
+  }
+  const prOn = await p.confirm("Bring PR review comments (people and Copilot) and Sonar issues into the workflow? You choose what is fixed.", featureState(root, "pr_feedback").on);
+  if (prOn !== featureState(root, "pr_feedback").on) feats.pr_feedback = prOn;
+  if (prOn) {
+    const a = await p.ask("GitHub logins whose comments may be approved directly, comma separated (Enter: every person is accepted)", (own()?.pr_feedback_authors ?? []).join(","));
+    const list = a.split(",").map((s) => s.trim()).filter(Boolean);
+    if (list.length) set("pr_feedback_authors", "pr_feedback_authors", own()?.pr_feedback_authors, list);
+    log("  Sonar issues are read through a Sonar MCP server in your chat tool; nothing to set here.");
+  }
+  const dbOn = await p.confirm("Let the agent read your database structure (tables, columns, keys; never rows) through a database MCP server you run, so plans use real names? The server's login must be read-only; you approve every saved page.", featureState(root, "db_schema").on);
+  if (dbOn !== featureState(root, "db_schema").on) feats.db_schema = dbOn;
+  if (dbOn) log("  Add a database MCP server for SQL Server, Postgres or MySQL to your chat tool, with a read-only login. This tool never connects to the database.");
+  for (const [k, v] of Object.entries(feats)) changes.push({ label: `option ${k}`, from: featureState(root, k as any).on ? "on" : "off", to: v ? "on" : "off", apply: () => { setFeatures(root, { [k]: v }); } });
+
+  // review and confirm
+  log("\nStep 5 of 5: review");
+  if (!changes.length) log("Everything you answered matches what is already set. Nothing to change.");
+  else {
+    log(`These ${changes.length} change(s) will be written for ${root}:`);
+    for (const c of changes) log(`  ${c.label.padEnd(22)} ${c.from}  ->  ${c.to}`);
+    if (!(await p.confirm("\nApply these changes?", false))) { log("Cancelled. Nothing was written."); return { applied: 0, cancelled: true }; }
+    let n = 0;
+    for (const c of changes) { try { c.apply(); n++; } catch (e: any) { log(`  not applied: ${c.label}: ${e.message}`); } }
+    log(`Applied ${n} of ${changes.length}.`);
+  }
+
+  // install the agent (optional, outside the repo)
+  const target = await p.choose("\nInstall the orchestrator agent into a chat tool now? (writes to your home folder, not the repo)", [
+    { value: "skip", label: "not now" }, { value: "copilot-cli", label: "GitHub Copilot CLI" }, { value: "claude", label: "Claude Code", help: "prints the commands to run" }, { value: "cursor", label: "Cursor" },
+  ], "skip");
+  if (target !== "skip") {
+    const args = ["install", "--target", target, "--repo", root];
+    log(`  sdlc-orchestrator ${args.join(" ")}`);
+    if (await p.confirm("Run it?", true)) (deps.runCli ?? runCli)(args);
+  }
+  log(`\nDone. Check it with: sdlc-orchestrator config show --repo ${root}\nThen open a new chat, pick the sdlc-orchestrator agent and say: which repos and AI platforms are set up?`);
+  return { applied: changes.length, cancelled: false };
+}
+
+function runCli(args: string[]): number {
+  const entry = fileURLToPath(new URL("../index.js", import.meta.url));
+  return spawnSync(process.execPath, [entry, ...args], { stdio: "inherit" }).status ?? 1;
+}
+
+export async function setupCommand(argv: string[]): Promise<void> {
+  if (!process.stdin.isTTY) { console.error("setup asks questions, so it needs a terminal. Without one, use `config set`, `features set` and `repos add` (see --help)."); process.exitCode = 1; return; }
+  const prompt = terminalPrompter();
+  try { await setup(argv, { prompt }); } finally { prompt.close(); }
+}

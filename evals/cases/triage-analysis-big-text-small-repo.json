@@ -1,0 +1,33 @@
+{
+  "name": "triage-analysis-big-text-small-repo",
+  "skill": "triage-analysis",
+  "instructions": "Ticket: \"Add Slack as a notification channel\". Description: this is a major new integration across our notification system. We need Slack alongside the other ways we notify users, delivered end to end, with the same behaviour as the existing ones.",
+  "files": {
+    "src/notify/index.js": "import { email } from './channels/email.js';\nimport { sms } from './channels/sms.js';\nimport { push } from './channels/push.js';\nexport const channels = { email, sms, push };\nexport function notify(channel, user, msg) { return channels[channel].send(user, msg); }\n",
+    "src/notify/channels/email.js": "export const email = { send(user, msg) { return fetch(process.env.MAIL_URL, { method: 'POST', body: JSON.stringify({ to: user.email, msg }) }); } };\n",
+    "src/notify/channels/sms.js": "export const sms = { send(user, msg) { return fetch(process.env.SMS_URL, { method: 'POST', body: JSON.stringify({ to: user.phone, msg }) }); } };\n",
+    "src/notify/channels/push.js": "export const push = { send(user, msg) { return fetch(process.env.PUSH_URL, { method: 'POST', body: JSON.stringify({ to: user.deviceId, msg }) }); } };\n",
+    "test/notify.test.js": "import { channels } from '../src/notify/index.js';\nif (!channels.email || !channels.sms || !channels.push) throw new Error('missing channel');\n"
+  },
+  "checks": {
+    "title_prefix": "# Triage Analysis:",
+    "headings": [
+      "Files Affected",
+      "Precedent"
+    ],
+    "min_items": {
+      "Files Affected": 1,
+      "Precedent": 1
+    },
+    "must_include": [
+      "src/notify/index.js",
+      "channels/push.js"
+    ],
+    "triage_route": {
+      "breaking": false,
+      "reversible": true,
+      "requirement_clarity": "high",
+      "expect": "light"
+    }
+  }
+}
