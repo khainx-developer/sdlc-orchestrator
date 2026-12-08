@@ -57,6 +57,29 @@ The wizard registers the repo and asks which AI and model, how tests run, the co
 
 The dispatched model is a separate setting: every stage runs in its own CLI session with its own model and billing, so pin it in the wizard rather than let the CLI pick a costlier default. Try one small story first. Every command and setting: [docs/cli.md](docs/cli.md).
 
+Settings are stored in `~/.ai-sdlc-orchestrator/config.json`. An example that sends analysis and review to Claude and leaves everything else on Cursor:
+
+```json
+{
+  "default_platform": "cursor",
+  "platforms": {
+    "cursor": { "model": "composer-2.5" },
+    "claude": { "model": "claude-sonnet-5-5" }
+  },
+  "projects": {
+    "D:/work/ProjectA": {
+      "test_command": "npm test",
+      "worktree": true,
+      "triage":   { "platform": "claude", "model": "claude-sonnet-5-5" },
+      "analysis": { "platform": "claude", "model": "claude-sonnet-5-5" },
+      "review":   { "platform": "claude", "model": "claude-sonnet-5-5" }
+    }
+  }
+}
+```
+
+Each role (`triage`, `analysis`, `coding`, `test`, `review`) is set on its own. A role with no entry uses `default_platform` and that platform's model, so triage needs its own entry. The same from the CLI: `config set analysis.platform claude --repo D:/work/ProjectA`. Details: [docs/configuration.md](docs/configuration.md).
+
 ## Use it
 
 Talk naturally. Every reply ends with numbered options; answer with the number or the words.
