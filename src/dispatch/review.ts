@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { loadConfig, projectConfig } from "../config/config.js";
+import { rolePlatform } from "../config/config.js";
 import { latestDispatch } from "../stores/dispatch-store.js";
 
 const execFileP = promisify(execFile);
@@ -183,22 +183,20 @@ export interface ReviewChoice {
 }
 
 /**
- * Which platform reviews. Precedence: the platform named on the call, the repo's `review_platform`, the global
- * `review_platform`, then any configured platform other than the one that wrote the code, then the analysis platform.
- * `independent` says whether the result differs from the coder in platform or model.
+ * Which platform reviews. Precedence: the platform named on the call, the `review` role's platform (repo, then global; nested `review.platform` or flat `review_platform`),
+ * then `fallback` (the caller passes default_platform), like every other role. Nothing is picked automatically.
+ * `independent` only reports whether the result differs from the coder in platform or model; it never changes the choice.
  */
 export function chooseReviewer(a: { taskId: string; projectRoot: string; explicit?: string; model?: string; fallback: string }): ReviewChoice {
-  const cfg = loadConfig();
   const coded = latestDispatch(a.taskId, "coding");
   const coded_by = coded ? { platform: coded.platform, model: coded.model } : null;
-  const configured = projectConfig(a.projectRoot)?.review_platform ?? cfg.review_platform;
-  const others = [...new Set([cfg.default_platform, ...Object.keys(cfg.platforms)])].filter((p) => p !== coded?.platform);
-  const platform = a.explicit ?? configured ?? (coded ? others[0] : undefined) ?? a.fallback;
-  const via = a.explicit ? "named on the call" : configured ? "review_platform in config.json" : coded && others[0] ? "another configured platform" : "the analysis platform";
+  const configured = rolePlatform(a.projectRoot, "review");
+  const platform = a.explicit ?? configured ?? a.fallback;
+  const via = a.explicit ? "named on the call" : configured ? "the review role in config.json" : "the default platform";
   if (!coded) return { platform, independent: false, coded_by, reason: `No finished coding dispatch is recorded for this task, so independence cannot be checked. Reviewing on ${platform} (${via}).` };
   const otherPlatform = platform !== coded.platform;
   const otherModel = !!a.model && !!coded.model && a.model !== coded.model;
   const independent = otherPlatform || otherModel;
   const why = otherPlatform ? `reviewer ${platform} differs from coder ${coded.platform} (${via})` : otherModel ? `same platform ${platform}, but model ${a.model} differs from the coder's ${coded.model}` : `the reviewer is the same platform${coded.model ? ` and model (${coded.model})` : ""} as the coder`;
-  return { platform, independent, coded_by, reason: independent ? why : `NOT independent: ${why}. Set review_platform in config.json, or pass platform or model, to get a second opinion from something else.` };
+  return { platform, independent, coded_by, reason: independent ? why : `NOT independent: ${why}. Set review.platform in config.json (config set review.platform <id>), or pass platform or model, to get a second opinion from something else.` };
 }

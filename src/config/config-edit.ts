@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { dataDir, normRoot } from "../shared/paths.js";
 import { BUILTIN_PLATFORM_IDS } from "./builtin-platforms.js";
-import { HOOK_EVENTS, FEATURE_OPTIONS, FEATURE_NEEDS, type HookDef, type HookEvent, type FeatureOption } from "./config.js";
+import { HOOK_EVENTS, FEATURE_OPTIONS, FEATURE_NEEDS, MODEL_ROLES, type HookDef, type HookEvent, type FeatureOption } from "./config.js";
 
 /**
  * One place that edits config.json, used by both the CLI (`sdlc-orchestrator config ...`) and the MCP tools, so the two
@@ -24,7 +24,7 @@ export const PROJECT_SETTINGS: Record<string, Spec & { global?: boolean }> = {
   coding_model: { kind: "string", global: true, help: "model for coding sessions (default: the repo's model)" },
   test_model: { kind: "string", global: true, help: "model for the test-authoring and e2e sessions (default: the repo's model)" },
   retry_model: { kind: "string", global: true, help: "model for a coding session that retries after failed tests, e.g. a stronger one than coding_model (default: the coding model)" },
-  review_model: { kind: "string", global: true, help: "model for the independent code review (default: the repo's model on the coder's platform, else the platform's own)" },
+  review_model: { kind: "string", global: true, help: "model for the independent code review (default: the platform's own)" },
   branch_pattern: { kind: "branch_pattern", global: true, help: "task branch name, e.g. feature/{key}" },
   test_command: { kind: "string", help: "command that runs the repo's tests" },
   lint_command: { kind: "string", help: "lint command run before the AI code review (none = skip; default: detected)" },
@@ -62,6 +62,20 @@ export const AUTOPILOT_SETTINGS: Record<string, Spec> = {
   tick_timeout_minutes: { kind: "number", help: "one agent turn is stopped after this many minutes (default 30)" },
   max_concurrent_turns: { kind: "number", help: "turns run at once, only for tasks in repos with worktree on (default 1)" },
 };
+
+/** `<role>.platform` and `<role>.model`: the nested form of the role settings, per repo or global. Help text for `config show`. */
+export const ROLE_SETTINGS: Record<string, string> = Object.fromEntries(MODEL_ROLES.flatMap((r) => [
+  [`${r}.platform`, `platform for ${r} sessions (default: default_platform); 'default' = default_platform`],
+  [`${r}.model`, `model for ${r} sessions, as that platform's CLI expects it; 'default' = no ${r} model (the repo's model, then the platform's)`],
+]));
+
+/** A flat role key (analysis_model, review_platform...) written after a nested one would be silently overridden by it, so writing the flat key clears the nested field. */
+function clearNested(holder: any, key: string) {
+  const m = /^(triage|analysis|coding|test|review)_(platform|model)$/.exec(key);
+  if (!m || !holder?.[m[1]]) return;
+  delete holder[m[1]][m[2]];
+  if (!Object.keys(holder[m[1]]).length) delete holder[m[1]];
+}
 
 const configFile = () => process.env.SDLC_CONFIG ?? join(dataDir(), "config.json");
 
@@ -173,11 +187,34 @@ export function updateSetting(root: string | undefined, key: string, value: unkn
     writeRawConfig(cfg);
     return { scope: "global", key, value: cfg.autopilot?.[ap[1]] ?? null, unset };
   }
+  // <role>.platform / <role>.model: the nested role settings. 'default' (or 'null') is stored as null = use the default.
+  const rs = /^(triage|analysis|coding|test|review)\.(platform|model)$/.exec(key);
+  if (rs) {
+    const [, role, field] = rs;
+    let holder: any = cfg;
+    let scope = "global";
+    if (root) {
+      scope = projectKey(cfg, root);
+      if (!cfg.projects?.[scope]) throw new Error(`${scope} is not registered; add it first: sdlc-orchestrator repos add <path>`);
+      holder = cfg.projects[scope];
+    }
+    if (unset) {
+      if (holder[role]) { delete holder[role][field]; if (!Object.keys(holder[role]).length) delete holder[role]; }
+    } else {
+      const text = typeof value === "string" ? value.trim() : value;
+      const reset = text === "default" || text === "null";
+      const v = reset ? null : coerce(key, { kind: field === "platform" ? "platform" : "string", help: "" }, value, cfg);
+      holder[role] = { ...(holder[role] ?? {}), [field]: v };
+    }
+    writeRawConfig(cfg);
+    return { scope, key, value: holder[role]?.[field] ?? null, unset };
+  }
   if (root) {
     const spec = PROJECT_SETTINGS[key];
-    if (!spec) throw new Error(`'${key}' cannot be set per repo. Settable: ${Object.keys(PROJECT_SETTINGS).join(", ")}`);
+    if (!spec) throw new Error(`'${key}' cannot be set per repo. Settable: ${[...Object.keys(PROJECT_SETTINGS), ...Object.keys(ROLE_SETTINGS)].join(", ")}`);
     const pk = projectKey(cfg, root);
     if (!cfg.projects?.[pk]) throw new Error(`${pk} is not registered; add it first: sdlc-orchestrator repos add <path>`);
+    clearNested(cfg.projects[pk], key);
     if (unset) delete cfg.projects[pk][key];
     else cfg.projects[pk][key] = coerce(key, spec, value, cfg);
     writeRawConfig(cfg);
@@ -185,10 +222,11 @@ export function updateSetting(root: string | undefined, key: string, value: unkn
   }
   const spec = GLOBAL_ONLY_SETTINGS[key] ?? (PROJECT_SETTINGS[key]?.global ? PROJECT_SETTINGS[key] : undefined);
   if (!spec) {
-    const ok = [...Object.keys(GLOBAL_ONLY_SETTINGS), ...Object.entries(PROJECT_SETTINGS).filter(([, v]) => v.global).map(([k]) => k), "platforms.<id>.model"];
+    const ok = [...Object.keys(GLOBAL_ONLY_SETTINGS), ...Object.entries(PROJECT_SETTINGS).filter(([, v]) => v.global).map(([k]) => k), "platforms.<id>.model", ...Object.keys(ROLE_SETTINGS)];
     throw new Error(`'${key}' cannot be set globally. Settable: ${ok.join(", ")}`);
   }
   if (key === "default_platform" && unset) throw new Error("default_platform cannot be unset");
+  clearNested(cfg, key);
   if (unset) delete cfg[key]; else cfg[key] = coerce(key, spec, value, cfg);
   writeRawConfig(cfg);
   return { scope: "global", key, value: cfg[key] ?? null, unset };
@@ -315,12 +353,12 @@ export function describeConfig(root?: string) {
   const cfg = readRawConfig();
   const global: Record<string, unknown> = {};
   const globalKeys = [...Object.keys(GLOBAL_ONLY_SETTINGS), ...Object.entries(PROJECT_SETTINGS).filter(([, v]) => v.global).map(([k]) => k)];
-  for (const k of globalKeys) if (cfg[k] !== undefined) global[k] = cfg[k];
+  for (const k of [...globalKeys, ...MODEL_ROLES]) if (cfg[k] !== undefined) global[k] = cfg[k];
   const platforms = Object.fromEntries(Object.entries<any>(cfg.platforms ?? {}).map(([id, p]) => [id, { model: p?.model ?? null, command: p?.command ?? null }]));
   const want = root ? projectKey(cfg, root) : undefined;
   const projects = Object.fromEntries(Object.entries<any>(cfg.projects ?? {}).filter(([k]) => !want || k === want));
   if (cfg.autopilot) global.autopilot = cfg.autopilot;
   if (cfg.hooks?.length) global.hooks = cfg.hooks;
   if (cfg.features && Object.keys(cfg.features).length) global.features = cfg.features;
-  return { global, platforms, projects, autopilot_settings: Object.fromEntries(Object.entries(AUTOPILOT_SETTINGS).map(([k, v]) => [`autopilot.${k}`, v.help])), project_settings: Object.fromEntries(Object.entries(PROJECT_SETTINGS).map(([k, v]) => [k, v.help])) };
+  return { global, platforms, projects, autopilot_settings: Object.fromEntries(Object.entries(AUTOPILOT_SETTINGS).map(([k, v]) => [`autopilot.${k}`, v.help])), project_settings: { ...Object.fromEntries(Object.entries(PROJECT_SETTINGS).map(([k, v]) => [k, v.help])), ...ROLE_SETTINGS } };
 }

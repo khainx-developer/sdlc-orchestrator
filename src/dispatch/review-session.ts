@@ -51,7 +51,7 @@ ${pre.report}`,
   const testLevels = featureState(a.project_root, "test_levels").on ? coverageLines(a.context, criteria) : [];
   const dependencies = await dependencyChanges(workDir ?? a.project_root, diff.base, a.branch);
   const reviewModel = a.model ?? roleModel(a.project_root, "review");
-  const choice = chooseReviewer({ taskId: a.task_id, projectRoot: a.project_root, explicit: a.platform, model: reviewModel, fallback: pickPlatform("analysis", a.project_root) });
+  const choice = chooseReviewer({ taskId: a.task_id, projectRoot: a.project_root, explicit: a.platform, model: reviewModel, fallback: pickPlatform("analysis", a.project_root, undefined, "review") });
   const roots = a.additional_read_roots ?? [];
   const ctx = sessionContext({ projectRoot: a.project_root, platformId: choice.platform, extraReadRoots: roots, withRepoInstructions: true });
   // the repo-wide model belongs to the platform that usually works on it; on another platform it may not exist, so only an explicit model is passed there

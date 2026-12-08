@@ -34,7 +34,7 @@ sdlc-orchestrator config show [--repo <path>]                      everything co
 sdlc-orchestrator config add-project <path>                        register a repo
 sdlc-orchestrator config remove-project <path>
 sdlc-orchestrator config set <key> <value> [--repo <path>]         without --repo: a global setting. Keys: platform, analysis_platform, coding_platform,
-                                                                   review_platform, model, triage_model, analysis_model, coding_model, test_model, review_model, retry_model, branch_pattern, test_command, lint_command, typecheck_command, dependency_audit_command, static_analysis_command, tests_first, scope_check, shape_check,
+                                                                   review_platform, model, <role>.platform, <role>.model (role = triage|analysis|coding|test|review; 'default' resets one), triage_model, analysis_model, coding_model, test_model, review_model, retry_model, branch_pattern, test_command, lint_command, typecheck_command, dependency_audit_command, static_analysis_command, tests_first, scope_check, shape_check,
                                                                    scope_allow, redact_secrets, e2e_command, e2e_paths, ci_required_checks, pr_feedback_authors, worktree, worktree_setup (repo); default_platform,
                                                                    dispatch_timeout_minutes (global); platforms.<id>.model (global);
                                                                    autopilot.platform|agent|command|interval_seconds|tick_timeout_minutes|max_concurrent_turns (global)

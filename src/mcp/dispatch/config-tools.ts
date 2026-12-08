@@ -23,7 +23,7 @@ export function registerConfigTools(server: McpServer): void {
     () => run(() => {
       const cfg = loadConfig();
       return {
-        default_platform: cfg.default_platform, analysis_platform: cfg.analysis_platform ?? null, coding_platform: cfg.coding_platform ?? null,
+        default_platform: cfg.default_platform, analysis_platform: cfg.analysis?.platform ?? cfg.analysis_platform ?? null, coding_platform: cfg.coding?.platform ?? cfg.coding_platform ?? null, review_platform: cfg.review?.platform ?? cfg.review_platform ?? null,
         built_in: Object.values(PLATFORMS).filter((p) => p.id !== "generic").map((p) => ({ id: p.id, label: p.label, command: p.command, enforces_read_only: p.enforcesReadOnly })),
         custom: Object.keys(cfg.platforms).filter((k) => !PLATFORMS[k]),
       };

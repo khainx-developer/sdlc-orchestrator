@@ -1,14 +1,15 @@
-import { loadConfig, projectConfig, knowledgeInPrompts, repoInstructionsMax } from "../config/config.js";
+import { loadConfig, knowledgeInPrompts, repoInstructionsMax, rolePlatform, type ModelRole } from "../config/config.js";
 import { knowledgeIndex } from "../knowledge/index-block.js";
 import { learningsText } from "../stores/learnings.js";
 import { repoInstructionsText, loadsItself } from "./repo-instructions.js";
 import { projectRepos } from "./target.js";
 
-/** Precedence: explicit tool arg > per-project override > per-mode default > default_platform. */
-export function pickPlatform(mode: "analysis" | "coding", root: string, explicit?: string) {
-  const cfg = loadConfig();
-  const proj = projectConfig(root);
-  return explicit ?? (mode === "analysis" ? proj?.analysis_platform ?? proj?.platform ?? cfg.analysis_platform : proj?.coding_platform ?? proj?.platform ?? cfg.coding_platform) ?? cfg.default_platform;
+/**
+ * Precedence: explicit tool arg > the role's platform (nested `analysis.platform`, flat `analysis_platform`, repo then global; see rolePlatform) > default_platform.
+ * `role` defaults to the mode's own role; triage and test sessions pass theirs so they can be routed on their own.
+ */
+export function pickPlatform(mode: "analysis" | "coding", root: string, explicit?: string, role: ModelRole = mode) {
+  return explicit ?? rolePlatform(root, role) ?? loadConfig().default_platform;
 }
 
 /** The knowledge index for a worker prompt, plus the folder to add to its read-only roots. Empty when switched off or when there are no pages. */

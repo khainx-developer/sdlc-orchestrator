@@ -106,3 +106,76 @@ test("retry_model: a coding session after failed tests uses it, other roles and 
   assert.equal(modelFor(root, "coding", undefined, { retry: true }), "repo-strong", "the repo's value beats the global one");
   assert.equal(modelFor(root, "coding", "one-off", { retry: true }), "one-off");
 });
+
+test("nested roles: analysis: { platform, model } routes and picks the model; nested beats flat, repo beats global, null means the default platform", async () => {
+  const { rolePlatform, modelFor, roleModels } = await import("../config/config.js");
+  const { pickPlatform } = await import("../dispatch/context.js");
+  const root = "D:/work/NestedRepo";
+  writeFileSync(cfgPath, JSON.stringify({ default_platform: "cursor", platforms: { claude: {}, copilot: {}, cursor: {} }, projects: { [root]: {} } }));
+  assert.equal(pickPlatform("analysis", root), "cursor", "nothing set: the default platform");
+  assert.equal(pickPlatform("coding", root), "cursor");
+  updateSetting(root, "analysis.platform", "claude");
+  updateSetting(root, "analysis.model", "claude-sonnet-5-5");
+  assert.deepEqual(saved().projects[root].analysis, { platform: "claude", model: "claude-sonnet-5-5" });
+  assert.equal(pickPlatform("analysis", root), "claude");
+  assert.equal(pickPlatform("coding", root), "cursor", "coding keeps the default platform");
+  assert.equal(pickPlatform("analysis", root, undefined, "triage"), "cursor", "triage does not follow analysis: no setting of its own means the default platform");
+  assert.equal(pickPlatform("coding", root, undefined, "test"), "cursor");
+  assert.equal(pickPlatform("analysis", root, "copilot"), "copilot", "a platform on the call wins");
+  assert.equal(modelFor(root, "analysis"), "claude-sonnet-5-5");
+  assert.deepEqual(roleModels(root).analysis, { model: "claude-sonnet-5-5", from: "role (repo)" });
+
+  // each role stands alone; nested beats the flat key in the same layer
+  updateSetting(root, "triage.platform", "copilot");
+  assert.equal(pickPlatform("analysis", root, undefined, "triage"), "copilot");
+  const withFlat = saved();
+  withFlat.projects[root].analysis_platform = "cursor"; // as an older config file would have it
+  writeFileSync(cfgPath, JSON.stringify(withFlat));
+  assert.equal(pickPlatform("analysis", root), "claude", "nested analysis.platform beats flat analysis_platform");
+  delete withFlat.projects[root].analysis_platform;
+  writeFileSync(cfgPath, JSON.stringify(withFlat));
+
+  // repo beats global; an unset repo role inherits the global one; null (default) stops the search and means default_platform
+  updateSetting(undefined, "review.platform", "claude");
+  updateSetting(undefined, "review.model", "claude-sonnet-5-5");
+  assert.equal(rolePlatform(root, "review"), "claude", "inherits the global role");
+  assert.equal(modelFor(root, "review"), "claude-sonnet-5-5");
+  updateSetting(root, "review.platform", "default");
+  assert.equal(saved().projects[root].review.platform, null);
+  assert.equal(rolePlatform(root, "review"), "cursor", "null = the default platform, not the global role");
+  updateSetting(root, "review.platform", null);
+  assert.equal(rolePlatform(root, "review"), "claude", "unset goes back to the global role");
+  assert.equal(rolePlatform(root, "coding"), undefined, "nothing configured: the caller uses default_platform");
+
+  // flat keys still work, and the repo's `platform` still covers analysis and coding (but never review)
+  const other = "D:/work/FlatRepo";
+  writeFileSync(cfgPath, JSON.stringify({ default_platform: "claude", platforms: { claude: {}, cursor: {}, copilot: {} }, review_platform: "copilot", projects: { [other]: { platform: "cursor", analysis_model: "m" } } }));
+  assert.equal(pickPlatform("analysis", other), "cursor");
+  assert.equal(pickPlatform("coding", other), "cursor");
+  assert.equal(rolePlatform(other, "review"), "copilot", "the repo's platform does not set the reviewer");
+  assert.equal(modelFor(other, "analysis"), "m");
+});
+
+test("nested roles: set and unset validate and clean up", () => {
+  const root = "D:/work/NestedEdit";
+  writeFileSync(cfgPath, JSON.stringify({ default_platform: "cursor", platforms: {}, projects: { [root]: {} } }));
+  assert.throws(() => updateSetting(root, "analysis.platform", "nope"), /unknown platform/);
+  assert.throws(() => updateSetting(root, "analysis.colour", "x"), /cannot be set per repo/);
+  assert.throws(() => updateSetting("D:/work/Missing", "analysis.model", "x"), /not registered/);
+  updateSetting(root, "coding.model", "composer-2.5");
+  updateSetting(root, "coding.platform", "cursor");
+  updateSetting(root, "coding.model", null);
+  updateSetting(root, "coding.platform", null);
+  assert.equal(saved().projects[root].coding, undefined, "an emptied role is removed");
+  assert.ok("analysis.platform" in describeConfig(root).project_settings, "config show lists the nested keys");
+});
+
+test("writing a flat role key clears the nested field, so the newest write wins and is not silently overridden", () => {
+  const root = "D:/work/FlatVsNested";
+  writeFileSync(cfgPath, JSON.stringify({ default_platform: "cursor", platforms: { claude: {}, cursor: {} }, projects: { [root]: { analysis: { platform: "claude", model: "a" } } } }));
+  updateSetting(root, "analysis_model", "b");
+  assert.deepEqual(saved().projects[root].analysis, { platform: "claude" });
+  assert.equal(saved().projects[root].analysis_model, "b");
+  updateSetting(root, "analysis_platform", "cursor");
+  assert.equal(saved().projects[root].analysis, undefined, "an emptied nested role is removed");
+});

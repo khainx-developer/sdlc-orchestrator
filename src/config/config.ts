@@ -50,6 +50,16 @@ export interface HookDef {
   timeout_seconds?: number;
 }
 
+/**
+ * One agent role in its nested form: `"analysis": { "platform": "claude", "model": "claude-sonnet-5-5" }`.
+ * Both fields are optional. A field left out inherits (repo, then global, then the flat keys and the default platform);
+ * `null` means "use the default": for `platform` that is `default_platform`, for `model` no role model (the repo's model, then the platform's).
+ */
+export interface RoleConfig {
+  platform?: string | null;
+  model?: string | null;
+}
+
 export interface PlatformOverride {
   command?: string;
   extra_args?: string[];
@@ -121,8 +131,14 @@ export interface OrchestratorConfig {
     worktree_sparse?: boolean;
     /** folders (or files, whose folder is used) always checked out in a sparse worktree, e.g. shared libs and build config */
     worktree_sparse_paths?: string[];
-    /** platform for the independent code review of this repo's tasks; default: any configured platform other than the one that wrote the code */
+    /** platform for the independent code review of this repo's tasks; default: default_platform, like every other role */
     review_platform?: string;
+    /** nested form of the role settings above and below (see RoleConfig); where both are set, the nested one wins */
+    triage?: RoleConfig;
+    analysis?: RoleConfig;
+    coding?: RoleConfig;
+    test?: RoleConfig;
+    review?: RoleConfig;
     /** model per agent role (see MODEL_ROLES); a role without one uses `model`, then the platform's model, then the CLI's own default */
     triage_model?: string;
     analysis_model?: string;
@@ -171,6 +187,12 @@ export interface OrchestratorConfig {
   hooks?: HookDef[];
   /** default for repos with no value of their own for a lifecycle feature */
   features?: FeaturesConfig;
+  /** global defaults for the nested role settings; a repo's own value wins */
+  triage?: RoleConfig;
+  analysis?: RoleConfig;
+  coding?: RoleConfig;
+  test?: RoleConfig;
+  review?: RoleConfig;
   /** global default for projects.<root>.review_platform */
   review_platform?: string;
   /** global defaults for projects.<root>.<role>_model; a repo's own value wins */
@@ -255,10 +277,36 @@ export function childRepos(root: string): string[] {
 export const MODEL_ROLES = ["triage", "analysis", "coding", "test", "review"] as const;
 export type ModelRole = (typeof MODEL_ROLES)[number];
 
-/** The model set for a role: the repo's value, else the global one. Undefined when none is set. */
+/** One setting of one role in one layer (a repo entry or the global config): the nested form first, then the flat key. undefined = not set here. */
+function layerValue(e: any, role: ModelRole, field: "platform" | "model"): string | null | undefined {
+  const nested = e?.[role]?.[field];
+  if (nested !== undefined) return nested;
+  const flat = e?.[`${role}_${field}`];
+  return flat === undefined ? undefined : flat;
+}
+
+/**
+ * The platform configured for a role, or undefined when nothing is configured (the caller then uses default_platform).
+ * Every role stands alone: its own setting (nested, then flat key), then the repo's flat `platform` (not for review), then the same in the global config.
+ * A field that is `null` stops the search and means `default_platform`. A role never follows another one.
+ */
+export function rolePlatform(root: string, role: ModelRole): string | undefined {
+  const cfg = loadConfig();
+  const layer = (e: any, repo: boolean): string | null | undefined => {
+    const own = layerValue(e, role, "platform");
+    if (own !== undefined) return own;
+    return repo && role !== "review" ? e?.platform : undefined;
+  };
+  const repo = layer(projectConfig(root), true);
+  const v = repo !== undefined ? repo : layer(cfg, false);
+  return v === null ? cfg.default_platform : v || undefined;
+}
+
+/** The model set for a role: the repo's value, else the global one. Undefined when none is set (or when a layer says null). */
 export function roleModel(root: string, role: ModelRole): string | undefined {
-  const key = `${role}_model` as const;
-  return projectConfig(root)?.[key] || loadConfig()[key] || undefined;
+  const own = layerValue(projectConfig(root), role, "model");
+  if (own !== undefined) return own || undefined;
+  return layerValue(loadConfig(), role, "model") || undefined;
 }
 
 /**
@@ -275,8 +323,9 @@ export function roleModels(root: string): Record<ModelRole, { model: string | nu
   const own = projectConfig(root), cfg = loadConfig();
   const out = {} as ReturnType<typeof roleModels>;
   for (const r of MODEL_ROLES) {
-    const k = `${r}_model` as const;
-    out[r] = own?.[k] ? { model: own[k]!, from: "role (repo)" } : cfg[k] ? { model: cfg[k]!, from: "role (global)" } : own?.model ? { model: own.model, from: "repo model" } : { model: null, from: "default" };
+    const o = layerValue(own, r, "model"), g = layerValue(cfg, r, "model");
+    const fallback = own?.model ? { model: own.model, from: "repo model" as const } : { model: null, from: "default" as const };
+    out[r] = o ? { model: o, from: "role (repo)" } : o === null ? fallback : g ? { model: g, from: "role (global)" } : fallback;
   }
   return out;
 }

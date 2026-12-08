@@ -87,20 +87,25 @@ test("the review input carries the requirement and plan, the file list and the d
 
 // ---------- who reviews ----------
 
-test("the reviewer is another configured platform than the coder, and that is reported as independent", () => {
+test("with no review setting the reviewer is the default platform, like every other role; independence is reported, never forced", () => {
   seedCoding("d_a0000001", "T1", "claude", "m1", "2026-01-01T00:00:00Z");
-  const c = chooseReviewer({ taskId: "T1", projectRoot: repo, fallback: "claude" });
-  assert.equal(c.platform, "copilot");
-  assert.equal(c.independent, true);
-  assert.deepEqual(c.coded_by, { platform: "claude", model: "m1" });
-  assert.match(c.reason, /differs from coder claude/);
+  writeCfg({ platforms: { claude: {}, copilot: {}, cursor: {} } });
+  const other = chooseReviewer({ taskId: "T1", projectRoot: repo, fallback: "cursor" });
+  assert.equal(other.platform, "cursor", "no other platform is picked automatically");
+  assert.equal(other.independent, true, "the default platform differs from the coder claude");
+  assert.deepEqual(other.coded_by, { platform: "claude", model: "m1" });
+  assert.match(other.reason, /differs from coder claude \(the default platform\)/);
+  const same = chooseReviewer({ taskId: "T1", projectRoot: repo, fallback: "claude" });
+  assert.equal(same.platform, "claude");
+  assert.equal(same.independent, false, "same platform and model as the coder is flagged, not changed");
+  writeCfg();
 });
 
 test("the latest coding dispatch decides who the coder was", () => {
   seedCoding("d_a0000002", "T2", "claude", undefined, "2026-01-01T00:00:00Z");
   seedCoding("d_a0000003", "T2", "copilot", undefined, "2026-02-01T00:00:00Z");
   assert.equal(latestDispatch("T2", "coding")?.platform, "copilot");
-  assert.equal(chooseReviewer({ taskId: "T2", projectRoot: repo, fallback: "claude" }).platform, "claude");
+  assert.equal(chooseReviewer({ taskId: "T2", projectRoot: repo, fallback: "claude" }).coded_by?.platform, "copilot");
 });
 
 test("naming the coder's own platform is allowed but flagged as not independent, unless the model differs", () => {
@@ -124,13 +129,13 @@ test("review_platform in config wins over the automatic choice; a repo's value w
   writeCfg();
 });
 
-test("with nothing but the coder's platform available, the fallback is used and flagged; with no coding record independence cannot be judged", () => {
+test("a nested review role sets the reviewer; with no coding record independence cannot be judged", () => {
   seedCoding("d_a0000006", "T5", "claude", undefined, "2026-01-01T00:00:00Z");
+  writeCfg({ default_platform: "claude", platforms: { claude: {}, cursor: {} }, review: { platform: "cursor", model: "m" } });
+  const c = chooseReviewer({ taskId: "T5", projectRoot: repo, fallback: "claude" });
+  assert.equal(c.platform, "cursor");
+  assert.equal(c.independent, true);
   writeCfg({ default_platform: "claude", platforms: { claude: {} } });
-  const only = chooseReviewer({ taskId: "T5", projectRoot: repo, fallback: "claude" });
-  assert.equal(only.platform, "claude");
-  assert.equal(only.independent, false);
-  assert.match(only.reason, /NOT independent/);
   const none = chooseReviewer({ taskId: "T-none", projectRoot: repo, fallback: "claude" });
   assert.equal(none.independent, false);
   assert.match(none.reason, /independence cannot be checked/);

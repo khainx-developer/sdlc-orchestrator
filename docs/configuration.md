@@ -51,6 +51,27 @@ Branches are created in the child repos, never in the root, by giving each repo 
 
 **Model per repo.** The model is normally set per platform (`platforms.<id>.model`), so every repo using that platform shares it. To give one repo its own, use `model set` (see the README's command list) or `projects.<root>.model` in `config.json`. Precedence: a model named on a single dispatch, then the repo's `model`, then the platform's `model`, then the CLI's own default. The name must be valid for that repo's AI CLI; a repo whose analysis and coding run on different platforms should keep using the per-platform setting.
 
+**Nested roles: a platform and a model per kind of work.** The simplest way to route work. Each role is an object with an optional `platform` and `model`, in a repo or globally:
+```json
+{
+  "default_platform": "cursor",
+  "platforms": { "cursor": { "model": "composer-2.5" }, "claude": { "model": "claude-sonnet-5-5" } },
+  "projects": {
+    "D:/work/ProjectA": {
+      "analysis": { "platform": "claude", "model": "claude-sonnet-5-5" },
+      "review":   { "platform": "claude" }
+    }
+  }
+}
+```
+Here ProjectA codes and writes tests on Cursor (`default_platform`), and analyses, triages and reviews on Claude. Rules:
+- Roles are `triage`, `analysis`, `coding`, `test` and `review`. Each stands alone: a role you don't set uses `default_platform`, even when a related role (triage and analysis, test and coding) is customized.
+- A field left out inherits: the repo's value, then the global one, then the flat keys below, then `default_platform` (platform) or the platform's own model (model). A repo's `platform` still covers analysis and coding, never review.
+- `"platform": null` means "use `default_platform`" and stops the search, so a repo can opt out of a global role platform. `"model": null` means "no role model". `config set <role>.platform default` writes the `null`.
+- The model must be valid for the platform that role runs on. Put a model on a role only to differ from `platforms.<id>.model`; leave it out and a repo that changes a role's platform gets that platform's model.
+- The flat keys (`analysis_platform`, `analysis_model` and so on, described next) still work. Where both are set in the same place, the nested one wins.
+- CLI: `config set <role>.platform <id> --repo <path>`, `config set <role>.model <name> --repo <path>`, `config unset <role>.platform --repo <path>`. `model show --repo <path>` lists what each role runs on.
+
 **Agent roles: a model per kind of work.** Each worker session has a role, and each role can have its own model, so a strong model can analyse and a cheaper one can code:
 
 | Role | Sessions | Setting |
@@ -65,11 +86,11 @@ Branches are created in the child repos, never in the root, by giving each repo 
 
 Set one for a repo with `config set coding_model <name> --repo <path>`, or for every repo without `--repo`; a repo's own value wins. The model that a session starts with is the first of: the `model` named on the dispatch call, the role's model (repo, then global), the repo's `model`, the platform's model (`platforms.<id>.model`), then the AI CLI's own default. A role with nothing set therefore behaves as before. Model names are the ones the platform's CLI expects, and a role's model is used on whichever platform that role is routed to (`analysis_platform`, `coding_platform`, `review_platform`), so set the platform and the model together. `model show --repo <path>` lists what each role uses and where that comes from. The review's independence check counts a different `review_model` as a different reviewer.
 
-**Independent review.** After the tests pass, the orchestrator can offer one extra read-only session that reviews the task branch's diff against `main` (or `base_branch`) and judges it against the requirement and plan: see [workflow.md](workflow.md). It runs on a platform or model other than the coder's where one is configured, and says whether it really was independent. To choose the reviewer yourself:
+**Independent review.** After the tests pass, the orchestrator can offer one extra read-only session that reviews the task branch's diff against `main` (or `base_branch`) and judges it against the requirement and plan: see [workflow.md](workflow.md). Like every other role it runs on `default_platform` unless you set `review.platform` (nested or flat `review_platform`); nothing is picked automatically. It says whether it really was independent of the coder (a different platform or model), so set a different `review.platform` or `review.model` when you want a real second opinion. To choose the reviewer yourself:
 ```json
 { "review_platform": "claude", "projects": { "D:/work/ProjectA": { "review_platform": "cursor" } } }
 ```
-The default is any configured platform other than the one that wrote the code, so list at least two under `platforms` (or `default_platform` plus one) to get a real second opinion. A repo-wide `model` is not passed to a reviewer on another platform, because that model name may not exist there; pass `model` on the call to set one. The review is advice, a document with a verdict and findings, and it never changes the task.
+A repo-wide `model` is not passed to a reviewer on another platform, because that model name may not exist there; pass `model` on the call to set one. The review is advice, a document with a verdict and findings, and it never changes the task.
 
 **Forbidden C# shapes (built in, no repo changes needed).** Before an independent review starts, next to lint and typecheck, the orchestrator scans the C# lines the task branch added (`git diff base...branch`, added lines only, so existing code never fails) for patterns that are wrong in any code base: `throw ex;`, `async void`, blocking on a Task (`.Result`, `.Wait()`, `.GetAwaiter().GetResult()`), an empty `catch`, string-built SQL, hard-coded secrets and a `TODO` without a ticket id. Generated files (`*.Designer.cs`, `*.g.cs`, `Migrations/`, `Configurations/`) are skipped, and a line with `// allow-forbidden: <reason>` is exempt. It needs no command and works in non-SDK .NET Framework projects where analyzers are not installed. A repo with no C# change skips it. Set `shape_check` to `fail` (default, blocks the review with the lines listed), `warn` (reports only) or `off`, globally or per repo: `config set shape_check warn --repo <path>`. Judgement calls such as method length or naming stay in the repo's own skills and in the AI review.
 
@@ -107,7 +128,7 @@ After updating, re-run `node dist/cli/index.js install --target <your tool>` (th
 | Step | Asks about |
 |---|---|
 | Repo | The path (default: this folder). Warns if it has no `.git`. Registers it if it is new |
-| 1. The AI | Platform and model to pin, then optionally a different model per kind of work (the agent roles above: triage, analysis, coding, test, review). A role left alone uses the model above |
+| 1. The AI | Shows the default platform and model, then optionally a platform and a model per kind of work (the agent roles above: triage, analysis, coding, test, review). A role left alone uses `default_platform` and that platform's model; answering `default` clears a role you set earlier. It writes the nested `<role>.platform` and `<role>.model`, never a repo-wide platform or model |
 | 2. Tests | The test command: shows the detected one and asks you to confirm or type another |
 | 3. Coding checks | `tests_first`, `scope_check`, `worktree` (and its setup command) |
 | 4. PR checks | The CI gate (reads the required checks from GitHub with `gh`, or you type them) and PR feedback (optional trusted authors) |

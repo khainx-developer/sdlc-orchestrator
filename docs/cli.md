@@ -8,7 +8,7 @@ Every `sdlc-orchestrator` command and setting. `sdlc-orchestrator --help` prints
 
 | Step | What it asks |
 |---|---|
-| 1. AI and model | Which platform (claude, copilot, cursor, custom), the model, and optionally a different model per kind of work (triage, analysis, coding, test, review) |
+| 1. AI and model | Optionally, a platform and a model per kind of work (triage, analysis, coding, test, review). A role left alone uses `default_platform` and that platform's model; `default` clears a role you set earlier |
 | 2. Tests | The test command (it offers the one it detected) |
 | 3. Coding checks | Tests first, what to do about files outside the plan, a git worktree per task, a static analysis command (the dependency audit is detected from the lock file) |
 | 4. Pull requests | The CI gate (it can read the required checks from GitHub with your `gh` login), PR feedback, and database structure through a database MCP server |
@@ -35,6 +35,8 @@ sdlc-orchestrator config set coding_platform copilot --repo D:/work/ProjectA
 sdlc-orchestrator model set gpt-6-luna --repo D:/work/ProjectA        # model for this repo (reset: model reset)
 sdlc-orchestrator config set analysis_model <strong-model> --repo D:/work/ProjectA   # a model per role: triage, analysis, coding, test, review
 sdlc-orchestrator config set coding_model <cheaper-model> --repo D:/work/ProjectA    # a role left unset uses the repo model, then the platform's
+sdlc-orchestrator config set analysis.platform claude --repo D:/work/ProjectA          # nested form: a platform and model per role (triage, analysis, coding, test, review)
+sdlc-orchestrator config set analysis.model claude-sonnet-5-5 --repo D:/work/ProjectA  # 'default' instead of a value means: use the default platform / no role model
 sdlc-orchestrator model show --repo D:/work/ProjectA                  # what each role uses, and where it comes from
 
 # how tests run
@@ -83,7 +85,7 @@ evals     check | run [--case name] [--platform p] [--model m] [--repeat N]
 knowledge claims | repair | check-module | freshness      (checks of knowledge pages against the code they cite)
 ```
 
-`sdlc-orchestrator --help` has the full text. Settings keys for `config set`: `platform`, `analysis_platform`, `coding_platform`, `review_platform`, `model`, `triage_model`, `analysis_model`, `coding_model`, `test_model`, `review_model`, `retry_model`, `branch_pattern`, `test_command`, `dependency_audit_command`, `static_analysis_command`, `tests_first`, `scope_check`, `scope_allow`, `redact_secrets`, `e2e_command`, `e2e_paths`, `worktree`, `worktree_setup` (per repo, or global without `--repo`); `ci_required_checks`, `pr_feedback_authors` (per repo only); `default_platform`, `dispatch_timeout_minutes`, `dispatch_retention_days`, `platforms.<id>.model`, `autopilot.platform`, `autopilot.agent`, `autopilot.command`, `autopilot.interval_seconds`, `autopilot.tick_timeout_minutes` (global only).
+`sdlc-orchestrator --help` has the full text. Settings keys for `config set`: `<role>.platform` and `<role>.model` (role: `triage`, `analysis`, `coding`, `test`, `review`; `default` resets one; per repo, or global without `--repo`), `platform`, `analysis_platform`, `coding_platform`, `review_platform`, `model`, `triage_model`, `analysis_model`, `coding_model`, `test_model`, `review_model`, `retry_model`, `branch_pattern`, `test_command`, `dependency_audit_command`, `static_analysis_command`, `tests_first`, `scope_check`, `scope_allow`, `redact_secrets`, `e2e_command`, `e2e_paths`, `worktree`, `worktree_setup` (per repo, or global without `--repo`); `ci_required_checks`, `pr_feedback_authors` (per repo only); `default_platform`, `dispatch_timeout_minutes`, `dispatch_retention_days`, `platforms.<id>.model`, `autopilot.platform`, `autopilot.agent`, `autopilot.command`, `autopilot.interval_seconds`, `autopilot.tick_timeout_minutes` (global only).
 
 What `install` writes (copilot-cli and cursor never modify the repo; `--repo` only updates the orchestrator's config):
 

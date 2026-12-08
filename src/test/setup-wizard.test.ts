@@ -44,7 +44,8 @@ test("a full run asks plain questions, shows the plan, and writes everything onl
   resetConfig();
   const r = repo();
   const s = scripted([
-    "copilot", "gpt-6-luna", "",       // platform, model, no per-role models
+    "y",                               // customize some roles
+    "", "", "", "", "copilot", "gpt-6-luna", "", "", "", "", // triage, analysis, coding (copilot + model), test, review
     "y",                               // use the detected test command
     "y", "fail", "n", "",            // tests first, scope check, worktree, static analysis
     "y", "y", "y",                     // ci gate, read from GitHub, save the names
@@ -58,8 +59,9 @@ test("a full run asks plain questions, shows the plan, and writes everything onl
   assert.equal(res.cancelled, false);
   assert.equal(s.left(), 0, "every answer was used, so the questions were the ones expected");
   const p = projectConfig(r)!;
-  assert.equal(p.platform, "copilot");
-  assert.equal(p.model, "gpt-6-luna");
+  assert.deepEqual(p.coding, { platform: "copilot", model: "gpt-6-luna" });
+  assert.equal(p.platform, undefined, "no repo-wide platform is written: roles left alone use the default");
+  assert.equal(p.model, undefined);
   assert.equal(p.test_command, "npm test");
   assert.equal(p.tests_first, true);
   assert.equal(p.scope_check, "fail");
@@ -76,7 +78,7 @@ test("a full run asks plain questions, shows the plan, and writes everything onl
 test("saying no at the confirmation writes nothing, not even the repo registration", async () => {
   resetConfig();
   const r = repo();
-  const s = scripted(["copilot", "", "", "y", "", "", "", "", "n", "n", "n", "n"]);
+  const s = scripted(["n", "y", "", "", "", "", "n", "n", "n", "n"]);
   const before = readFileSync(cfgFile, "utf8");
   const res = await setup(["--repo", r], { prompt: s.prompt, log: () => {} });
   assert.equal(res.cancelled, true);
@@ -88,14 +90,14 @@ test("answers that match what is already set give no changes, and a missing gh f
   resetConfig();
   const r = repo();
   const missing = async () => ({ ok: false, stdout: "", stderr: "the GitHub CLI (gh) is not installed or not on PATH", missing: true });
-  const s = scripted(["claude", "", "", "y", "n", "warn", "n", "", "y", "y", "build, test", "n", "n", "y", "skip"]);
+  const s = scripted(["n", "y", "n", "warn", "n", "", "y", "y", "build, test", "n", "n", "y", "skip"]);
   const l = logs();
   await setup(["--repo", r], { prompt: s.prompt, gh: missing, log: l.log });
   assert.deepEqual(ciRequiredChecks(r), ["build", "test"]);
   assert.match(l.out.join("\n"), /GitHub CLI \(gh\) is not installed/);
   assert.equal(featureState(r, "pr_feedback").on, false);
   // run again with the same answers: the plan is empty
-  const s2 = scripted(["claude", "", "", "", "n", "warn", "n", "", "y", "n", "", "n", "n", "skip"]);
+  const s2 = scripted(["n", "", "n", "warn", "n", "", "y", "n", "", "n", "n", "skip"]);
   const l2 = logs();
   const res = await setup(["--repo", r], { prompt: s2.prompt, gh: missing, log: l2.log });
   assert.match(l2.out.join("\n"), /Nothing to change/);
@@ -115,18 +117,21 @@ test("the wizard can run the installer for a chosen chat tool, after a confirmat
   resetConfig();
   const r = repo();
   let ran: string[] = [];
-  const s = scripted(["claude", "", "", "y", "", "", "", "", "n", "n", "n", "y", "cursor", "y"]);
+  const s = scripted(["n", "y", "", "", "", "", "n", "n", "n", "y", "cursor", "y"]);
   await setup(["--repo", r], { prompt: s.prompt, log: () => {}, runCli: (a) => { ran = a; return 0; } });
   assert.equal(s.left(), 0);
   assert.deepEqual(ran, ["install", "--target", "cursor", "--repo", r]);
 });
 
-test("the wizard can set a model per role; roles left alone keep the repo model, and the plan lists each change", async () => {
+test("the wizard customizes only the roles you pick; the rest stay on the default and nothing repo-wide is written", async () => {
   resetConfig();
   const r = repo();
   const s = scripted([
-    "claude", "base-model", "y",       // platform, repo model, yes to per-role models
-    "", "strong", "cheap", "", "",     // triage (keep), analysis, coding, test (keep), review (keep)
+    "y",                               // customize some roles
+    "", "",                            // triage: default platform, no model
+    "claude", "strong",                // analysis
+    "", "cheap",                       // coding: default platform, cheap model
+    "", "", "", "",                    // test, review: untouched
     "y",                               // detected test command
     "", "", "", "",                    // coding checks: defaults, static analysis
     "n", "n", "n",                     // ci gate, pr feedback, database structure
@@ -135,18 +140,42 @@ test("the wizard can set a model per role; roles left alone keep the repo model,
   const l = logs();
   await setup(["--repo", r], { prompt: s.prompt, log: l.log });
   assert.equal(s.left(), 0);
-  const { roleModels } = await import("../config/config.js");
+  const { roleModels, rolePlatform } = await import("../config/config.js");
   const m = roleModels(r);
   assert.deepEqual([m.analysis, m.coding], [{ model: "strong", from: "role (repo)" }, { model: "cheap", from: "role (repo)" }]);
-  assert.deepEqual([m.triage.model, m.test.model, m.review.model], ["base-model", "base-model", "base-model"]);
-  assert.match(l.out.join("\n"), /analysis model\s+\(the repo model\)\s+->\s+strong/);
+  assert.deepEqual([m.triage.model, m.test.model, m.review.model], [null, null, null]);
+  assert.equal(rolePlatform(r, "analysis"), "claude");
+  assert.equal(rolePlatform(r, "triage"), undefined, "a role left alone has no platform of its own: the default applies");
+  assert.match(l.out.join("\n"), /analysis model\s+\(not set\)\s+->\s+strong/);
+});
+
+test("answering default clears a customized role, so it inherits the default again", async () => {
+  resetConfig();
+  const r = repo();
+  const { updateSetting } = await import("../config/config-edit.js");
+  const { rolePlatform } = await import("../config/config.js");
+  const { addProject } = await import("../config/config-edit.js");
+  addProject(r);
+  updateSetting(r, "analysis.platform", "claude");
+  updateSetting(r, "analysis.model", "strong");
+  const s = scripted([
+    "y",
+    "", "",                            // triage
+    "default", "default",              // analysis: back to the default platform, model cleared
+    "", "", "", "", "", "",            // coding, test, review
+    "y", "", "", "", "", "n", "n", "n", "y", "skip",
+  ]);
+  await setup(["--repo", r], { prompt: s.prompt, log: () => {} });
+  assert.equal(s.left(), 0);
+  assert.equal(projectConfig(r)!.analysis, undefined, "an emptied role is removed");
+  assert.equal(rolePlatform(r, "analysis"), undefined);
 });
 
 test("the wizard stores a static analysis command and names the detected dependency audit", async () => {
   resetConfig();
   const r = repo();
   writeFileSync(join(r, "package-lock.json"), "{}");
-  const s = scripted(["claude", "", "", "y", "", "", "", "semgrep --config auto --error", "n", "n", "n", "y", "skip"]);
+  const s = scripted(["n", "y", "", "", "", "semgrep --config auto --error", "n", "n", "n", "y", "skip"]);
   const l = logs();
   await setup(["--repo", r], { prompt: s.prompt, log: l.log });
   assert.equal(s.left(), 0);

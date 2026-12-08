@@ -7,7 +7,7 @@ import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { addProject, updateSetting, setFeatures } from "../../config/config-edit.js";
+import { addProject, updateSetting, setFeatures, PROJECT_SETTINGS } from "../../config/config-edit.js";
 import { loadConfig, projectConfig, featureState, MODEL_ROLES, type ModelRole } from "../../config/config.js";
 import { BUILTIN_PLATFORM_IDS } from "../../config/builtin-platforms.js";
 import { detectTestCommand } from "../../dispatch/runner.js";
@@ -48,27 +48,35 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
   log("\nStep 1 of 5: the AI that does the work");
   const builtin: string[] = [...BUILTIN_PLATFORM_IDS];
   const ids = [...builtin, ...Object.keys(cfg.platforms ?? {}).filter((k) => !builtin.includes(k))];
-  const curPlatform = own()?.platform ?? cfg.default_platform;
-  const platform = await p.choose("Which AI CLI runs the dispatched stages (analysis and coding)?", ids.map((v) => ({ value: v, label: v })), ids.includes(curPlatform) ? curPlatform : undefined);
-  set("platform", "platform", own()?.platform ?? `${cfg.default_platform} (global default)`, platform);
-  const curModel = own()?.model ?? cfg.platforms?.[platform]?.model;
-  log("  Unpinned, the CLI uses its own default model, which may cost more than your chat model.");
-  const model = await p.ask("Model to pin (Enter keeps the current one)", curModel);
-  if (model && model !== (own()?.model ?? undefined)) set("model", "model", own()?.model, model);
+  const dp = cfg.default_platform;
+  log(`  Every kind of work runs on the default platform (${dp}, model ${cfg.platforms?.[dp]?.model ?? "its CLI default"}) unless you customize it. Customize only what needs another platform or a stronger model.`);
   const ROLE_HELP: Record<ModelRole, string> = {
-    triage: "triage (measures a ticket against the repo; cheap is fine)",
+    triage: "triage (measures a ticket against the repo; a small model is fine)",
     analysis: "analysis (requirement, design, plan, bug analysis; a strong model pays off here)",
-    coding: "coding (writes the code from the plan; a cheaper model can do it when the plan is tight)",
+    coding: "coding (writes the code from the plan)",
     test: "test (writes the failing tests and the e2e tests)",
-    review: "review (the independent code review; keep it strong)",
+    review: "review (the code review; a different platform or model than the coder gives a real second opinion)",
   };
-  log("  Different kinds of work can use different models. A role you leave alone uses the model above.");
-  if (await p.confirm("Set a different model for some kinds of work?", false)) {
+  const roleNow = (role: ModelRole) => {
+    const o = own() as any;
+    return { platform: (o?.[role]?.platform ?? o?.[`${role}_platform`] ?? undefined) as string | undefined, model: (o?.[role]?.model ?? o?.[`${role}_model`] ?? undefined) as string | undefined };
+  };
+  /** set a role field, or (to undefined) clear it so the role inherits the default again; clears the older flat key too */
+  const setRole = (role: ModelRole, field: "platform" | "model", from: string | undefined, to: string | undefined) => {
+    const key = `${role}.${field}`;
+    if (to === undefined) {
+      if (from === undefined) return;
+      changes.push({ label: `${role} ${field}`, from: show(from), to: "(default)", apply: () => { updateSetting(root, key, null); const flat = `${role}_${field}`; if (PROJECT_SETTINGS[flat]) updateSetting(root, flat, null); } });
+    } else set(key, `${role} ${field}`, from, to);
+  };
+  if (await p.confirm("Customize some kinds of work (platform or model per role)?", MODEL_ROLES.some((r) => roleNow(r).platform || roleNow(r).model))) {
     for (const role of MODEL_ROLES) {
-      const key = `${role}_model` as const;
-      const cur = own()?.[key];
-      const m = await p.ask(`Model for ${ROLE_HELP[role]} (Enter keeps ${cur ? cur : "the model above"})`, cur);
-      if (m && m !== cur) set(key, `${role} model`, cur ?? "(the repo model)", m);
+      const cur = roleNow(role);
+      const pl = await p.choose(`Platform for ${ROLE_HELP[role]}`, [{ value: "default", label: `default (${dp})` }, ...ids.map((v) => ({ value: v, label: v }))], cur.platform ?? "default");
+      const platform = pl === "default" ? undefined : pl;
+      setRole(role, "platform", cur.platform, platform);
+      const m = await p.ask(`Model for ${role} (Enter keeps ${cur.model ?? "the platform's model"}; type default to clear it)`, cur.model);
+      setRole(role, "model", cur.model, m === "default" ? undefined : m || undefined);
     }
   }
 

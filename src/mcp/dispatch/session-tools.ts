@@ -30,14 +30,14 @@ export function registerSessionTools(server: McpServer): void {
     "dispatch_analysis_task",
     "Start a READ-ONLY session on the chosen AI platform running a stage skill (requirement-analysis, task-breakdown, design-analysis, plan-creation). Knowledge pages: when the user names a folder or module, dispatch a worker with skill module-analysis (or conventions, domain-rules, decision-mining), task_id and stage \"knowledge\", and the folder in instructions; never survey the repository on your own initiative. Returns a dispatch_id immediately; poll get_dispatch_result. The result's `artifact` field is the clean stage document; store it with record_stage_artifact(dispatch_id=...) rather than copying the text (skill_version and platform are recorded from the dispatch).",
     {
-      task_id: z.string(), project_root: z.string(), stage: z.string(), skill: z.string(), instructions: z.string(),
+      task_id: z.string(), project_root: z.string(), stage: z.string().optional().describe("informational only (the workflow stage this call belongs to); the server does not need it"), skill: z.string(), instructions: z.string(),
       additional_read_roots: z.array(z.string()).optional(), platform: platformArg, override_budget: overrideBudgetArg, model: z.string().optional().describe("one-off override of projects.<root>.model and platforms.<id>.model"),
     },
     (a) => run(async () => {
       const cfg = loadConfig();
       const skill = loadSkill(a.skill, cfg.skills_dir ?? bundledSkillsDir);
       const roots = a.additional_read_roots ?? [];
-      const platformId = pickPlatform("analysis", a.project_root, a.platform ?? undefined);
+      const platformId = pickPlatform("analysis", a.project_root, a.platform ?? undefined, a.skill === "triage-analysis" ? "triage" : "analysis");
       const ctx = sessionContext({ projectRoot: a.project_root, platformId, extraReadRoots: roots, withRepoInstructions: true }); // a workspace's analysis runs at its root and may read every child
       const m = await startAgentDispatch({
         kind: "analysis", overrideBudget: a.override_budget, task_id: a.task_id, platformId, skill_version: skill.version, repos: ctx.repos, repoInstructions: ctx.repoInstructionsMode,
@@ -86,7 +86,7 @@ export function registerSessionTools(server: McpServer): void {
       const roots = a.additional_read_roots ?? [];
       const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots });
       const m = await startAgentDispatch({
-        workDir: workDir === a.project_root ? undefined : workDir, kind: "test-authoring", overrideBudget: a.override_budget, task_id: a.task_id, platformId: pickPlatform("coding", a.project_root, a.platform ?? undefined), branch: a.branch, testPaths: a.test_paths,
+        workDir: workDir === a.project_root ? undefined : workDir, kind: "test-authoring", overrideBudget: a.override_budget, task_id: a.task_id, platformId: pickPlatform("coding", a.project_root, a.platform ?? undefined, "test"), branch: a.branch, testPaths: a.test_paths,
         req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: modelFor(a.project_root, "test", a.model), prompt: testAuthoringPrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, testPaths: a.test_paths, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
       });
       return { dispatch_id: m.dispatch_id, platform: m.platform, branch: a.branch, status: m.status, worktree: m.worktree };
@@ -111,7 +111,7 @@ export function registerSessionTools(server: McpServer): void {
       const roots = a.additional_read_roots ?? [];
       const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots });
       const m = await startAgentDispatch({
-        workDir: workDir === a.project_root ? undefined : workDir, kind: "e2e", overrideBudget: a.override_budget, task_id: a.task_id, platformId: pickPlatform("coding", a.project_root, a.platform ?? undefined), branch: a.branch, e2ePaths: e2e.paths, e2eCommand: e2e.command,
+        workDir: workDir === a.project_root ? undefined : workDir, kind: "e2e", overrideBudget: a.override_budget, task_id: a.task_id, platformId: pickPlatform("coding", a.project_root, a.platform ?? undefined, "test"), branch: a.branch, e2ePaths: e2e.paths, e2eCommand: e2e.command,
         req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: modelFor(a.project_root, "test", a.model), prompt: e2ePrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, e2ePaths: e2e.paths, e2eCommand: e2e.command, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
       });
       return { dispatch_id: m.dispatch_id, platform: m.platform, branch: a.branch, status: m.status, worktree: m.worktree, e2e_paths: e2e.paths };
@@ -122,7 +122,7 @@ export function registerSessionTools(server: McpServer): void {
     "dispatch_coding_task",
     "Start a read+write coding session on the chosen AI platform, on the task's branch (created if missing; never main). The session follows the repo's own agent/skill conventions. `target_files` is the plan's allowed scope: files this session touches outside it come back as scope_violation (a warning unless the repo's scope_check is fail). Pass frozen_from_dispatch after a test-authoring step: those tests are frozen and editing one fails the dispatch (frozen_test_violation). For a task of kind bug the server refuses until the reproduction is recorded (record_bug_reproduction, or record_cannot_reproduce by the human's word), freezes the recorded test itself, requires target_files and forces scope_check to fail. If the session finds the plan itself is wrong it returns spec_wrong + spec_issue: hand that to report_spec_wrong (workflow-state), do not retry. Returns a dispatch_id immediately; poll get_dispatch_result.",
     {
-      task_id: z.string(), project_root: z.string(), stage: z.string(), branch: z.string().describe("use `branch` from get_task_state (named by branch_pattern in config.json, default story/{key}); if get_task_state shows branch_error, report it instead of dispatching"),
+      task_id: z.string(), project_root: z.string(), stage: z.string().optional().describe("informational only (the workflow stage this call belongs to); the server does not need it"), branch: z.string().describe("use `branch` from get_task_state (named by branch_pattern in config.json, default story/{key}); if get_task_state shows branch_error, report it instead of dispatching"),
       instructions: z.string(), target_files: z.array(z.string()).optional().describe("the plan's 'Files touched': files, directories or globs this session may change"),
       additional_read_roots: z.array(z.string()).optional(),
       base_branch: baseArg,

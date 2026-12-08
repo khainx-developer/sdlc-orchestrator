@@ -2,7 +2,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fwd, readRawConfig } from "../args.js";
-import { branchName, DEFAULT_BRANCH_PATTERN, roleModels, MODEL_ROLES } from "../../config/config.js";
+import { branchName, DEFAULT_BRANCH_PATTERN, roleModels, rolePlatform, MODEL_ROLES } from "../../config/config.js";
 import * as ce from "../../config/config-edit.js";
 
 export function reposCommand(a: string[]): void {
@@ -39,9 +39,12 @@ export function modelCommand(a: string[]): void {
     for (const [k, v] of rows) {
       console.log(`${k}: ${v?.model ?? `(platform default, ${platformOf(v)}: ${cfg.platforms?.[platformOf(v)]?.model ?? "CLI default"})`}`);
       const roles = roleModels(k);
-      for (const r of MODEL_ROLES) console.log(`  ${r.padEnd(9)} ${roles[r].model ?? "(platform default)"}  [${roles[r].from}]`);
+      for (const r of MODEL_ROLES) {
+        const plat = rolePlatform(k, r) ?? cfg.default_platform;
+        console.log(`  ${r.padEnd(9)} ${plat}: ${roles[r].model ?? `${cfg.platforms?.[plat]?.model ?? "CLI default"} (platform model)`}  [${roles[r].from}]`);
+      }
     }
-    console.log("Set one with: config set <role>_model <name> --repo <path>   (roles: " + MODEL_ROLES.join(", ") + "; a role left unset uses the repo model, then the platform's). retry_model, when set, is used by a coding session that retries after failed tests.");
+    console.log("Set a role with: config set <role>.platform <id> --repo <path>  and  config set <role>.model <name> --repo <path>   (roles: " + MODEL_ROLES.join(", ") + "; 'default' resets one; a role left unset uses the repo model, then the platform's). retry_model, when set, is used by a coding session that retries after failed tests.");
     return;
   }
   if (sub === "set") {

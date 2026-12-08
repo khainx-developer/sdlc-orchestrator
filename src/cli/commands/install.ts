@@ -118,7 +118,8 @@ export function installCommand(argv: string[]): void {
     // Always user-global: MCP in ~/.cursor/mcp.json, @sdlc-orchestrator in ~/.cursor/agents/.
     // --repo only registers the project in config.json (see writeConfig); nothing is written into the repo.
     mergeMcp(join(homedir(), ".cursor", "mcp.json"), false);
-    const agent = `---\nname: sdlc-orchestrator\ndescription: SDLC orchestrator. Triages tasks and drives requirement, design, plan, implementation, test and review.\n---\n${prompt}`;
+    // Cursor's main agent decides from this description whether to hand a request to the subagent, so it says when to do so
+    const agent = `---\nname: sdlc-orchestrator\ndescription: SDLC orchestrator. Use proactively, and always, for any ticket, story, bug, feature request or task that should move through requirement, design, plan, implementation, test and review, and whenever the user mentions a task id, a Jira key or the sdlc workflow. Triages tasks and drives the stages across AI platforms.\n---\n${prompt}`;
     write(join(homedir(), ".cursor", "agents", "sdlc-orchestrator.md"), agent);
   }
 
