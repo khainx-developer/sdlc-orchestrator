@@ -1,14 +1,3 @@
-/**
- * Unattended runs ("autonomous mode").
- *
- * A *run* enrolls tasks. While a run is active, an enrolled task may be approved (plan gate, breakdown) or have its open questions
- * answered by the orchestrator itself, but only as far as policy.autonomy allows, and every such decision is logged for the morning
- * report. Anything the policy does not allow, or anything with no safe default, *parks* the task: it is skipped, the run carries on
- * with the other tasks, and a human picks it up later.
- *
- * The rules live here, in the server, not in the prompt: the agent cannot approve or answer for an enrolled task unless this
- * module agrees. Code only ever lands on a task branch; nothing here merges, pushes or deletes.
- */
 import { randomUUID } from "node:crypto";
 import { normRoot } from "../shared/paths.js";
 import { dispatchesSince, readDispatchMeta } from "../stores/dispatch-store.js";
@@ -17,7 +6,6 @@ import { parseOpenQuestions } from "./questions.js";
 import type { AutonomyPolicy } from "./policy.js";
 import type { Workflow } from "./service.js";
 
-/** `approved_by` values that start with this are autonomous approvals and go through guardApproval. */
 export const AUTONOMOUS_PREFIX = "autonomous:";
 
 const now = () => new Date().toISOString();
@@ -35,7 +23,6 @@ export interface RunRow {
 
 type TaskView = ReturnType<Workflow["getTask"]>;
 
-/** Why a task may not be decided on by a run (breaking or irreversible change, or a sensitive keyword), or null when it may. */
 export function neverAutonomousReason(
   t: { flags: { breaking: boolean; reversible: boolean }; title: string; description: string | null },
   rules: AutonomyPolicy["never_autonomous"],
@@ -53,7 +40,6 @@ export function neverAutonomousReason(
   return null;
 }
 
-/** Number of child tasks a task-breakdown document proposes: the bullets under its `## Children` heading. */
 export function countBreakdownParts(markdown: string): number {
   const lines = markdown.split(/\r?\n/);
   const start = lines.findIndex((l) => /^##\s+Children\s*$/i.test(l));
@@ -82,7 +68,6 @@ export class Autonomy {
       .run(run_id, task_id, kind, summary, detail === undefined ? null : JSON.stringify(detail), now());
   }
 
-  // ---- runs --------------------------------------------------------------------------------------------------------------------
 
   getRun(run_id: string): RunRow {
     const r = this.db.prepare("SELECT * FROM autonomy_runs WHERE run_id=?").get(run_id) as RunRow | undefined;
@@ -90,22 +75,16 @@ export class Autonomy {
     return r;
   }
 
-  /** The run is active and its deadline has not passed. */
   isLive(r: RunRow): boolean {
     return r.status === "active" && (!r.deadline || Date.parse(r.deadline) > Date.now());
   }
 
-  /**
-   * Begin an unattended run over a repo. `task_ids` limits it to those tasks; otherwise every unfinished task of the repo is
-   * enrolled. Children created later by an enrolled parent join the run themselves.
-   */
   startRun(a: { project_root: string; task_ids?: string[]; hours?: number; max_dispatches?: number }) {
     const rules = this.rules;
     if (!rules.enabled) throw new WorkflowError("autonomous mode is off: set policy.autonomy.enabled to true first (update_policy), and tell the human you did");
     const root = normRoot(a.project_root);
     const run_id = `run_${randomUUID().slice(0, 8)}`;
     const started = now();
-    // every run has a deadline: never longer than policy.autonomy.max_hours_per_run, so an unattended run cannot go on forever
     const hours = Math.min(a.hours ?? rules.max_hours_per_run, rules.max_hours_per_run);
     const deadline = new Date(Date.now() + hours * 3.6e6).toISOString();
     this.db
@@ -130,7 +109,6 @@ export class Autonomy {
     return { run: this.getRun(run_id) };
   }
 
-  /** Mark a run finished (nothing left to do, deadline or session budget reached). */
   finishRun(run_id: string, reason: string) {
     const r = this.getRun(run_id);
     if (r.status !== "active") return { run: r };
@@ -146,7 +124,6 @@ export class Autonomy {
     this.log(run_id, task_id, "enrolled", `enrolled in ${run_id} at stage ${t.stage}`);
   }
 
-  /** What this run has spent against its limits: worker sessions (dispatches) and orchestrator agent turns. */
   budget(run: RunRow) {
     const ids = (this.db.prepare("SELECT task_id FROM tasks WHERE run_id=?").all(run.run_id) as { task_id: string }[]).map((r) => r.task_id);
     const used = dispatchesSince(run.started_at, ids).length;
@@ -155,23 +132,16 @@ export class Autonomy {
     return { used, max: run.max_dispatches, turns_used: turns, turns_max, exhausted: used >= run.max_dispatches || turns >= turns_max };
   }
 
-  /** Runs, newest first. */
   listRuns(limit = 10): RunRow[] {
     return this.db.prepare("SELECT * FROM autonomy_runs ORDER BY started_at DESC LIMIT ?").all(limit) as unknown as RunRow[];
   }
 
-  /** One screen of progress for a run: state, limits spent, what is open. */
   status(run_id: string) {
     const r = this.runnable(run_id);
     return { run: r.run, live: r.live, budget: r.budget, open_tasks: r.open, ready_now: r.tasks, waiting_on_sessions: r.waiting };
   }
 
-  // ---- parking -----------------------------------------------------------------------------------------------------------------
 
-  /**
-   * Set a task aside for a human and let the run continue with the others. `question` is what the human needs to decide;
-   * `suggested_answer` is what the run would have done, shown in the morning report so a yes is one word.
-   */
   park(task_id: string, reason: string, question?: string, suggested_answer?: string, kind: "park" | "ready" = "park") {
     const t = this.wf.getTask(task_id);
     if (!t.autonomous) throw new WorkflowError(`task ${task_id} is not part of an autonomous run, so there is nothing to park (ask the human instead)`);
@@ -181,16 +151,11 @@ export class Autonomy {
     return this.wf.getTask(task_id);
   }
 
-  /**
-   * The run has done all it may do for this task (code on its branch, tests passing, or an investigation answered): hand it to the
-   * human for review. The run never moves a task to done, never merges and never pushes.
-   */
   markReadyForReview(task_id: string, summary: string) {
     if (!summary.trim()) throw new WorkflowError("give a one-paragraph summary of what was done and where to look");
     return this.park(task_id, `ready for review: ${summary.trim()}`, undefined, undefined, "ready");
   }
 
-  /** A human has dealt with a parked task: put it back in the run. */
   unpark(task_id: string, note?: string) {
     const t = this.wf.getTask(task_id);
     if (!t.parked_reason) throw new WorkflowError(`task ${task_id} is not parked`);
@@ -199,9 +164,7 @@ export class Autonomy {
     return this.wf.getTask(task_id);
   }
 
-  // ---- decisions ---------------------------------------------------------------------------------------------------------------
 
-  /** The task is enrolled, not parked, and its run is live. */
   private requireLive(task_id: string): { t: TaskView; run: RunRow } {
     const t = this.wf.getTask(task_id);
     if (!this.rules.enabled) throw new WorkflowError("autonomous mode is off (policy.autonomy.enabled is false)");
@@ -212,10 +175,6 @@ export class Autonomy {
     return { t, run };
   }
 
-  /**
-   * Called by approve() for an `autonomous:` approver. Throws unless policy lets this run approve this stage of this task.
-   * The caller should then park the task with the thrown reason.
-   */
   guardApproval(task_id: string, stage: string) {
     const { t, run } = this.requireLive(task_id);
     const rules = this.rules;
@@ -234,10 +193,6 @@ export class Autonomy {
     this.log(run.run_id, task_id, "approval", `approved the ${stage} for the human (policy allows it)`, { stage });
   }
 
-  /**
-   * Answer a stage document's open questions by taking each question's suggested answer, and log every one as an edge case. Questions
-   * with no suggestion cannot be decided safely: the task is parked with them listed, and nothing is invented.
-   */
   answerOpenQuestions(task_id: string, stage: string) {
     const { t, run } = this.requireLive(task_id);
     if (this.rules.answer_questions !== "accept_suggested") {
@@ -273,14 +228,11 @@ export class Autonomy {
     return { parked: false, accepted: withDefault.map((q) => q.id), unanswered: [] as string[] };
   }
 
-  // ---- what to work on next ----------------------------------------------------------------------------------------------------
 
-  /** Record that the runner is about to give a task one turn of the agent. Counted against max_attempts_per_task. */
   logTick(run_id: string, task_id: string, stage: string) {
     this.log(run_id, task_id, "tick", `agent turn at stage ${stage}`, { stage });
   }
 
-  /** Ticks on this task since it last changed stage (or was last unparked). */
   private ticksWithoutProgress(task_id: string): number {
     const lastMove = (this.db.prepare("SELECT MAX(created_at) AS t FROM transitions WHERE task_id=?").get(task_id) as any).t as string | null;
     const lastUnpark = (this.db.prepare("SELECT MAX(created_at) AS t FROM autonomy_log WHERE task_id=? AND kind IN ('unpark','enrolled')").get(task_id) as any).t as string | null;
@@ -288,10 +240,6 @@ export class Autonomy {
     return (this.db.prepare("SELECT COUNT(*) AS n FROM autonomy_log WHERE task_id=? AND kind='tick' AND created_at>?").get(task_id, since) as any).n as number;
   }
 
-  /**
-   * Tasks of a run that can be given an agent turn now, oldest first. Skips parked and finished tasks and tasks whose session is
-   * still running. A task that has used up max_attempts_per_task turns without changing stage is parked here and not returned.
-   */
   runnable(run_id: string) {
     const run = this.getRun(run_id);
     const pol = this.wf.policy();
@@ -314,7 +262,6 @@ export class Autonomy {
       }
       ready.push({ task_id, title: t.title, stage: t.stage, why });
     }
-    // enrolled, not parked, not finished: includes tasks whose session is still running
     const open = rows.filter(({ task_id }) => {
       const t = this.wf.getTask(task_id);
       return !pol.terminal_stages.includes(t.stage) && !t.parked_reason && !t.children.length;
@@ -322,14 +269,12 @@ export class Autonomy {
     return { run, budget: this.budget(run), live: this.isLive(run), open, waiting: Math.max(0, open - ready.length), tasks: ready };
   }
 
-  /** A run for a viewer: the morning report, whether it is still live, and the latest decisions (newest first, runner ticks left out). Reads only. */
   runView(run_id: string, logLimit = 100) {
     const rep = this.report(run_id);
     const log = this.db.prepare("SELECT id, task_id, kind, summary, created_at FROM autonomy_log WHERE run_id=? AND kind<>'tick' ORDER BY id DESC LIMIT ?").all(run_id, logLimit);
     return { ...rep, live: this.isLive(rep.run), log };
   }
 
-  // ---- the morning report ------------------------------------------------------------------------------------------------------
 
   report(run_id: string) {
     const run = this.getRun(run_id);

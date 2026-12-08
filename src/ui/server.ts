@@ -5,27 +5,15 @@ import { WorkflowError, ConflictError } from "../workflow/errors.js";
 import { PAGE } from "./page.js";
 import { processStats } from "../workflow/metrics.js";
 
-/**
- * The local dashboard's HTTP side: JSON over a `Workflow` opened read-only, plus the one static page. It holds no rules; every
- * answer comes from a Workflow method, the same ones the MCP tools use.
- *
- * Without `actions` only GET is accepted. With `actions`, two human actions are accepted as POST: approving a waiting gate and
- * answering open questions. They go through a separate writable `Workflow` (`open`), and only with the per-start `token`, a
- * same-origin `Origin` header and a JSON content type, so another web page in the browser cannot post to the local port.
- */
 export interface UiActions {
-  /** per-start secret; the page gets it in the URL fragment, which the browser never sends to a server */
   token: string;
-  /** a writable Workflow, opened when first needed */
   open: () => Workflow;
-  /** recorded as `ui:<user>` in approved_by */
   user: string;
 }
 
 export function createUiServer(wf: Workflow, actions?: UiActions): Server {
   return createServer((req, res) => {
     const post = req.method === "POST";
-    // a refused rule on a read is "not found" (unknown task); on a write it is a bad request, and a moved-on state is a conflict
     const fail = (e: any) => send(res, e instanceof ConflictError ? 409 : post && e instanceof Error ? 400 : e instanceof WorkflowError ? 404 : 500, { error: e?.message ?? String(e) });
     try {
       if (req.method === "POST") void handlePost(wf, actions, req, res).catch(fail);
@@ -74,7 +62,6 @@ function send(res: ServerResponse, status: number, body: unknown, type = "applic
   res.end(typeof body === "string" ? body : JSON.stringify(body));
 }
 
-/** Only the loopback names the server is bound to; blocks a web page that rebinds its own DNS name to 127.0.0.1. */
 function hostOk(req: IncomingMessage): boolean {
   const h = (req.headers.host ?? "").replace(/:\d+$/, "").toLowerCase();
   return h === "127.0.0.1" || h === "localhost" || h === "[::1]";
@@ -111,7 +98,6 @@ function handle(wf: Workflow, actions: UiActions | undefined, req: IncomingMessa
   if (path === "/api/tasks") return send(res, 200, wf.listTasks({ project_root: q.get("repo") ?? undefined, stage: q.get("stage") ?? undefined, all: q.get("all") === "1" }));
   const one = /^\/api\/tasks\/([^/]+)$/.exec(path);
   if (one) return send(res, 200, wf.taskView(decodeURIComponent(one[1])));
-  // the file is found through the database (task, stage, version), never from a path in the request
   const doc = /^\/api\/tasks\/([^/]+)\/documents\/([^/]+)$/.exec(path);
   if (doc) {
     const [id, stage] = [decodeURIComponent(doc[1]), decodeURIComponent(doc[2])];

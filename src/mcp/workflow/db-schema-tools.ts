@@ -1,4 +1,3 @@
-/** Database structure tools (option db_schema): the agent reports what it read through a database MCP server; the human approves the page. */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { wf, run } from "./shared.js";

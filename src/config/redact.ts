@@ -1,11 +1,3 @@
-/**
- * Remove secret-looking strings from the text that is about to be sent to an AI CLI.
- *
- * What this is: a safety net for the prompt this tool builds (task input, learnings, repo instruction files, skill).
- * What it is not: it cannot see what the AI session reads on its own from the repo, and a pattern list will always
- * miss some secrets. Keep secrets out of tickets and repo files; treat this as the last line, not the first.
- * Only counts per kind are ever stored or shown, never the removed values.
- */
 
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -23,17 +15,14 @@ const RULES: Rule[] = [
   { kind: "jwt", re: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g },
   { kind: "bearer-token", re: /\b(Bearer\s+)[A-Za-z0-9._~+/-]{20,}=*/g, keep: 1 },
   { kind: "url-credentials", re: /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/:@]+:[^\s/@]+@/gi, keep: 1 },
-  // name = value / name: value, where the name says it is a secret and the value is a real-looking literal (not a placeholder or a call)
   { kind: "assigned-secret", re: /\b((?:[A-Za-z0-9_.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|connection[_-]?string)[A-Za-z0-9_.-]*)["']?\s*[:=]\s*["']?)(?![<{$%(]|\*{3}|\[REDACTED)(?![A-Za-z0-9_.-]*\()(?![A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+(?![\w.]))(?![A-Za-z_][\w.]*\[)(?=[^\s"'`,;)}\]]*[A-Za-z])[^\s"'`,;)}\]]{8,}["']?/gi, keep: 1 },
 ];
 
 export interface RedactResult {
   text: string;
-  /** kind -> how many were replaced. Never contains the values. */
   counts: Record<string, number>;
 }
 
-/** `extra` are additional regex sources (case-sensitive), for team-specific token formats. An invalid one throws with its text. */
 export function redactSecrets(text: string, extra: string[] = []): RedactResult {
   const counts: Record<string, number> = {};
   let out = text;
@@ -54,10 +43,6 @@ export function redactSecrets(text: string, extra: string[] = []): RedactResult 
 const MAX_SCAN_FILES = 200;
 const MAX_SCAN_BYTES = 1024 * 1024;
 
-/**
- * Secret-looking strings in files a coding session wrote or changed: path -> kind -> count (never the values).
- * A warning, not a block: test fixtures and docs legitimately contain fake keys. Skips unreadable, binary and very large files.
- */
 export function scanFilesForSecrets(root: string, files: string[], extra: string[] = []): { found: Record<string, Record<string, number>>; scanned: number; skipped: number } {
   const found: Record<string, Record<string, number>> = {};
   let scanned = 0, skipped = Math.max(0, files.length - MAX_SCAN_FILES);
@@ -76,7 +61,6 @@ export function scanFilesForSecrets(root: string, files: string[], extra: string
   return { found, scanned, skipped };
 }
 
-/** Redact a prompt according to the repo's settings. Returns null when redaction is switched off for this repo. */
 export function redactForRepo(projectRoot: string, text: string): RedactResult | null {
   const s = redactSettings(projectRoot);
   return s.redact_secrets ? redactSecrets(text, s.redact_extra) : null;

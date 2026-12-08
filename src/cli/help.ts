@@ -1,4 +1,3 @@
-/** Text printed by `sdlc-orchestrator --help`. */
 export const HELP = `sdlc-orchestrator setup [--repo <path>]
                     guided setup of one repo: asks plain questions (AI and model, a model per role, tests, checks, CI gate, PR feedback), shows what it
                     detected, lists every change next to the current value, and writes only after you confirm. Start here.

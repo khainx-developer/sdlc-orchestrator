@@ -94,7 +94,6 @@ test("Cursor and a custom CLI say plainly what they cannot enforce instead of pr
 });
 
 test("a dispatch writes the settings file and records what was enforced on the dispatch", async () => {
-  // a Claude-shaped CLI that just exits: the point is the file and the record, not the session
   const fake = join(dir, "fake-claude.mjs");
   writeFileSync(fake, `console.log(JSON.stringify({ result: "ok" }));`);
   writeCfg({ platforms: { claude: { command: process.execPath, extra_args: [fake] } } });
@@ -108,10 +107,6 @@ test("a dispatch writes the settings file and records what was enforced on the d
   assert.ok(JSON.parse(readFileSync(file, "utf8")).permissions.deny.includes("Read(.env)"));
 });
 
-// A fake CLI that enforces the permission rules it is handed, the way the real ones were observed to (BACKLOG / docs/security.md): deny beats
-// allow, a rule without a slash matches that name at any depth, `**/dir/**` matches anything under a dir, a command rule matches the bare
-// command too. It reads the rules the way each real CLI receives them (a settings file for Claude, --deny-tool for Copilot), so a regression
-// in what the adapters pass shows up here. The real-CLI check is manual (docs/security.md).
 const enforcer = join(dir, "fake-enforcer.mjs");
 writeFileSync(enforcer, String.raw`
 import { readFileSync } from "node:fs";
@@ -156,7 +151,6 @@ test("the rules each adapter hands its CLI actually block secret files and comma
     for (const f of inv.files ?? []) writeFileSync(f.path, f.content);
     return JSON.parse(execFileSync(process.execPath, [enforcer, ...inv.args], { env: { ...process.env, PROBE: JSON.stringify(probe) }, encoding: "utf8" }));
   };
-  // git push is not denied by default (coding sessions open pull requests): a repo that adds it gets it blocked on both CLIs
   const withPush = { ...r, deny_commands: [...r.deny_commands, "git push"] };
   for (const [name, build] of [["claude", PLATFORMS.claude], ["copilot", PLATFORMS.copilot]] as const) {
     const coding = run(build.build({ ...base, mode: "coding", restrictions: r }, {}, "p"));
@@ -164,10 +158,8 @@ test("the rules each adapter hands its CLI actually block secret files and comma
     const pushed = run(build.build({ ...base, mode: "coding", restrictions: withPush }, {}, "p"));
     assert.equal(pushed.run["git push origin main"], "denied", `${name}: an added command rule is enforced`);
     assert.equal(pushed.run["git status"], "ok");
-    // analysis sessions get the file rules; their shell is closed by the existing read-only flags, so command rules are not needed
     const analysis = run(build.build({ ...base, mode: "analysis", restrictions: r }, {}, "p"));
     for (const p of [".env", "sub/deep/key.pem"]) assert.equal(analysis.read[p], "denied", `${name} analysis: read ${p}`);
-    // switched off: nothing is denied
     const off = run(build.build({ ...base, mode: "coding", restrictions: { ...r, enabled: false } }, {}, "p"));
     assert.equal(off.read[".env"], "ok", `${name}: restrictions off`);
   }

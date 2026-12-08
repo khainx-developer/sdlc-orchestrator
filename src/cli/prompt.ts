@@ -1,13 +1,10 @@
-/** Questions for the setup wizard. The interface lets tests answer from a script; the terminal version uses Node's readline (no dependency). */
 import { createInterface } from "node:readline/promises";
 
 export interface Choice { value: string; label: string; help?: string }
 
 export interface Prompter {
-  /** free text; Enter keeps `def` */
   ask(question: string, def?: string): Promise<string>;
   confirm(question: string, def: boolean): Promise<boolean>;
-  /** numbered list; the answer is a number or a value; Enter keeps `def` */
   choose(question: string, options: Choice[], def?: string): Promise<string>;
   close(): void;
 }

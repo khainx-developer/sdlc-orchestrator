@@ -1,4 +1,3 @@
-/** `repos`, `model`, `branch` and `config`: edit config.json. */
 import { existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fwd, readRawConfig } from "../args.js";

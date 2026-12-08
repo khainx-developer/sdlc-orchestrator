@@ -12,7 +12,6 @@ const { ciRequiredChecks } = await import("../config/config.js");
 type R = { ok: boolean; stdout: string; stderr: string; missing?: boolean };
 const ok = (v: unknown): R => ({ ok: true, stdout: JSON.stringify(v), stderr: "" });
 const no = (stderr: string): R => ({ ok: false, stdout: "", stderr });
-/** a fake gh: the answer is picked by what the call is about */
 const fake = (answers: { view?: R; protection?: R; rules?: R; pr?: R }) => async (args: string[]): Promise<R> => {
   const line = args.join(" ");
   if (line.startsWith("repo view")) return answers.view ?? ok({ nameWithOwner: "acme/app", defaultBranchRef: { name: "main" } });

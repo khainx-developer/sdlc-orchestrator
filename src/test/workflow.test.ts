@@ -172,7 +172,6 @@ test("artifacts are Markdown files: DB keeps metadata only, edits are honoured, 
   writeFileSync(r.path, "# Req\nedited by the reviewer");
   assert.equal(wf.getArtifact(t.task_id, "requirement").content, "# Req\nedited by the reviewer");
   assert.equal((wf.getTask(t.task_id).artifacts as any[])[0].path, r.path);
-  // legacy row (content in the database, no file) is migrated on the next open
   wf.db.prepare("INSERT INTO stage_artifacts (task_id,stage,version,content,created_at) VALUES (?,?,?,?,?)").run(t.task_id, "design", 1, "legacy design", "2020-01-01");
   const again = new Workflow();
   assert.equal(again.getArtifact(t.task_id, "design").content, "legacy design");
@@ -196,8 +195,6 @@ test("a database created before artifacts were files (content NOT NULL, no defau
   assert.equal(readFileSync(r.path, "utf8"), "# written on an old schema");
   assert.equal(wf.getArtifact(t.task_id, "requirement").content, "# written on an old schema");
 });
-
-// ---- spec proven wrong: implementation sends the task back ----
 
 const PLAN_DOC = "# Plan: retry\n\n## Steps\n1. `a.ts` - add retry\n\n## Open Questions\nNone.\n";
 
@@ -281,7 +278,6 @@ test("children of a task with a breakdown need the breakdown approved first; rev
   assert.equal(child().parent_task_id, p.task_id);
   wf.recordArtifact(p.task_id, "breakdown", ["# Breakdown v2", "## Children", "- **a**", "- **b**"].join("\n"));
   assert.throws(child, /not been approved/);
-  // a parent with no breakdown document (workspace per-repo split) is unaffected
   const w = wf.createTask({ project_root: "/ws", title: "w", source: "adhoc", flags: risky });
   assert.ok(wf.createTask({ project_root: "/ws", title: "c", source: "adhoc", flags: light, parent_task_id: w.task_id }));
 });
@@ -305,7 +301,6 @@ test("review signal: counts edge cases and exhausted retries per repo, honours t
   await new Promise((r) => setTimeout(r, 5));
   assert.deepEqual([wf.reviewSignal("/sig").due, wf.reviewSignal("/sig").problems], [false, 0]);
 
-  // a task that used up its test retries counts as a problem
   updatePolicy({ max_test_retries: 1, edge_case_review_after: 1 });
   wf.transition(t.task_id, "test", "x");
   wf.transition(t.task_id, "implementation", "fail 1");
@@ -371,8 +366,6 @@ test("change log: small changes are logged, shown in task state, folded later, a
   assert.equal(wf.db.prepare("SELECT COUNT(*) AS n FROM change_requests WHERE task_id=?").get(t.task_id)?.n, 0);
 });
 
-// ---------- triage computed from the repo ----------
-
 const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
 const { mkdirSync, writeFileSync, readFileSync } = await import("node:fs");
 const { dataDir } = await import("../shared/paths.js");
@@ -394,7 +387,6 @@ test("triage dispatch: measured numbers replace the text guess, both are kept an
   assert.match(t.history[0].reason, /heavy pipeline \(11 files affected \(limit 8\)\); repo analysis 11 files, precedent no, text guess 1 files, precedent yes/);
   const log = readFileSync(join(dataDir(), "triage-log.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((l) => l.task_id === t.task_id);
   assert.equal(log.route, "heavy"); assert.equal(log.estimated.files_affected, 1); assert.equal(log.computed.files_affected, 11);
-  // the stored flags keep the task heavy at the implementation gate too
   assert.equal(wf.validTransitions(t.task_id).find((x) => x.stage === "implementation")?.allowed, false);
 });
 
@@ -432,8 +424,6 @@ test("triage dispatch: an unusable dispatch is refused with a way forward", () =
   fakeTriage("d_00000e04", doc(1, "yes"), { project_root: "/elsewhere" });
   assert.throws(() => make("d_00000e04"), /not \/r/);
 });
-
-// ---- review -> fix -> review loop ----
 
 {
   const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");

@@ -8,7 +8,6 @@ export function dataDir(): string {
   return d;
 }
 
-/** One spelling per repo: forward slashes, no trailing slash, upper-case drive letter. */
 export function normRoot(p: string): string {
   let r = p.trim().split("\\").join("/").replace(/\/+$/, "");
   if (/^[a-z]:/.test(r)) r = r[0].toUpperCase() + r.slice(1);

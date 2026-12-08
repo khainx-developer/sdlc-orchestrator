@@ -22,7 +22,6 @@ export function loadCases(dir = join(evalsDir, "cases")): EvalCase[] {
   });
 }
 
-/** A known-good artifact for the case. It proves the checks accept a correct document, and it is the baseline a live run is read against. */
 export function goldenFor(c: EvalCase, dir = join(evalsDir, "golden")): string | null {
   const f = join(dir, `${c.name}.md`);
   return existsSync(f) ? readFileSync(f, "utf8") : null;
@@ -39,20 +38,16 @@ export interface EvalResult {
   dispatch_id?: string;
   duration_ms?: number;
   usage?: DispatchUsage;
-  /** the session's artifact, kept only for a failed check so the failure can be read instead of guessed at */
   artifact?: string;
 }
 
 export interface EvalRun {
   at: string;
   results: EvalResult[];
-  /** cases that passed in the previous run and fail now, with the skill versions involved */
   regressions: { case: string; was: string; now: string }[];
-  /** with repeat > 1: cases that passed on some runs and failed on others, with the pass count */
   flaky: { case: string; passed: number; runs: number }[];
 }
 
-/** Run one case through the real dispatch path (same prompt builder, same platform adapter, same read-only guard) in a throwaway repo. */
 export async function runCase(c: EvalCase, o: { platform?: string; model?: string; skillsDir?: string; pollMs?: number } = {}): Promise<EvalResult> {
   const cfg = loadConfig();
   const platform = o.platform ?? cfg.analysis?.platform ?? cfg.analysis_platform ?? cfg.default_platform;
@@ -93,13 +88,11 @@ function previousRun(): EvalRun | null {
   return f ? (JSON.parse(readFileSync(join(d, f), "utf8")) as EvalRun) : null;
 }
 
-/** Run cases live, save the run, and report what got worse since the previous saved run. Costs real AI sessions. */
 export async function runEvals(cases: EvalCase[], o: { platform?: string; model?: string; pollMs?: number; repeat?: number } = {}): Promise<EvalRun> {
   const prev = previousRun();
   const results: EvalResult[] = [];
   const repeat = Math.max(1, Math.floor(o.repeat ?? 1));
   for (const c of cases) for (let i = 0; i < repeat; i++) results.push(await runCase(c, o)); // one at a time: keeps cost and CLI load predictable
-  // a case regresses only when no run of it passed, so one unlucky sample of a flaky case is reported as flaky, not as a regression
   const never = results.filter((r) => !r.pass && !results.some((x) => x.case === r.case && x.pass));
   const regressions = never.filter((r, i) => never.findIndex((x) => x.case === r.case) === i).flatMap((r) => {
     const was = prev?.results.find((p) => p.case === r.case && p.pass);
@@ -116,7 +109,6 @@ export async function runEvals(cases: EvalCase[], o: { platform?: string; model?
   return run;
 }
 
-/** Offline: every golden artifact must pass its case. Catches a broken check or a case that no longer matches its skill's template. */
 export function checkGoldens(cases = loadCases()): { case: string; pass: boolean; failures: string[] }[] {
   return cases.map((c) => {
     const g = goldenFor(c);

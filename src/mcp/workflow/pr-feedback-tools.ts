@@ -1,4 +1,3 @@
-/** PR feedback tools (option pr_feedback): review comments and Sonar issues the agent read, the human's choice, the fix, and approved replies. */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { wf, run, tid } from "./shared.js";

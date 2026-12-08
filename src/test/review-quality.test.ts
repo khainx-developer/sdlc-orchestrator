@@ -18,7 +18,6 @@ const { parseVerdict, recordReviewStarted, recordHumanDecision, reviewStats, for
 const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
 const { Workflow } = await import("../workflow/service.js");
 
-// ---------- acceptance criteria ----------
 
 test("criteria are read from the Acceptance Criteria list, numbered when they carry no label", () => {
   const ctx = "## Goal\nretry\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n   after the third attempt\n\n## Assumptions\n- 1. not a criterion";
@@ -31,7 +30,6 @@ test("labelled criteria keep their label, with or without a heading; duplicates 
   assert.deepEqual(extractAcceptanceCriteria("just a plan, no criteria\n- step one"), []);
 });
 
-// ---------- callers and tests ----------
 
 const repo = join(dir, "repo");
 mkdirSync(join(repo, "src"), { recursive: true });
@@ -72,7 +70,6 @@ test("the review input has the checklist, the related files and the checks that 
   assert.ok(!bare.includes("RELATED FILES") && !bare.includes("AUTOMATED CHECKS"));
 });
 
-// ---------- lint and typecheck ----------
 
 const ok = `node -e "process.exit(0)"`;
 const bad = `node -e "console.error('boom: 2 type errors'); process.exit(2)"`;
@@ -101,7 +98,6 @@ test("a check that runs too long is a failure", async () => {
   assert.equal(slow.checks[0].status, "timeout");
 });
 
-// ---------- built-in forbidden-shape scan ----------
 
 const { scanPatch } = await import("../dispatch/shape-check.js");
 
@@ -180,7 +176,6 @@ test("commands are detected from the repo, config overrides them, and 'none' tur
   writeCfg();
 });
 
-// ---------- how often a human overrules an approval ----------
 
 const seedReview = (id: string, verdict: string | null, status = "completed") => {
   mkdirSync(dispatchDir(id), { recursive: true });

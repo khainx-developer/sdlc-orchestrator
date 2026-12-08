@@ -125,7 +125,6 @@ test("nested roles: analysis: { platform, model } routes and picks the model; ne
   assert.equal(modelFor(root, "analysis"), "claude-sonnet-5-5");
   assert.deepEqual(roleModels(root).analysis, { model: "claude-sonnet-5-5", from: "role (repo)" });
 
-  // each role stands alone; nested beats the flat key in the same layer
   updateSetting(root, "triage.platform", "copilot");
   assert.equal(pickPlatform("analysis", root, undefined, "triage"), "copilot");
   const withFlat = saved();
@@ -135,7 +134,6 @@ test("nested roles: analysis: { platform, model } routes and picks the model; ne
   delete withFlat.projects[root].analysis_platform;
   writeFileSync(cfgPath, JSON.stringify(withFlat));
 
-  // repo beats global; an unset repo role inherits the global one; null (default) stops the search and means default_platform
   updateSetting(undefined, "review.platform", "claude");
   updateSetting(undefined, "review.model", "claude-sonnet-5-5");
   assert.equal(rolePlatform(root, "review"), "claude", "inherits the global role");
@@ -147,7 +145,6 @@ test("nested roles: analysis: { platform, model } routes and picks the model; ne
   assert.equal(rolePlatform(root, "review"), "claude", "unset goes back to the global role");
   assert.equal(rolePlatform(root, "coding"), undefined, "nothing configured: the caller uses default_platform");
 
-  // flat keys still work, and the repo's `platform` still covers analysis and coding (but never review)
   const other = "D:/work/FlatRepo";
   writeFileSync(cfgPath, JSON.stringify({ default_platform: "claude", platforms: { claude: {}, cursor: {}, copilot: {} }, review_platform: "copilot", projects: { [other]: { platform: "cursor", analysis_model: "m" } } }));
   assert.equal(pickPlatform("analysis", other), "cursor");

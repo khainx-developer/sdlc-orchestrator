@@ -312,7 +312,6 @@ test("deleting a task removes its run log", () => {
   assert.equal((wf.db.prepare("SELECT COUNT(*) AS n FROM autonomy_log WHERE task_id=?").get(t.task_id) as any).n, 0);
 });
 
-// ---- the runner -------------------------------------------------------------------------------------------------------------
 
 const noWait = async () => {};
 
@@ -438,7 +437,6 @@ test("concurrent turns still stop the run when the agent cannot be started, afte
   assert.equal(res.turns, 3);
 });
 
-// ---- the agent invocation ---------------------------------------------------------------------------------------------------
 
 test("built-in agent invocations: copilot passes the prompt as an argument, claude on stdin; neither can write files or run a shell", () => {
   const p = "one line";

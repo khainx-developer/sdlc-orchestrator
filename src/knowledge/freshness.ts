@@ -2,16 +2,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { isAbsolute, join, normalize, relative } from "node:path";
 
-/**
- * Freshness of a knowledge page, decided without a model. The baseline is the date the page was last saved: git is asked for
- * the last commit before that moment, then for what changed in the cited files since, and whether a change touched the cited lines.
- * No commit hash is stored in the page.
- *   fresh   no cited file changed
- *   shifted a cited file changed, but not the cited lines (the claims hold, the line numbers have moved)
- *   stale   a change overlaps cited lines: the claim may no longer be true
- *   broken  a cited file is gone
- *   unknown there is no usable baseline (no saved date, no commit older than the page, or not a git repository)
- */
 export type Freshness = "fresh" | "shifted" | "stale" | "broken" | "unknown";
 
 export interface PageHeader {
@@ -24,14 +14,10 @@ export interface PageHeader {
 
 export interface FreshnessReport {
   state: Freshness;
-  /** the date the page was last saved (YYYY-MM-DD): the baseline the check compared against */
   since: string | null;
   citations: number;
-  /** cited files whose cited lines changed since the page was saved, with the first affected cited range */
   stale: { file: string; cited: string }[];
-  /** cited files that changed elsewhere */
   shifted: string[];
-  /** cited files that no longer exist */
   missing: string[];
   reason?: string;
 }
@@ -68,7 +54,6 @@ function git(repo: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
 }
 
-/** Old-side line ranges changed between `sha` and the working tree, from `git diff -U0`. An insertion after line n is the point between n and n+1. */
 function changedOldRanges(repo: string, sha: string, file: string): [number, number][] {
   const out: [number, number][] = [];
   for (const m of git(repo, "diff", "-U0", "--no-color", "--no-renames", sha, "--", file).matchAll(/^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@/gm)) {
@@ -78,14 +63,12 @@ function changedOldRanges(repo: string, sha: string, file: string): [number, num
   return out;
 }
 
-/** The newest commit at or before `iso`, or null (no such commit, or not a git repository). Git is given whole seconds. */
 function commitBefore(repo: string, iso: string): string | null {
   const t = new Date(iso);
   if (Number.isNaN(t.getTime())) return null;
   try { return git(repo, "rev-list", "-1", `--before=${t.toISOString().slice(0, 19)}Z`, "HEAD").trim() || null; } catch { return null; }
 }
 
-/** `savedAt` is the ISO time the page was last saved (its file date): the baseline. */
 export function checkFreshness(repoRoot: string, md: string, savedAt?: string): FreshnessReport {
   const ranges = citedRanges(md);
   const citations = [...ranges.values()].reduce((n, r) => n + r.length, 0);

@@ -27,7 +27,6 @@ async function wait(id: string) {
   for (let i = 0; i < 100; i++) { const m = getDispatch(id); if (m.status !== "in-flight") return m; await new Promise((r) => setTimeout(r, 100)); }
   throw new Error("dispatch never finished");
 }
-// a prompt of N chars is about N/4 input tokens (the fake CLI answers with a few tokens)
 const go = (task: string, chars: number, extra: object = {}) => startAgentDispatch({ kind: "analysis", task_id: task, platformId: "fake", req: { projectRoot: repo, extraReadRoots: [], prompt: "p".repeat(chars) }, ...extra });
 
 test("no budget configured: nothing is checked or reported", async () => {

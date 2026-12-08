@@ -1,17 +1,3 @@
-/**
- * Database structure for the agent (option db_schema, docs/lifecycle-design.md "H. Database knowledge").
- *
- * The agent reads the structure of a SQL Server, Postgres or MySQL database through a database MCP server that the user runs, and
- * reports it here. This server never connects to a database and holds no connection string or password. What it does:
- *
- *   - accepts structure only: tables, columns, types, keys, indexes, views, routine signatures. A report with any other field
- *     (rows, samples, values, data) is refused, and every string is capped, so personal data has no way in;
- *   - redacts, renders a Markdown page and parks it as a PROPOSAL, with what changed since the page that is saved now;
- *   - writes the page to the project's local knowledge store (`db-<name>.md`) only when the human approves it, as for any knowledge
- *     page: never from a dispatched session, a ticket or a repo file, and never while an autonomous run is active for the repo.
- *
- * An agent may write a migration file on a task branch like any code. It never runs one against a database.
- */
 import { z } from "zod";
 import { normRoot } from "../shared/paths.js";
 import { redactForRepo, redactSecrets } from "../config/redact.js";
@@ -21,7 +7,6 @@ import { WorkflowError } from "./errors.js";
 import type { Workflow } from "./service.js";
 
 export const DB_ENGINES = ["sqlserver", "postgres", "mysql", "other"] as const;
-/** A page read longer ago than this is shown as stale. */
 export const STALE_AFTER_DAYS = 30;
 const MAX_TABLES = 400, MAX_COLUMNS_PER_TABLE = 300, MAX_COLUMNS = 6000, MAX_INDEXES = 60, MAX_ROUTINES = 400;
 const MAX_PREVIEW = 4000;
@@ -41,13 +26,11 @@ const Report = z.strictObject({
 export type DbSchemaReport = z.infer<typeof Report>;
 
 const now = () => new Date().toISOString();
-/** One line of plain text: no backticks (they would break the page's formatting), no line breaks. */
 const clean = (s: string) => s.replace(/[`\r\n]+/g, " ").replace(/\s+/g, " ").trim();
 const full = (o: { schema?: string; name: string }) => (o.schema ? `${o.schema}.${o.name}` : o.name);
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "database";
 export const schemaPagePath = (database: string) => `db-${slug(database)}.md`;
 
-/** Say what is wrong with a refused report in words the agent can act on; row data gets its own explanation. */
 function explain(e: z.ZodError): string {
   const lines = e.issues.map((i) => {
     const at = i.path.length ? i.path.join(".") : "report";
@@ -57,7 +40,6 @@ function explain(e: z.ZodError): string {
   return `the schema report was refused: ${[...new Set(lines)].slice(0, 6).join("; ")}`;
 }
 
-/** The Markdown page for a report. Deterministic: no model is involved. */
 export function renderSchemaPage(r: DbSchemaReport, readOn: string): string {
   const tables = r.tables, views = r.views ?? [], routines = r.routines ?? [];
   const out: string[] = [
@@ -85,7 +67,6 @@ export function renderSchemaPage(r: DbSchemaReport, readOn: string): string {
   return out.join("\n") + "\n";
 }
 
-/** table name -> its rendered block, to compare two pages. */
 function tableBlocks(md: string): Map<string, string> {
   const start = md.indexOf("\n## Tables");
   if (start < 0) return new Map();
@@ -97,7 +78,6 @@ function tableBlocks(md: string): Map<string, string> {
   return map;
 }
 
-/** What differs between the page saved now and the new one, by table. */
 export function diffSchema(oldMd: string, newMd: string): { added: string[]; removed: string[]; changed: string[]; unchanged: number } {
   const a = tableBlocks(oldMd), b = tableBlocks(newMd);
   const added = [...b.keys()].filter((k) => !a.has(k)), removed = [...a.keys()].filter((k) => !b.has(k));
@@ -111,10 +91,6 @@ export class DbSchema {
   constructor(private wf: Workflow) {}
   private get db() { return this.wf.db; }
 
-  /**
-   * The agent reports what it read. Nothing is written to the knowledge store: the result is a proposal with a preview and the
-   * difference from the saved page. A newer report for the same database replaces a pending one.
-   */
   report(project_root: string, input: unknown, task_id?: string) {
     requireFeature(project_root, "db_schema");
     const parsed = Report.safeParse(input);
@@ -142,7 +118,6 @@ export class DbSchema {
     };
   }
 
-  /** Pending proposals, and the schema pages saved now with the date they were read and whether that is old. */
   list(project_root: string) {
     requireFeature(project_root, "db_schema");
     const root = normRoot(project_root);
@@ -159,7 +134,6 @@ export class DbSchema {
     return { pending, pages, stale_after_days: STALE_AFTER_DAYS };
   }
 
-  /** The human said yes: write the page to the local knowledge store. Never while an autonomous run is active for the repo. */
   approve(id: number) {
     const r = this.row(id);
     requireFeature(r.project_root, "db_schema");

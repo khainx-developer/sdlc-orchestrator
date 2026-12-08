@@ -59,7 +59,6 @@ test("repo instruction files are gathered and size-capped; none gives null", () 
   for (const s of ["--- CLAUDE.md ---", "no ORM here", ".github/agents/dev.agent.md", ".github/skills/s1/SKILL.md"]) assert.ok(t.includes(s), s);
   assert.ok(!t.includes("LegacyBilling") && !t.includes("CheckoutTests"), "agent and skill files are listed, not included in full");
   assert.ok(repoInstructionsText(repo, 600)!.length < 1200);
-  // what the platform's CLI reads by itself is not repeated
   assert.equal(repoInstructionsText(repo, undefined, [repo], "claude"), null);
   assert.equal(repoInstructionsText(repo, undefined, [repo], "copilot"), null);
   assert.ok(repoInstructionsText(repo, undefined, [repo], "other-cli")!.includes("no ORM here"));

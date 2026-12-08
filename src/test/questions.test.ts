@@ -29,7 +29,6 @@ Do the thing.
 - note
 `;
 
-// the shape of the requirement the first real run produced: not Markdown, bracketed list, one question per line
 const LEGACY_DOC = `Problem Statement: p
 
 Open Questions: [

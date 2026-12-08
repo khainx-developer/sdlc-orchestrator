@@ -1,4 +1,3 @@
-/** The morning report of an unattended run, as text. The data comes from Autonomy.report; nothing is computed here. */
 import type { Autonomy } from "../workflow/autonomy.js";
 
 type Report = ReturnType<Autonomy["report"]>;

@@ -8,7 +8,6 @@ import { execFileSync } from "node:child_process";
 const dir = mkdtempSync(join(tmpdir(), "sdlc-d-"));
 process.env.SDLC_DATA_DIR = dir;
 
-// A fake "AI CLI": reads the prompt file, optionally edits a file, prints a result.
 const fake = join(dir, "fake-ai.mjs");
 writeFileSync(fake, `
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync } from "node:fs";
@@ -145,7 +144,6 @@ test("extractArtifact: markers, fences and raw text", async () => {
   assert.equal(extractArtifact(`/ Search foo\n${F}\nProblem: y\n${F}`), "Problem: y");
   assert.equal(extractArtifact(`<<<ARTIFACT\n${F}\nProblem: z\n${F}\nARTIFACT>>>`), "Problem: z");
   assert.equal(extractArtifact("Problem: plain"), "Problem: plain");
-  // closing marker dropped or cut short: the opener must not leak into the document
   assert.equal(extractArtifact("<<<ARTIFACT\n# D: x\n\n## Open Questions\nNone.\nARTIFACT"), "# D: x\n\n## Open Questions\nNone.");
   assert.equal(extractArtifact("<<<ARTIFACT\n# D: x\nARTIFACT>>"), "# D: x");
   assert.equal(extractArtifact("<<<ARTIFACT\n# D: x\n"), "# D: x");
@@ -195,7 +193,6 @@ test("workspace: a child repo inherits the workspace's settings; coding/tests ar
   assert.throws(() => requireGitRepo(join(dir, "nope")), /not a git repository/);
   requireGitRepo(api); requireGitRepo(repo);
 
-  // a task rooted at a child is an ordinary single-repo task: branch and coding run there, the root is untouched
   await ensureBranch(api, "wk/W-1");
   const head = (d: string) => execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: d, encoding: "utf8" }).trim();
   assert.equal(head(api), "wk/W-1");
@@ -244,7 +241,6 @@ test("completedArtifact hands a finished analysis document to the workflow serve
   assert.throws(() => completedArtifact("t9", viol.dispatch_id), /is failed/);
 });
 
-// ---- write-session guards: scope, test-first, frozen tests, spec_wrong ----
 
 const writeGuardCfg = (behaviour: string, extra: Record<string, unknown> = {}) =>
   writeFileSync(cfgPath, JSON.stringify({

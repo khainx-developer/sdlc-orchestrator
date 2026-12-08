@@ -14,7 +14,6 @@ function sameFolder(a: string, b: string): boolean {
   return process.platform === "win32" ? left.toLowerCase() === right.toLowerCase() : left === right;
 }
 
-/** Add only the explicitly selected project folder to Copilot CLI's workspace trust list. */
 export function trustCopilotFolder(folder: string, options: TrustOptions = {}): boolean {
   const home = options.copilotHome ?? process.env.COPILOT_HOME ?? join(homedir(), ".copilot");
   const configFile = join(home, "config.json");

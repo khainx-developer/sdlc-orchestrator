@@ -42,7 +42,6 @@ test("repeats are refused, also after a dismissal; a learning that already exist
   assert.equal(afterNo.status, "dismissed");
   L.writeLearning("Releases are cut on Thursdays", ROOT);
   assert.equal((wf.candidates.record({ project_root: ROOT, target: "learning", note: "Releases are cut on Thursdays" }) as any).duplicate, true);
-  // the same words aimed at another target are a different proposal
   assert.equal((wf.candidates.record({ project_root: ROOT, target: "repo_instruction", note }) as any).duplicate, undefined);
 });
 

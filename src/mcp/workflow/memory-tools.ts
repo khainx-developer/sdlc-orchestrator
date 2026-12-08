@@ -1,4 +1,3 @@
-/** What the orchestrator remembers: precedent search, playbooks, durable learnings, memory candidates and the edge-case review signal. */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { readLearnings, writeLearning, removeLearning } from "../../stores/learnings.js";

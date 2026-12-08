@@ -4,15 +4,10 @@ import { dataDir, normRoot } from "../shared/paths.js";
 import { BUILTIN_PLATFORM_IDS } from "./builtin-platforms.js";
 import { HOOK_EVENTS, FEATURE_OPTIONS, FEATURE_NEEDS, MODEL_ROLES, type HookDef, type HookEvent, type FeatureOption } from "./config.js";
 
-/**
- * One place that edits config.json, used by both the CLI (`sdlc-orchestrator config ...`) and the MCP tools, so the two
- * ways of changing settings validate the same way. Only the settings listed here can be set; anything else is refused.
- */
 
 type Kind = "string" | "boolean" | "number" | "string[]" | "platform" | "scope_check" | "branch_pattern";
 interface Spec { kind: Kind; help: string }
 
-/** Settings that can be set per project (projects.<root>.<key>) and, for the ones marked global, for every project. */
 export const PROJECT_SETTINGS: Record<string, Spec & { global?: boolean }> = {
   platform: { kind: "platform", help: "AI platform for all work on this repo" },
   analysis_platform: { kind: "platform", global: true, help: "platform for read-only analysis stages" },
@@ -53,7 +48,6 @@ export const GLOBAL_ONLY_SETTINGS: Record<string, Spec> = {
   dispatch_retention_days: { kind: "number", help: "finished dispatch folders older than this are deleted at startup (0 keeps all)" },
 };
 
-/** `autopilot.<field>` settings (global only): how `sdlc-orchestrator autopilot` starts the agent. */
 export const AUTOPILOT_SETTINGS: Record<string, Spec> = {
   platform: { kind: "platform", help: "copilot | claude: CLI that runs the orchestrator agent (default: default_platform)" },
   agent: { kind: "string", help: "name of the installed orchestrator agent (default orchestrator)" },
@@ -63,13 +57,11 @@ export const AUTOPILOT_SETTINGS: Record<string, Spec> = {
   max_concurrent_turns: { kind: "number", help: "turns run at once, only for tasks in repos with worktree on (default 1)" },
 };
 
-/** `<role>.platform` and `<role>.model`: the nested form of the role settings, per repo or global. Help text for `config show`. */
 export const ROLE_SETTINGS: Record<string, string> = Object.fromEntries(MODEL_ROLES.flatMap((r) => [
   [`${r}.platform`, `platform for ${r} sessions (default: default_platform); 'default' = default_platform`],
   [`${r}.model`, `model for ${r} sessions, as that platform's CLI expects it; 'default' = no ${r} model (the repo's model, then the platform's)`],
 ]));
 
-/** A flat role key (analysis_model, review_platform...) written after a nested one would be silently overridden by it, so writing the flat key clears the nested field. */
 function clearNested(holder: any, key: string) {
   const m = /^(triage|analysis|coding|test|review)_(platform|model)$/.exec(key);
   if (!m || !holder?.[m[1]]) return;
@@ -89,7 +81,6 @@ function writeRawConfig(cfg: any) {
   writeFileSync(f, JSON.stringify(cfg, null, 2));
 }
 
-/** The key under which a repo is stored: the existing spelling if registered, else a forward-slash absolute path. */
 function projectKey(cfg: any, root: string): string {
   const abs = normRoot(resolve(root));
   return Object.keys(cfg.projects ?? {}).find((k) => normRoot(k).toLowerCase() === abs.toLowerCase()) ?? abs;
@@ -156,11 +147,9 @@ export function removeProject(root: string): { project_root: string; removed: bo
   return { project_root: key, removed };
 }
 
-/** Set (or, with value null, unset) one setting for a repo, or globally when `root` is omitted. */
 export function updateSetting(root: string | undefined, key: string, value: unknown): { scope: string; key: string; value: unknown; unset: boolean } {
   const cfg = readRawConfig();
   const unset = value === null || value === undefined;
-  // platforms.<id>.model: the model a platform uses everywhere
   const pm = /^platforms\.([A-Za-z0-9_-]+)\.model$/.exec(key);
   if (pm) {
     if (root) throw new Error("platforms.<id>.model is global; for one repo set 'model' on the repo");
@@ -170,7 +159,6 @@ export function updateSetting(root: string | undefined, key: string, value: unkn
     writeRawConfig(cfg);
     return { scope: "global", key, value: cfg.platforms[pm[1]]?.model ?? null, unset };
   }
-  // autopilot.<field>: how the unattended runner starts the orchestrator agent (global only)
   const ap = /^autopilot\.(.+)$/.exec(key);
   if (ap) {
     const spec = AUTOPILOT_SETTINGS[ap[1]];
@@ -187,7 +175,6 @@ export function updateSetting(root: string | undefined, key: string, value: unkn
     writeRawConfig(cfg);
     return { scope: "global", key, value: cfg.autopilot?.[ap[1]] ?? null, unset };
   }
-  // <role>.platform / <role>.model: the nested role settings. 'default' (or 'null') is stored as null = use the default.
   const rs = /^(triage|analysis|coding|test|review)\.(platform|model)$/.exec(key);
   if (rs) {
     const [, role, field] = rs;
@@ -240,17 +227,11 @@ const SETTING_RULES: Record<"jira_project" | "confluence_space" | "confluence_ro
 };
 export type AtlassianField = keyof typeof SETTING_RULES;
 
-/** Effective on/off of an option in a config object: the repo's value, else the global one, else off. */
 function effective(cfg: any, root: string | undefined, o: FeatureOption): boolean {
   const own = root ? cfg.projects?.[projectKey(cfg, root)]?.features?.[o] : undefined;
   return own ?? cfg.features?.[o] ?? false;
 }
 
-/**
- * Turn lifecycle options on or off for a repo (or globally without `root`); `null` removes the value so the global one applies.
- * Refused, with nothing written, when an option is unknown, when turning it on would leave a needed setting unset (per repo) or a
- * needed option off, or when turning one off would strand an option that depends on it.
- */
 export function setFeatures(root: string | undefined, changes: Record<string, boolean | null>): { scope: string; features: Record<string, boolean> } {
   const cfg = readRawConfig();
   let holder: any = cfg;
@@ -280,7 +261,6 @@ export function setFeatures(root: string | undefined, changes: Record<string, bo
   return { scope: pk ?? "global", features: holder.features ?? {} };
 }
 
-/** Set (value text) or clear (null) the Jira and Confluence settings of a repo. Clearing one an option still needs is refused. */
 export function setAtlassian(root: string, changes: Partial<Record<AtlassianField, string | null>>): { project_root: string; settings: Record<string, string> } {
   const cfg = readRawConfig();
   const pk = projectKey(cfg, root);
@@ -303,7 +283,6 @@ export function setAtlassian(root: string, changes: Partial<Record<AtlassianFiel
   return { project_root: pk, settings: Object.fromEntries(Object.keys(SETTING_RULES).filter((k) => p[k]).map((k) => [k, p[k]])) };
 }
 
-/** Hooks of one repo, or the global ones when `root` is omitted. */
 function hookList(cfg: any, root?: string): HookDef[] {
   return (root ? cfg.projects?.[projectKey(cfg, root)]?.hooks : cfg.hooks) ?? [];
 }
@@ -314,7 +293,6 @@ export function listHooks(root?: string): { scope: string; hooks: HookDef[] }[] 
   return [{ scope: "global", hooks: hookList(cfg) }, ...Object.entries<any>(cfg.projects ?? {}).map(([k, v]) => ({ scope: k, hooks: (v?.hooks ?? []) as HookDef[] }))].filter((g) => g.hooks.length || g.scope === "global");
 }
 
-/** Add one hook for a repo, or globally without `root`. Names are unique within a scope. */
 export function addHook(root: string | undefined, h: { name: string; event: string; command: string; stages?: string[]; timeout_seconds?: number }): { scope: string; hook: HookDef } {
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(h.name ?? "")) throw new Error("hook name: 1-40 letters, digits, - or _");
   if (!(HOOK_EVENTS as readonly string[]).includes(h.event)) throw new Error(`event '${h.event}' unknown. Events: ${HOOK_EVENTS.join(", ")}`);
@@ -348,7 +326,6 @@ export function removeHook(root: string | undefined, name: string): { scope: str
   return { scope: root ? projectKey(cfg, root) : "global", removed };
 }
 
-/** What is configured: the global settings and every registered repo (or just `root`). */
 export function describeConfig(root?: string) {
   const cfg = readRawConfig();
   const global: Record<string, unknown> = {};

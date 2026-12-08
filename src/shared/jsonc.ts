@@ -1,4 +1,3 @@
-/** Parses JSON with full-line // comments and trailing commas. */
 export function parseJsonc(raw: string): { data: any; hadComments: boolean } | null {
   try { return { data: JSON.parse(raw), hadComments: false }; } catch { /* try relaxed */ }
   try {

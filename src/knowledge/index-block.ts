@@ -1,11 +1,9 @@
 import { listKnowledgeDocuments, readKnowledgeDocument, knowledgeDirectory } from "./storage.js";
 import { parseHeader } from "./freshness.js";
 
-/** Default cap, in characters, on the knowledge index put in a prompt. About 750 tokens. */
 export const MAX_KNOWLEDGE_INDEX_CHARS = 3_000;
 
 const norm = (p: string) => p.split("\\").join("/").replace(/^\.\//, "").replace(/\/+$/, "");
-/** true when a page's `Applies to` entry covers a task file: the same path, or a folder that contains it (either way round) */
 function overlaps(applies: string[], files: string[]): boolean {
   return applies.some((a) => {
     const x = norm(a);
@@ -14,20 +12,12 @@ function overlaps(applies: string[], files: string[]): boolean {
 }
 
 export interface KnowledgeIndex {
-  /** the block for the prompt */
   text: string;
-  /** the knowledge folder, to be added to the session's read-only roots */
   dir: string;
   listed: number;
   omitted: number;
 }
 
-/**
- * A short index of a project's knowledge pages for a worker prompt: one line per page (path, type, summary, what it
- * applies to). The pages themselves are not pasted in; the session opens the ones that fit its task. Pages whose
- * `Applies to` covers the task's files come first. Null when the project has no pages, so a project without
- * knowledge pays nothing.
- */
 export function knowledgeIndex(projectRoot: string, taskFiles: string[] = [], max = MAX_KNOWLEDGE_INDEX_CHARS): KnowledgeIndex | null {
   let docs: { root: string; documents: { path: string; updatedAt: string }[] };
   try { docs = listKnowledgeDocuments(projectRoot); } catch { return null; }

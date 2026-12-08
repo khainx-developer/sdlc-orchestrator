@@ -1,4 +1,3 @@
-/** Bug-fix tools: the proof that a bug exists (a frozen failing test), the human's "cannot reproduce", and the root cause note. */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { wf, run, tid } from "./shared.js";

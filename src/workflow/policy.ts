@@ -13,36 +13,22 @@ const Gate = z.object({
   auto_approve_after_hours: z.number().positive().nullable().optional(),
 });
 
-/**
- * Unattended runs. Off by default. Enrolled tasks (see workflow/autonomy.ts) may take the decisions below themselves, each one logged;
- * anything else parks the task so the run carries on with the others.
- */
 const AutonomySchema = z.object({
   enabled: z.boolean().default(true),
-  /** open questions in a requirement or design: take the document's suggested answer (questions without one park the task), or park */
   answer_questions: z.enum(["accept_suggested", "park"]).default("accept_suggested"),
-  /** gated stages (usually the plan of risky work): approve automatically unless the task matches never_autonomous, or always park */
   plan_gate: z.enum(["auto_approve", "park"]).default("auto_approve"),
-  /** a split into child tasks: approve it, or park for a human */
   breakdown: z.enum(["auto_approve", "park"]).default("auto_approve"),
-  /** a breakdown into more parts than this parks the parent */
   max_children: z.number().int().min(1).default(6),
-  /** tasks that are never approved or answered by the run; they park at their first gate */
   never_autonomous: z
     .object({
       breaking: z.boolean().default(true),
       irreversible: z.boolean().default(true),
-      /** matched (case-insensitive, at a word start) in the title, description and the stage document being approved */
       keywords: z.array(z.string()).default(["migration", "auth", "payment", "secret", "delete", "drop table"]),
     })
     .prefault({}),
-  /** consecutive runner ticks on one task without it changing stage before it is parked */
   max_attempts_per_task: z.number().int().min(1).default(4),
-  /** AI sessions one run may start; the runner stops when it is spent */
   max_dispatches_per_run: z.number().int().min(1).default(40),
-  /** orchestrator agent turns one run may take (each turn is an LLM session); the runner stops when it is spent */
   max_turns_per_run: z.number().int().min(1).default(100),
-  /** a run always ends after this many hours, even when it was started without a time limit or with a longer one */
   max_hours_per_run: z.number().positive().default(8),
 });
 export type AutonomyPolicy = z.infer<typeof AutonomySchema>;
@@ -59,26 +45,18 @@ export const PolicySchema = z
     requires_human_approval: z.array(Gate),
     max_test_retries: z.number().int().min(0),
     max_dispatch_retries: z.number().int().min(0),
-    /** fix rounds one task may make for PR feedback (review comments, Sonar issues) before it is flagged needs_attention; 0 = never start one */
     pr_feedback_retry_limit: z.number().int().min(0).default(2),
-    /** how many times a failed required CI check may send a task back to implementation automatically (its own limit: it does not use max_test_retries); 0 = never retry */
     ci_retry_limit: z.number().int().min(0).default(1),
-    /** how many times a changes-requested AI review may send a task back to implementation automatically (review -> fix -> review) before it is parked for a human; 0 = never retry */
     review_retry_limit: z.number().int().min(0).default(2),
-    /** stages a task may be sent back to when implementation proves the spec wrong (report_spec_wrong); defaults keep older policy.json files valid */
     spec_wrong_return_to: z.array(z.string()).default(["requirement", "design", "plan"]),
-    /** how many times one task may be sent back that way before it needs a human decision */
     max_spec_wrong_returns: z.number().int().min(0).default(2),
-    /** problems logged (edge cases, plus tasks that used up their test retries) since the last review before the orchestrator offers edge-case-review; 0 turns the offer off */
     edge_case_review_after: z.number().int().min(0).default(5),
-    /** size rules for the heavy/light split; they apply only to numbers computed from the repo by the triage-analysis session, never to text guesses */
     triage: z
       .object({
         heavy_files_affected: z.number().int().min(1).default(DEFAULT_TRIAGE.heavy_files_affected),
         heavy_no_precedent_files: z.number().int().min(1).default(DEFAULT_TRIAGE.heavy_no_precedent_files),
       })
       .prefault({}),
-    /** unattended-run rules; see AutonomySchema. Older policy.json files without it get the defaults (disabled) */
     autonomy: AutonomySchema.prefault({}),
     sync_jira_status: z.boolean(),
     jira_checkpoints: z.record(z.string(), z.string()),
@@ -122,7 +100,6 @@ function merge(base: any, patch: any): any {
   return out;
 }
 
-/** Validates BEFORE writing; throws on invalid so a typo fails at edit time, not at use time. */
 export function updatePolicy(patch: unknown): Policy {
   loadPolicy(); // make sure the file exists before locking it
   return withFileLock(policyPath(), () => {

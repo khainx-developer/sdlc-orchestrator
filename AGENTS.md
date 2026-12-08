@@ -48,6 +48,7 @@ Where a change goes ([docs/architecture.md](docs/architecture.md#code-layers)):
 - Changing agent files (`orchestrator-agent/`): the installed copies are not updated until `sdlc-orchestrator install --target <tool>` is rerun and a new chat is opened.
 - When an item in [BACKLOG.md](BACKLOG.md) ships, delete it there and record it in [docs/features.md](docs/features.md).
 - Prefer small, reversible changes; no drive-by refactors. Keep the docs' tone: plain, short sentences.
+- Do not add comments to code. They go out of date quickly. Use clear names and small functions instead. Put the reasoning in the docs or the commit message. The code has no comments now; keep it that way.
 
 ## Must not
 

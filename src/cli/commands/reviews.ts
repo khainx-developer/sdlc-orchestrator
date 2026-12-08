@@ -1,4 +1,3 @@
-/** `reviews stats`: how often a human overrules an AI review approval. */
 import { reviewStats, formatStats } from "../../stores/review-outcomes.js";
 import { optionOf } from "../args.js";
 

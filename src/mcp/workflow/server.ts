@@ -1,7 +1,3 @@
-/**
- * The `workflow-state` MCP server: the single source of truth for tasks, stages, approvals and stage documents.
- * Tool definitions live in the sibling modules; this file only wires them up and connects the transport.
- */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { wf } from "./shared.js";

@@ -1,7 +1,3 @@
-/**
- * Open Questions are read from, and answered into, the Markdown stage document by plain text handling: no model call is needed
- * to show them to the user or to record what they decided.
- */
 export interface OpenQuestion {
   id: string; // Q1, Q2... stable once written into the document
   question: string;
@@ -71,10 +67,6 @@ function renderQuestions(qs: OpenQuestion[]): string {
   ]).join("\n");
 }
 
-/**
- * The whole chat reply for an open-questions turn, built by the server so the orchestrating model prints it instead of writing it:
- * state line, the questions, how to answer, and the numbered Options for what to do next.
- */
 export function renderGuidance(o: { task_id: string; stage: string; version: number; path: string; qs: OpenQuestion[]; nextStage?: string; recorded?: string }): string {
   const { qs } = o;
   const suggested = qs.filter((q) => q.suggested).map((q) => q.id);
@@ -112,10 +104,6 @@ const renderBlock = (qs: OpenQuestion[]) => [
   "",
 ];
 
-/**
- * Add one new open question to a document (creating the section if there is none). The id continues after the highest Q number
- * anywhere in the document, including ones already moved to Decisions, so ids stay unique. Returns the new document and the id.
- */
 export function addOpenQuestion(markdown: string, question: string, why?: string): { markdown: string; id: string } {
   const lines = markdown.split(/\r?\n/);
   const block = findBlock(lines);
@@ -130,10 +118,6 @@ export function addOpenQuestion(markdown: string, question: string, why?: string
 
 export interface Answer { id: string; answer: string }
 
-/**
- * Move answered questions out of Open Questions into a `## Decisions` section. Returns the new document and what remains open.
- * `accept` ids take the question's own suggested default as the answer (only valid when it has one).
- */
 export function applyAnswers(markdown: string, answers: Answer[], accept: string[]): { markdown: string; remaining: OpenQuestion[]; decided: Answer[] } {
   const lines = markdown.split(/\r?\n/);
   const block = findBlock(lines);
@@ -157,7 +141,6 @@ export function applyAnswers(markdown: string, answers: Answer[], accept: string
   const remaining = qs.filter((q) => !done.has(q.id));
   const decisionLines = decided.map((d) => `- **${d.id}.** ${byId.get(d.id.toUpperCase())!.question} → ${d.answer} *(decided by the user)*`);
 
-  // existing Decisions section: append to it; otherwise add one just above Open Questions
   const dec = lines.findIndex((l) => /^##\s+Decisions\s*$/i.test(l));
   const edits: { at: number; remove: number; add: string[] }[] = [{ at: block.start, remove: block.end - block.start, add: renderBlock(remaining) }];
   if (dec >= 0) {

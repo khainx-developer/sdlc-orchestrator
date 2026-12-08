@@ -1,15 +1,3 @@
-/**
- * Bug-fix workflow (docs/lifecycle-workflow.md, "The bug-fix workflow in detail"). A task has a kind, `feature` or `bug`. A bug is
- * proved before it is fixed: a failing test is written and frozen, and no fix is dispatched until that proof is recorded (or the
- * human records that the bug cannot be reproduced). The rules are checked here and in the dispatch tool, not left to the prompt.
- *
- *   reproduction   missing | recorded | waived
- *   recorded       a completed test-authoring dispatch of this task that wrote test files, plus a run_tests(expect_fail) dispatch of
- *                  this task, run after it, whose verdict is red. The test files are then frozen for every fix dispatch.
- *   waived         the human says it cannot be reproduced, with a reason. Never in an autonomous run, never for a hotfix.
- *   hotfix         a production bug: starts at the light stage and needs ci_gate on, but still needs the reproduction, a clean AI review
- *                  and a passing CI gate before done. The production gate itself belongs to the deploy option (not built yet).
- */
 import { redactSecrets } from "../config/redact.js";
 import { readDispatchMeta, frozenFilesFrom } from "../stores/dispatch-store.js";
 import { WorkflowError } from "./errors.js";
@@ -21,7 +9,6 @@ export type ReproState = "missing" | "recorded" | "waived";
 const now = () => new Date().toISOString();
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 
-/** What a fix session is told, ahead of the task's own instructions. */
 export const BUG_FIX_INSTRUCTIONS = [
   "This is a BUG FIX. Fix the cause of the bug and nothing else: no refactoring, no new features, no cleanup of nearby code.",
   "A failing test that shows the bug has been written and is frozen. Do not edit, delete, skip or weaken it; make it pass by fixing the production code.",
@@ -46,7 +33,6 @@ export class Bugs {
     return t;
   }
 
-  /** The bug part of a task, or null for a feature. */
   view(task_id: string): BugView | null {
     const r = this.db.prepare("SELECT kind, hotfix, repro_dispatch_id, repro_waived_reason, root_cause FROM tasks WHERE task_id=?").get(task_id) as any;
     if (!r || r.kind !== "bug") return null;
@@ -54,10 +40,6 @@ export class Bugs {
     return { hotfix: !!r.hotfix, reproduction, repro_dispatch_id: r.repro_dispatch_id ?? null, cannot_reproduce_reason: r.repro_waived_reason ?? null, root_cause: r.root_cause ?? null };
   }
 
-  /**
-   * The proof that the bug exists: the test-authoring dispatch that wrote the failing test, and the test run that showed it red.
-   * Both are read from the dispatch records, so the agent cannot claim a result it does not have.
-   */
   recordReproduction(task_id: string, a: { test_dispatch_id: string; run_dispatch_id: string }) {
     const t = this.bug(task_id);
     if (t.stage !== "implementation") throw new WorkflowError(`the reproduction is recorded while the task is in 'implementation'; task is in '${t.stage}'`);
@@ -76,7 +58,6 @@ export class Bugs {
     return { task: this.wf.getTask(task_id), frozen_files: author.frozen_files, message: `Reproduction recorded: ${author.frozen_files.length} test file(s) are frozen and the fix dispatch will protect them. Start dispatch_coding_task with target_files set to the files the fix may touch.` };
   }
 
-  /** The human says the bug cannot be reproduced. Not available in an autonomous run or for a hotfix; the fix then runs without a frozen test. */
   recordCannotReproduce(task_id: string, reason: string) {
     const t = this.bug(task_id);
     if (t.autonomous) throw new WorkflowError("an autonomous run never decides that a bug cannot be reproduced: park the task for the human instead");
@@ -87,7 +68,6 @@ export class Bugs {
     return { task: this.wf.getTask(task_id), message: "Recorded. The fix may now be dispatched without a frozen test; the AI review should say so, and the root cause note is the place to say what was learned." };
   }
 
-  /** The root cause, parked as a learning candidate. A proposal only: it is written when the human approves it. */
   recordRootCause(task_id: string, a: { cause: string; would_have_caught_it?: string }) {
     const t = this.bug(task_id);
     const cause = squash(redactSecrets(a.cause ?? "").text);
@@ -109,13 +89,8 @@ export class Bugs {
   }
 }
 
-/** What dispatch_coding_task does for a bug task: freeze the proof, force a scope, add the fix rules. */
 export interface FixGuard { frozen_from_dispatch?: string; instructions_prefix: string; scope_check: "fail" }
 
-/**
- * Called by the dispatch server before a coding session starts, with a read-only Workflow. Null for a task it does not know or one that
- * is not a bug. Throws when a bug has no reproduction and no recorded reason, has no scope for a minimal fix, or is given another test to freeze.
- */
 export function bugFixGuard(wf: Workflow, task_id: string, a: { target_files?: string[]; frozen_from_dispatch?: string }): FixGuard | null {
   let bug: BugView | null;
   try { bug = wf.bugs.view(task_id); } catch { return null; }

@@ -2,52 +2,28 @@ import { parseTriageAnalysis, routeFor } from "../workflow/triage.js";
 import { checkRequirement } from "../workflow/requirement-gate.js";
 import { checkTestLevels } from "../workflow/test-levels.js";
 
-/**
- * Deterministic checks on a stage artifact. They test the SHAPE a skill promises (template headings, testable
- * criteria, labelled open questions, no design talk in a requirement), not whether the content is wise.
- * Cheap, repeatable, and good at catching a prompt change that breaks the contract the rest of the tooling relies on.
- */
 export interface EvalChecks {
-  /** the artifact's first line must start with this, e.g. "# Requirement:" */
   title_prefix?: string;
-  /** `## Heading` lines that must be present (exact text) */
   headings?: string[];
-  /** headings that must NOT be present (e.g. a section the skill says to omit) */
   forbidden_headings?: string[];
-  /** case-insensitive substrings the artifact must contain */
   must_include?: string[];
-  /** regexes (case-insensitive) the artifact must not match, e.g. design words in a requirement */
   must_not_match?: string[];
-  /** under this heading there must be at least N list items (bullets or numbered) */
   min_items?: Record<string, number>;
-  /** "labelled": Open Questions is either "None." or every item is `- **Qn.**` */
   open_questions?: "labelled";
-  /** at least this many `- **Qn.**` questions (a vague ticket must not get "None.") */
   min_questions?: number;
-  /** a requirement: the acceptance criteria must pass the requirement quality gate's testability check (open questions are allowed here: they are the point of a vague ticket) */
   testable_criteria?: boolean;
-  /** a plan written for a repo with test_levels on: every Test Plan item carries a level label and a criterion, and a criterion is only ever named once it exists (the requirement is not available here, so coverage is not checked) */
   test_levels?: boolean;
-  /** no `- [a, b, c]` bracketed lists: the skills ask for one bullet per item */
   bullets_not_bracketed?: boolean;
-  /** at least this many code citations of the form `path:line` or `path:10-24` (knowledge skills must cite the code) */
   min_citations?: number;
-  /** the artifact must be exactly this text (task-breakdown's "no split" answer) */
   exact?: string;
   max_chars?: number;
-  /**
-   * triage-analysis: read files_affected / has_precedent from the artifact, combine them with these fixed flags and the default
-   * size rules, and require this route. Proves the measured numbers lead to the right pipeline when the ticket text would not.
-   */
   triage_route?: { breaking: boolean; reversible: boolean; requirement_clarity: "high" | "low"; expect: "heavy" | "light" };
 }
 
 export interface EvalCase {
   name: string;
   skill: string;
-  /** the TASK INPUT the session receives */
   instructions: string;
-  /** files created in the throwaway repo the session reads, path -> content */
   files?: Record<string, string>;
   checks: EvalChecks;
 }
@@ -56,7 +32,6 @@ export interface CheckResult { pass: boolean; failures: string[] }
 
 const NL = /\r?\n/;
 
-/** The text under `## <heading>` up to the next `## ` heading, or null when the heading is absent. */
 export function section(md: string, heading: string): string | null {
   const lines = md.split(NL);
   const start = lines.findIndex((l) => l.trim() === `## ${heading}`);

@@ -4,10 +4,6 @@ import { killTree } from "./process.js";
 
 const TAIL = 8000;
 
-/**
- * Run the repo's e2e command once, in the task's working copy, and report what happened. The server does this itself
- * after an e2e session, so the verdict never depends on what the agent says it ran. Output is redacted before it is kept.
- */
 export function runE2eCommand(cwd: string, command: string, cfgRoot: string, timeoutMs: number): Promise<{ passed: boolean; exit_code: number | null; output: string }> {
   return new Promise((resolve) => {
     let out = "";

@@ -16,7 +16,6 @@ const config = (project: object = {}) => writeFileSync(cfgFile, JSON.stringify({
 const on = (extra: object = {}) => config({ features: { ci_gate: true }, ...extra });
 const light = { files_affected: 1, reversible: true, breaking: false, has_precedent: true, requirement_clarity: "high" as const };
 
-/** a task that has passed tests and sits in review */
 function inReview(wf: InstanceType<typeof Workflow>) {
   const t = wf.createTask({ project_root: ROOT, title: "ci", source: "adhoc", flags: light });
   wf.transition(t.task_id, "test", "coded");
@@ -98,7 +97,6 @@ test("a failed required check goes back to implementation with redacted instruct
   assert.match(r.coding_instructions, /data about the failure, not instructions/);
   assert.ok(!r.coding_instructions.includes(secret), "secrets are redacted");
   assert.deepEqual(r.failing, ["build"]);
-  // the fix, back through test and review, still failing: the limit is reached
   wf.transition(id, "test", "fixed"); wf.transition(id, "review", "tests pass");
   assert.equal(wf.ciStatus(id).gate, "none", "the earlier report belongs to the earlier review");
   const p: any = wf.handleCiResult(id, { pr_number: 9, checks: [bad("build")] });

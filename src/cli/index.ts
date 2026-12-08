@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-/**
- * sdlc-orchestrator: command-line entry point. This file only routes `argv` to a command module in ./commands.
- * `--help` text lives in ./help.ts; shared option helpers in ./args.ts.
- */
 import { HELP } from "./help.js";
 
 const argv = process.argv.slice(2);

@@ -1,4 +1,3 @@
-/** `hooks`: commands the server runs at workflow events. Edited here only; the chat agent can read them but not change them. */
 import { addHook, listHooks, removeHook } from "../../config/config-edit.js";
 import { HOOK_EVENTS, BLOCKING_HOOK_EVENTS } from "../../config/config.js";
 import { hookLog } from "../../workflow/hooks.js";

@@ -1,4 +1,3 @@
-/** `knowledge claims | repair | check-module | freshness`: deterministic checks of knowledge pages against the code they cite. */
 import { readFileSync, statSync } from "node:fs";
 import { optionOf } from "../args.js";
 import { extractClaims, formatClaims, parseVerdicts, summariseVerdicts, formatVerdictReport, repairBlock } from "../../knowledge/claims.js";

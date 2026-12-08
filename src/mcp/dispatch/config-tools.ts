@@ -1,4 +1,3 @@
-/** Read-only settings tools. Project setup and config changes are CLI-only (sdlc-orchestrator repos / config). */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { loadConfig } from "../../config/config.js";

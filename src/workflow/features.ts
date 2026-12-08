@@ -1,11 +1,6 @@
 import { featureState, FEATURE_NEEDS, type FeatureOption } from "../config/config.js";
 import { WorkflowError } from "./errors.js";
 
-/**
- * The server's refusal for a tool that belongs to a lifecycle option (docs/lifecycle-design.md, Options). Call it first in any such
- * tool. It does not depend on the agent knowing which options are on. `autonomous` is a run started by `start_autonomous_run`:
- * those never use a write option, even when it is on.
- */
 export class FeatureOffError extends WorkflowError {}
 
 const WRITES: FeatureOption[] = ["confluence_push", "jira_write"];

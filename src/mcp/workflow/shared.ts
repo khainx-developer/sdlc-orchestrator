@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { Workflow, WorkflowError } from "../../workflow/service.js";
 
-/** The one Workflow (SQLite) instance of this server process. */
 export const wf = new Workflow();
 
 export type Result = { content: { type: "text"; text: string }[]; isError?: boolean };

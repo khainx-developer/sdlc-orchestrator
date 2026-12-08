@@ -2,11 +2,6 @@ import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 
-/**
- * Windows: pick something we can spawn reliably. VS Code puts a "copilot-shim" on PATH that refuses
- * multi-line arguments and cannot launch npm's copilot.cmd ("UnsupportedWindowsCommandValue"),
- * so for copilot we go straight to the native binary the npm package ships.
- */
 export function resolveExe(cmd: string): string {
   if (process.platform !== "win32" || extname(cmd)) return cmd;
   let hits: string[] = [];
@@ -18,11 +13,14 @@ export function resolveExe(cmd: string): string {
       if (existsSync(native)) return native;
     }
   }
-  const real = hits.filter((l) => !/copilot-shim/i.test(l));
-  return real.find((l) => /\.exe$/i.test(l)) ?? real[0] ?? hits[0] ?? cmd;
+  return pickExe(hits, cmd);
 }
 
-/** Kill the CLI and everything it spawned. child.kill() alone leaves grandchildren running on Windows (cmd shims, node wrappers). */
+export function pickExe(hits: string[], cmd: string): string {
+  const real = hits.filter((l) => !/copilot-shim/i.test(l));
+  return real.find((l) => /\.exe$/i.test(l)) ?? real.find((l) => /\.(cmd|bat)$/i.test(l)) ?? real[0] ?? hits[0] ?? cmd;
+}
+
 export function killTree(pid?: number) {
   if (!pid) return;
   try {
@@ -31,12 +29,6 @@ export function killTree(pid?: number) {
   } catch { /* already gone */ }
 }
 
-/**
- * A stable fingerprint of when a process started, or null where it cannot be read. The operating system reuses a pid after the
- * process ends, so a bare pid cannot say whether "the dispatch's process" is still the one we started; pid plus start time can.
- * Linux reads /proc, macOS asks `ps`, Windows asks PowerShell (about a third of a second, which is why the dispatch runner reads it
- * in the background). Only ever compared with a value produced by this same function on this machine.
- */
 function startTimeCommand(pid: number): { cmd: string; args: string[] } | null {
   if (process.platform === "win32") return { cmd: "powershell.exe", args: ["-NoProfile", "-NonInteractive", "-Command", `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')`] };
   if (process.platform === "darwin") return { cmd: "ps", args: ["-o", "lstart=", "-p", String(pid)] };
@@ -64,11 +56,6 @@ export function processStartTimeAsync(pid: number): Promise<string | null> {
   return new Promise((resolve) => execFile(c.cmd, c.args, { encoding: "utf8", windowsHide: true, timeout: 10_000 }, (err, out) => resolve(err ? null : out.trim() || null)));
 }
 
-/**
- * Is `pid` still the process we started (`startedAt` from processStartTime)? "dead": no such process. "reused": a process has that
- * pid but started at a different time, so it is a stranger. "alive": the same process, or one that cannot be told apart because no
- * start time was recorded or readable (then a live pid is trusted, as it was before start times were recorded).
- */
 export function checkProcess(pid: number, startedAt?: string): "alive" | "dead" | "reused" {
   try { process.kill(pid, 0); } catch (e: any) { if (e?.code !== "EPERM") return "dead"; } // EPERM: it exists but belongs to someone else
   if (!startedAt) return "alive";

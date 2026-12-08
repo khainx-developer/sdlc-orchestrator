@@ -25,11 +25,6 @@ export interface StartReviewArgs {
   model?: string;
 }
 
-/**
- * Start an independent review of a task branch: deterministic checks first (a change that does not lint or typecheck is not
- * worth a session), then a read-only AI session on a different platform or model where possible. Returns either the
- * failed-precheck report (no session started) or the started dispatch with what the reviewer was given.
- */
 export async function startReview(a: StartReviewArgs) {
   requireGitRepo(a.project_root);
   const cfg = loadConfig();
@@ -54,7 +49,6 @@ ${pre.report}`,
   const choice = chooseReviewer({ taskId: a.task_id, projectRoot: a.project_root, explicit: a.platform, model: reviewModel, fallback: pickPlatform("analysis", a.project_root, undefined, "review") });
   const roots = a.additional_read_roots ?? [];
   const ctx = sessionContext({ projectRoot: a.project_root, platformId: choice.platform, extraReadRoots: roots, withRepoInstructions: true });
-  // the repo-wide model belongs to the platform that usually works on it; on another platform it may not exist, so only an explicit model is passed there
   const model = reviewModel ?? (choice.platform === choice.coded_by?.platform ? projectConfig(a.project_root)?.model : undefined);
   const m = await startAgentDispatch({
     kind: "analysis", overrideBudget: a.override_budget, task_id: a.task_id, platformId: choice.platform, skill_version: skill.version, repos: ctx.repos, repoInstructions: ctx.repoInstructionsMode,

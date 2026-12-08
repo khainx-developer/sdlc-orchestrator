@@ -1,11 +1,3 @@
-/**
- * The unattended-run loop. Each round: ask the workflow which tasks of the run can take a turn, give each one agent turn (one at a
- * time, so two stories never fight over a checkout; tasks in worktree-isolated repos may run together up to maxConcurrentTurns), then wait. All state lives in workflow.db, so a crashed or restarted runner
- * resumes where it was and an agent turn needs no memory of the previous one.
- *
- * The loop ends when the run is stopped, its deadline passes, its session budget is spent, nothing is left that a turn can advance,
- * or nothing has moved for too long (sessions that never finish).
- */
 import type { Workflow } from "../workflow/service.js";
 import { worktreeSettings } from "../config/config.js";
 import type { TurnResult } from "./agent.js";
@@ -13,14 +5,10 @@ import type { TurnResult } from "./agent.js";
 export interface LoopOptions {
   wf: Workflow;
   run_id: string;
-  /** give one task one agent turn */
   turn: (t: { task_id: string; title: string; stage: string; project_root: string }) => Promise<TurnResult>;
   intervalMs: number;
-  /** give up when nothing is runnable and nothing finished for this long (default 45 min) */
   idleLimitMs?: number;
-  /** most turns running at once; only tasks in worktree-isolated repos run together (default 1) */
   maxConcurrentTurns?: number;
-  /** whether a task works in its own checkout (default: its repo has worktree enabled) */
   isolated?: (t: { task_id: string; project_root: string }) => boolean;
   sleep?: (ms: number) => Promise<void>;
   log?: (line: string) => void;
@@ -72,8 +60,6 @@ export async function autopilotLoop(o: LoopOptions): Promise<LoopResult> {
       await sleep(o.intervalMs);
       continue;
     }
-    // Split the round into waves: a run of worktree-isolated tasks (up to maxConcurrent, each in its own checkout) goes together;
-    // a task that shares its repo's checkout always goes alone, so two stories never fight over one working tree.
     const waves: (typeof r.tasks)[] = [];
     for (const t of r.tasks) {
       const last = waves[waves.length - 1];
@@ -88,7 +74,6 @@ export async function autopilotLoop(o: LoopOptions): Promise<LoopResult> {
         log(`turn ${++started}: ${t.task_id} "${t.title}" at ${task.stage} (${t.why})`);
         const res = await o.turn({ task_id: t.task_id, title: t.title, stage: task.stage, project_root: task.project_root });
         turns++;
-        // results arrive in completion order; the counters only care about the sequence of outcomes, not which task produced them
         startFailures = res.error?.startsWith("could not start") ? startFailures + 1 : 0;
         if (startFailures >= 2 && !stop) {
           wf.autonomy.stopRun(run_id, `the orchestrator agent could not be started: ${res.error}`);

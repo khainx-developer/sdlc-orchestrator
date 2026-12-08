@@ -17,7 +17,6 @@ const light = { files_affected: 1, reversible: true, breaking: false, has_preced
 const heavy = { files_affected: 20, reversible: true, breaking: false, has_precedent: false, requirement_clarity: "low" as const };
 
 let n = 0;
-/** write a dispatch record the way the runner would */
 function dispatch(task_id: string, kind: string, extra: object = {}) {
   const id = `d_${(0xb0000000 + ++n).toString(16)}`;
   mkdirSync(dispatchDir(id), { recursive: true });

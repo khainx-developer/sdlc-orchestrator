@@ -5,7 +5,6 @@ import { latestDispatch } from "../stores/dispatch-store.js";
 
 const execFileP = promisify(execFile);
 
-/** How much of the diff goes into the prompt. Past this the rest is listed by name only, and the reviewer is told. */
 export const MAX_DIFF_CHARS = 80_000;
 
 async function git(cwd: string, ...args: string[]): Promise<string> {
@@ -13,7 +12,6 @@ async function git(cwd: string, ...args: string[]): Promise<string> {
   return stdout;
 }
 
-/** The branch the change is measured against: the explicit one, else main, else master. */
 export async function detectBase(root: string, explicit?: string): Promise<string> {
   const candidates = explicit ? [explicit] : ["main", "master"];
   for (const c of candidates) {
@@ -24,17 +22,13 @@ export async function detectBase(root: string, explicit?: string): Promise<strin
 
 export interface BranchDiff {
   base: string;
-  /** `git diff --stat` of the whole change */
   stat: string;
-  /** the patch, cut at MAX_DIFF_CHARS */
   patch: string;
   truncated: boolean;
   files: string[];
-  /** files whose patch was cut off or left out */
   omitted: string[];
 }
 
-/** The change on `branch` since it left `base` (three-dot diff, so changes made on base afterwards are not counted). */
 export async function branchDiff(root: string, branch: string, base?: string): Promise<BranchDiff> {
   const b = await detectBase(root, base);
   const range = `${b}...${branch}`;
@@ -42,7 +36,6 @@ export async function branchDiff(root: string, branch: string, base?: string): P
   const files = names.split(/\r?\n/).filter(Boolean);
   if (!files.length) throw new Error(`no changes between ${b} and ${branch}: nothing to review`);
   if (full.length <= MAX_DIFF_CHARS) return { base: b, stat: stat.trim(), patch: full, truncated: false, files, omitted: [] };
-  // keep whole files while they fit, so the reviewer never sees half a hunk of a file it thinks is complete
   const parts = full.split(/^(?=diff --git )/m);
   let used = 0;
   const kept: string[] = [], omitted: string[] = [];
@@ -53,31 +46,24 @@ export async function branchDiff(root: string, branch: string, base?: string): P
   return { base: b, stat: stat.trim(), patch: kept.join(""), truncated: true, files, omitted };
 }
 
-// ---------- acceptance criteria ----------
 
 import { extractAcceptanceCriteria } from "../shared/criteria.js";
 export { extractAcceptanceCriteria };
 
-// ---------- callers and tests of the changed code ----------
 
 export interface RelatedFiles {
-  /** changed exported symbols the search used */
   symbols: string[];
-  /** files outside the diff that mention a changed symbol, with the symbols they use (most symbols first) */
   callers: { file: string; uses: string[] }[];
-  /** existing test files outside the diff: those that mention a changed symbol, or are named after a changed file */
   tests: { file: string; why: string }[];
 }
 
 const MAX_SYMBOLS = 25;
 const MAX_CALLERS = 15;
 const MAX_TESTS = 10;
-/** Names too common to say anything when found elsewhere. */
 const GENERIC = new Set(["default", "index", "main", "init", "run", "get", "set", "test", "data", "config", "handler"]);
 const isTestFile = (f: string) => /(^|[\\/])(tests?|__tests__|spec)[\\/]|[._-](test|spec)\.[a-z]+$|(^|[\\/])test_[^\\/]+\.py$|_test\.go$/i.test(f);
 const stem = (f: string) => (f.split(/[\\/]/).pop() ?? f).replace(/\.[^.]+$/, "").replace(/[._-](test|spec)$/i, "").replace(/^test_/, "").replace(/_test$/, "");
 
-/** Exported symbol names declared on added or removed lines of a patch (TS/JS exports, public Python defs and classes, exported Go funcs and types). */
 export function changedSymbols(patch: string): string[] {
   const names = new Set<string>();
   for (const line of patch.split(/\r?\n/)) {
@@ -95,10 +81,6 @@ export function changedSymbols(patch: string): string[] {
   return [...names].filter((n) => n.length >= 4 && !GENERIC.has(n.toLowerCase())).slice(0, MAX_SYMBOLS);
 }
 
-/**
- * Callers and existing tests of what the change touches, read from the branch (not the working tree, which may be on another branch),
- * so the reviewer starts from the right files instead of guessing. Heuristic: a word match of exported names, not a call graph.
- */
 export async function relatedFiles(root: string, branch: string, diff: BranchDiff): Promise<RelatedFiles> {
   const symbols = changedSymbols(diff.patch);
   const changed = new Set(diff.files);
@@ -116,7 +98,6 @@ export async function relatedFiles(root: string, branch: string, diff: BranchDif
   const ranked = [...hits].map(([file, u]) => ({ file, uses: [...u].sort() })).sort((a, b) => b.uses.length - a.uses.length || a.file.localeCompare(b.file));
   const tests = new Map<string, string>();
   for (const r of ranked) if (isTestFile(r.file) && tests.size < MAX_TESTS) tests.set(r.file, `uses ${r.uses.join(", ")}`);
-  // tests named after a changed file (src/mailer.ts -> test/mailer.test.ts), even when they mention no exported symbol
   const wanted = new Set(diff.files.filter((f) => !isTestFile(f)).map(stem).filter((s) => s.length >= 3));
   if (wanted.size) {
     try {
@@ -131,7 +112,6 @@ export async function relatedFiles(root: string, branch: string, diff: BranchDif
   };
 }
 
-/** The TASK INPUT for the code-review skill. */
 export function reviewInstructions(a: { context: string; branch: string; diff: BranchDiff; criteria?: string[]; related?: RelatedFiles; precheck?: string; dependencies?: string[]; testLevels?: string[] }): string {
   const d = a.diff;
   const criteria = a.criteria ?? extractAcceptanceCriteria(a.context);
@@ -176,17 +156,11 @@ export function reviewInstructions(a: { context: string; branch: string; diff: B
 
 export interface ReviewChoice {
   platform: string;
-  /** true when the reviewer differs from the coder in platform or in model, so it is not marking its own homework */
   independent: boolean;
   reason: string;
   coded_by: { platform: string; model?: string } | null;
 }
 
-/**
- * Which platform reviews. Precedence: the platform named on the call, the `review` role's platform (repo, then global; nested `review.platform` or flat `review_platform`),
- * then `fallback` (the caller passes default_platform), like every other role. Nothing is picked automatically.
- * `independent` only reports whether the result differs from the coder in platform or model; it never changes the choice.
- */
 export function chooseReviewer(a: { taskId: string; projectRoot: string; explicit?: string; model?: string; fallback: string }): ReviewChoice {
   const coded = latestDispatch(a.taskId, "coding");
   const coded_by = coded ? { platform: coded.platform, model: coded.model } : null;

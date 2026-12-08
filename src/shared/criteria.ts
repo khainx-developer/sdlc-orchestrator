@@ -1,18 +1,9 @@
-/**
- * Acceptance criteria in a requirement or plan text. Shared by the review (which turns them into a checklist) and the requirement
- * quality gate (which refuses a requirement that has none), so both read the document the same way.
- */
 
 const MAX_CRITERIA = 40;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?(.+)$/;
 const LABELLED = /^\s*(?:[-*+]\s*)?(?:\*\*)?(AC\s?\d+)(?:\*\*)?\s*[:.)\-–]\s*(.+)$/i;
 const AC_HEADING = /^\s{0,3}(?:#{1,6}\s*(?:\d+[.)]\s*)?|\*\*)\s*acceptance criteria\b|^\s*acceptance criteria\s*:?\s*$/i;
 
-/**
- * The acceptance criteria in the requirement/plan text, as checklist lines "AC1: ...". Reads the list under an "Acceptance Criteria"
- * heading (bulleted or numbered; indented lines continue the item), plus any line already labelled "AC<n>:". Items keep their own
- * label when they have one and are numbered otherwise. Returns [] when the text has none: the caller then says so to the reviewer.
- */
 export function extractAcceptanceCriteria(context: string): string[] {
   const lines = context.split(/\r?\n/);
   const found: { label?: string; text: string }[] = [];

@@ -1,17 +1,10 @@
-/**
- * Measure the process (BACKLOG item 10): read-only numbers from the task store, to show whether a rule or option pays off.
- * Cycle time per stage comes from the transition log, the first-pass rates from the review and CI cycles.
- * Nothing here writes, and nothing is sent anywhere.
- */
 import { normRoot } from "../shared/paths.js";
 import type { Workflow } from "./service.js";
 
 export interface ProcessStats {
   scope: { repo: string | null; days: number | null };
   tasks: { total: number; done: number; bugs: number; open: number };
-  /** hours spent in each stage, over every stay that ended (a task still in a stage is not counted) */
   stage_hours: { stage: string; stays: number; median: number; p90: number }[];
-  /** done tasks: hours from creation to done */
   cycle_hours: { count: number; median: number | null; p90: number | null };
   review: { tasks: number; first_pass: number; rate: number | null; cycles_per_task: number | null };
   ci: { tasks: number; first_pass: number; rate: number | null; retries: number };

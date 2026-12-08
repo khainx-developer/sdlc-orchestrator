@@ -1,4 +1,3 @@
-/** `evals check | run`: skill eval cases against golden artifacts (offline) or real AI sessions (costs money). */
 import { optionOf } from "../args.js";
 import { loadCases, checkGoldens, runEvals } from "../../evals/run.js";
 

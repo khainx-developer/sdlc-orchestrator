@@ -1,4 +1,3 @@
-/** The dashboard page: one HTML document with plain JS, served from memory. Text from tasks is always inserted as text, never as HTML. */
 export const PAGE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>SDLC Orchestrator</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">

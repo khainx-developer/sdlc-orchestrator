@@ -6,7 +6,6 @@ import { dataDir, normRoot } from "../shared/paths.js";
 import { worktreeSettings } from "../config/config.js";
 import { ensureBranch, getDispatch, git, resolveBase, changedFiles } from "./runner.js";
 
-/** A write session still running in this repo: another task's (the checkout cannot be shared by two of them), or with sameTask this task's own. */
 function otherWriteSession(root: string, taskId: string, sameTask = false): { task_id: string; kind: string; dispatch_id: string } | null {
   const dir = join(dataDir(), "dispatches");
   if (!existsSync(dir)) return null;
@@ -22,29 +21,18 @@ function otherWriteSession(root: string, taskId: string, sameTask = false): { ta
   return null;
 }
 
-/**
- * Check the task branch out in the repo for a write session. A branch that does not exist yet starts from `base`
- * (the task's base_branch) when given. Refuses while another task's write session is running in the same repo:
- * both would share one checkout, and switching branches under a running session breaks it.
- */
 export async function prepareCheckout(root: string, branch: string, taskId: string, base?: string | null): Promise<void> {
   const other = otherWriteSession(root, taskId);
   if (other) throw new Error(`task ${other.task_id} already has a ${other.kind} session running in this repo (dispatch ${other.dispatch_id}). Two stories cannot code in one checkout at the same time: wait for that session to finish.`);
   await ensureBranch(root, branch, base);
 }
 
-/** Where a task's worktree lives: one folder per repo and task under the data folder, never inside the repo. */
 export function worktreePath(root: string, taskId: string): string {
   const n = normRoot(root);
   const repoKey = `${basename(n).replace(/[^A-Za-z0-9._-]/g, "_")}-${createHash("sha1").update(n.toLowerCase()).digest("hex").slice(0, 8)}`;
   return join(dataDir(), "worktrees", repoKey, taskId.replace(/[^A-Za-z0-9._-]/g, "_"));
 }
 
-/**
- * Directory a write session for this task runs in. With worktree off for the repo this is the repo itself (the shared
- * checkout, one story at a time). With it on, the task gets its own worktree on the task branch, created on first use and
- * reused by later sessions and retries, so stories do not block each other. Only one session at a time per task.
- */
 export async function prepareWorkDir(root: string, branch: string, taskId: string, base?: string | null, targetFiles: string[] = []): Promise<string> {
   const ws = worktreeSettings(root);
   if (!ws.enabled) { await prepareCheckout(root, branch, taskId, base); return root; }
@@ -70,7 +58,6 @@ export async function prepareWorkDir(root: string, branch: string, taskId: strin
   }
   if (ws.sparse) {
     try {
-      // cone mode: top-level files are always present, plus the listed folders; everything else stays out of the working copy
       await git(dir, "sparse-checkout", "set", "--cone", ...wanted);
       await git(dir, "read-tree", "-mu", "HEAD"); // populate the (still empty) index and working copy, honouring the sparse set
     } catch (e: any) {
@@ -85,10 +72,6 @@ export async function prepareWorkDir(root: string, branch: string, taskId: strin
   return dir;
 }
 
-/**
- * Folders to check out for a list of plan paths (files, directories or globs). A file maps to its folder, a glob to the folder
- * before its first wildcard; paths at the repo root need no folder, since cone mode always checks out top-level files.
- */
 export function sparseDirs(paths: string[]): string[] {
   const out = new Set<string>();
   for (const raw of paths) {
@@ -102,23 +85,19 @@ export function sparseDirs(paths: string[]): string[] {
   return [...out];
 }
 
-/** Whether this worktree is a sparse checkout. */
 export async function isSparse(dir: string): Promise<boolean> {
   try { return (await git(dir, "config", "--get", "core.sparseCheckout")) === "true"; } catch { return false; }
 }
 
-/** The folders a sparse worktree has checked out (cone mode). */
 export async function sparseList(dir: string): Promise<string[]> {
   try { return (await git(dir, "sparse-checkout", "list")).split(/\r?\n/).map((l) => l.trim()).filter(Boolean); } catch { return []; }
 }
 
-/** Whether a repo-relative file sits inside what a cone-mode sparse checkout has checked out: top-level files, the listed folders, and the files directly in their parent folders. */
 export function inSparseSet(file: string, dirs: string[]): boolean {
   const d = file.replace(/\\/g, "/").split("/").slice(0, -1).join("/");
   return !d || dirs.some((x) => d === x || d.startsWith(`${x}/`) || x.startsWith(`${d}/`));
 }
 
-/** Add folders to a sparse worktree's checkout. Returns the ones that were newly added. */
 export async function widenSparse(dir: string, folders: string[]): Promise<string[]> {
   const have = await sparseList(dir);
   const add = folders.filter((f) => !have.includes(f));
@@ -126,17 +105,11 @@ export async function widenSparse(dir: string, folders: string[]): Promise<strin
   return add;
 }
 
-/** The task's worktree if one exists (tests should run there), else undefined. */
 export function existingWorktree(root: string, taskId: string): string | undefined {
   const dir = worktreePath(root, taskId);
   return worktreeSettings(root).enabled && existsSync(join(dir, ".git")) ? dir : undefined;
 }
 
-/**
- * Remove a task's worktree. With deleteBranch the task branch goes too (the worktree has to go first: git will not delete a
- * branch that is checked out). The branch is deleted with `-d`, which refuses a branch that is not merged; force uses `-D`.
- * Refuses while a session runs in the worktree or while it holds uncommitted work, unless force.
- */
 export async function removeWorktree(root: string, taskId: string, force = false, deleteBranch = false, branchName?: string): Promise<{ removed: boolean; path: string; branch_deleted?: string }> {
   const dir = worktreePath(root, taskId);
   const hasDir = existsSync(dir);

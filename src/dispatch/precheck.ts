@@ -9,11 +9,8 @@ import { detectAuditCommand, detectStaticCommand, foundDespiteExitZero, cannotRu
 
 const execFileP = promisify(execFile);
 
-/** A configured command of "none" (or "off") turns that check off. */
 const DISABLED = /^(none|off|false)$/i;
-/** How long one check may run before it counts as failed. */
 export const CHECK_TIMEOUT_MS = 5 * 60_000;
-/** How much of a failing check's output goes into the report. */
 const OUTPUT_TAIL = 3000;
 
 function readJson(file: string): any {
@@ -24,7 +21,6 @@ function pyproject(root: string): string {
 }
 const has = (root: string, ...files: string[]) => files.some((f) => existsSync(join(root, f)));
 
-/** The repo's lint command: `lint_command` in config.json, else detected (npm "lint" script, ruff, go vet). null when there is none. */
 export function detectLintCommand(root: string): string | null {
   const cfg = projectConfig(root)?.lint_command?.trim();
   if (cfg) return DISABLED.test(cfg) ? null : cfg;
@@ -35,7 +31,6 @@ export function detectLintCommand(root: string): string | null {
   return null;
 }
 
-/** The repo's typecheck command: `typecheck_command` in config.json, else detected (npm script, tsc, mypy, pyright, go build). null when there is none. */
 export function detectTypecheckCommand(root: string): string | null {
   const cfg = projectConfig(root)?.typecheck_command?.trim();
   if (cfg) return DISABLED.test(cfg) ? null : cfg;
@@ -55,17 +50,13 @@ export interface CheckResult {
   status: "passed" | "failed" | "timeout" | "skipped";
   exit_code?: number | null;
   duration_ms?: number;
-  /** the last part of the output; kept for failures only */
   output?: string;
-  /** why a check was skipped */
   note?: string;
 }
 
 export interface Precheck {
-  /** false when a check failed or timed out. Skipped checks do not fail the pre-review. */
   ok: boolean;
   checks: CheckResult[];
-  /** Markdown for the human (and for the reviewer, when everything passed) */
   report: string;
 }
 
@@ -85,7 +76,6 @@ async function currentBranch(dir: string): Promise<string | null> {
 
 const SHAPES_COMMAND = "built-in forbidden-shape scan of the added lines (C# shapes, and NOSONAR or sonar-project.properties changes in any file)";
 
-/** The built-in C# scan: runs on git refs, needs no command, and skips (with the reason) when no C# file changed. `warn` reports hits without failing. */
 async function shapesCheck(dir: string, base: string, branch: string, mode: ScopeCheck): Promise<CheckResult> {
   const t0 = Date.now();
   try {
@@ -109,12 +99,6 @@ export function formatPrecheck(checks: CheckResult[]): string {
   }).join("\n");
 }
 
-/**
- * The deterministic pass before an AI review: the repo's lint and typecheck commands, run in the directory that holds the task
- * branch. A failure means the change is not ready to be reviewed, and no AI session is worth starting. A check is skipped (and
- * says why) when there is no command for it, or when the directory is not on the branch: running it there would judge the wrong code.
- * Commands may be overridden for tests.
- */
 export async function runPrecheck(a: { projectRoot: string; workDir?: string; branch: string; lint?: string | null; typecheck?: string | null; audit?: string | null; staticAnalysis?: string | null; timeoutMs?: number; shapes?: { mode: ScopeCheck; base: string } }): Promise<Precheck> {
   const dir = a.workDir ?? a.projectRoot;
   const timeoutMs = a.timeoutMs ?? CHECK_TIMEOUT_MS;

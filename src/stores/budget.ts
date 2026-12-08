@@ -9,12 +9,10 @@ export interface BudgetStatus {
   used_cost_usd: number;
   limit_tokens?: number;
   limit_cost_usd?: number;
-  /** true when none of the numbers counted are exact (estimates are a lower bound, so real use is higher) */
   estimated_only: boolean;
   message: string;
 }
 
-/** The budget in force for a repo: global values, each overridden by the repo's own. Null when none is set. */
 export function budgetFor(root: string): (Required<Pick<BudgetConfig, "action">> & BudgetConfig) | null {
   const g = loadConfig().budget ?? {};
   const p = projectConfig(root)?.budget ?? {};
@@ -25,11 +23,6 @@ export function budgetFor(root: string): (Required<Pick<BudgetConfig, "action">>
   return { task_tokens, task_cost_usd, action };
 }
 
-/**
- * How much a task has used against its budget. `extra` is a dispatch that has just finished but is not saved yet.
- * Tokens are input plus output of finished dispatches. Cost only counts dispatches whose CLI reported one.
- * Because estimated tokens are a lower bound, a task can be over budget before this says so; it never says so wrongly early.
- */
 export function budgetStatus(taskId: string, root: string, extra?: DispatchUsage): BudgetStatus | null {
   const b = budgetFor(root);
   if (!b) return null;

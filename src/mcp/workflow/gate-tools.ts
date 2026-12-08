@@ -1,4 +1,3 @@
-/** Policy and approvals: reading and changing policy.json, approving gated stages, the poll tick that auto-approves elapsed gates. */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { updatePolicy, policyVersion } from "../../workflow/policy.js";

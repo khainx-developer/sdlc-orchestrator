@@ -1,18 +1,3 @@
-/**
- * PR feedback loop (option `pr_feedback`, docs/lifecycle-workflow.md step 4.3a). After the PR exists, reviewers and tools leave feedback
- * that is not a failed build: human review comments, Copilot review comments, Sonar issues. The agent reads them through the GitHub and
- * Sonar MCP servers and reports them here; this module keeps the list, lets only the human choose what gets fixed, and hands the
- * coding session its instructions. It never calls GitHub or Sonar. A failed build or test is the CI gate's job (ci-gate.ts), not this.
- *
- * Rules kept in code:
- *  - Feedback text is untrusted data: redacted, capped, and wrapped as data in the instructions.
- *  - Only the human approves what is fixed (decide). An autonomous run parks instead of choosing, and cannot approve or post anything.
- *  - A comment from an author outside the repo's `pr_feedback_authors` list needs an explicit confirmation to approve.
- *  - A Sonar security hotspot is human-only: it cannot be approved for an AI fix.
- *  - A reported item is remembered by id, so a handled comment is not fixed twice; rounds are capped by policy.pr_feedback_retry_limit.
- *  - Replies on GitHub are drafted, approved by the human, then posted by the agent with the approved text; the posted hash is compared.
- *  - A task cannot leave review for done while an item is undecided, approved but not fixed, or being fixed.
- */
 import { createHash } from "node:crypto";
 import { prFeedbackAuthors } from "../config/config.js";
 import { requireFeature } from "./features.js";
@@ -29,21 +14,17 @@ export type FeedbackSource = "comment" | "sonar";
 export type FeedbackStatus = "proposed" | "approved" | "sent" | "fixed" | "dismissed" | "human_only" | "reply_only" | "answered";
 export type Trust = "listed" | "human" | "unlisted" | "bot";
 
-/** Statuses that keep a task from leaving review. */
 export const OPEN_STATUSES: FeedbackStatus[] = ["proposed", "approved", "sent", "human_only", "reply_only"];
 
 export interface FeedbackInput {
   source: FeedbackSource;
-  /** the comment id, or the Sonar issue key: the identity used to remember the item */
   id: string;
   author?: string;
   file?: string;
   line?: number;
-  /** Sonar: bug, vulnerability, code_smell, security_hotspot, coverage, duplication */
   type?: string;
   severity?: string;
   text: string;
-  /** the thread is resolved or the comment is outdated on GitHub: it is not new work */
   resolved?: boolean;
   outdated?: boolean;
 }
@@ -82,11 +63,6 @@ export class PrFeedback {
   }
   open(task_id: string): FeedbackRow[] { return this.list(task_id, OPEN_STATUSES); }
 
-  /**
-   * The agent reports what it read. New items are stored as proposals (a Sonar security hotspot is human-only). An item reported before is
-   * not duplicated: one already sent for a fix that is still unresolved is reopened, one reported resolved is closed. Resolved and
-   * outdated items that are new are skipped. In an autonomous run the task is parked: choosing what to fix is the human's.
-   */
   report(task_id: string, a: { pr_number: number; items: FeedbackInput[] }) {
     const t = this.task(task_id);
     if (a.items.length > MAX_PER_REPORT) throw new WorkflowError(`${a.items.length} items in one report; at most ${MAX_PER_REPORT}. Report the most severe first and say the rest were left out.`);
@@ -126,7 +102,6 @@ export class PrFeedback {
     };
   }
 
-  /** The human's choice. Never available to an autonomous run. Approving an item from an author outside pr_feedback_authors needs confirm_untrusted. */
   decide(task_id: string, a: { approve?: number[]; reply_only?: number[]; dismiss?: number[]; confirm_untrusted?: boolean }) {
     const t = this.task(task_id);
     if (t.autonomous) throw new WorkflowError("an autonomous run never chooses what PR feedback to fix: park the task for the human instead");
@@ -135,7 +110,6 @@ export class PrFeedback {
       if (!r) throw new WorkflowError(`feedback item ${id} does not belong to task ${task_id}`);
       return r;
     };
-    // validate everything first so a refusal changes nothing
     for (const id of a.approve ?? []) {
       const r = get(id);
       if (r.status === "human_only") throw new WorkflowError(`item ${id} is a Sonar security hotspot: review it in Sonar. It cannot be approved for an AI fix; dismiss it once you have reviewed it`);
@@ -150,7 +124,6 @@ export class PrFeedback {
     return { task: this.wf.getTask(task_id), items: this.open(task_id), message: this.list(task_id, ["approved"]).length ? "Approved items are ready: call start_pr_feedback_fix." : "Nothing is approved for a code fix." };
   }
 
-  /** Send the approved items to a coding session: the task goes back to implementation with the instructions. Counted as a round of policy.pr_feedback_retry_limit. */
   startFix(task_id: string) {
     const t = this.task(task_id);
     const pol = this.wf.policy();
@@ -172,7 +145,6 @@ export class PrFeedback {
       message: `Task sent back to implementation for PR feedback round ${round} of ${pol.pr_feedback_retry_limit}. Start dispatch_coding_task with coding_instructions, then run_tests, push, review, and read the PR again (CI, Sonar, comments): report it with report_pr_feedback so fixed items close and any that remain reopen.` };
   }
 
-  /** A reply to a comment, written by the agent. Stored redacted; nothing is posted until the human approves it. */
   draftReply(task_id: string, item_id: number, text: string) {
     const t = this.task(task_id);
     const it = this.db.prepare("SELECT * FROM pr_feedback_items WHERE id=? AND task_id=?").get(item_id, task_id) as FeedbackRow | undefined;
@@ -185,7 +157,6 @@ export class PrFeedback {
     return { reply_id: Number(r.lastInsertRowid), item_id, text: body, hash: hash(body), message: "Draft stored. Show it to the human; nothing is posted until they approve it (approve_pr_reply)." };
   }
 
-  /** The human approves the exact text. Returns what the agent must post, word for word, and its hash. Never for an autonomous run. */
   approveReply(task_id: string, reply_id: number) {
     const t = this.task(task_id, { needReview: false });
     if (t.autonomous) throw new WorkflowError("an autonomous run never approves a reply: park the task for the human instead");
@@ -198,7 +169,6 @@ export class PrFeedback {
       message: "Approved. Post exactly post_exactly as a reply to that comment through the GitHub server, then call record_pr_reply_posted with the hash." };
   }
 
-  /** The agent reports the reply was posted. A differing hash is recorded as a mismatch. A reply-only item then counts as answered. */
   recordReplyPosted(task_id: string, reply_id: number, a: { url?: string; posted_hash?: string; resolved_thread?: boolean }) {
     this.task(task_id, { needReview: false });
     const r = this.db.prepare("SELECT * FROM pr_feedback_replies WHERE id=? AND task_id=?").get(reply_id, task_id) as any;
@@ -211,7 +181,6 @@ export class PrFeedback {
       message: mismatch ? "The posted text does not match what the human approved. Tell them; they may want to edit or delete the comment on GitHub." : "Recorded." };
   }
 
-  /** Why a task cannot leave review, or null. Used by the workflow's transition check. */
   blocker(task_id: string): string | null {
     const open = this.open(task_id);
     if (!open.length) return null;

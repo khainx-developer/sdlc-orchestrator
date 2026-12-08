@@ -1,11 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, normalize, relative } from "node:path";
 
-/**
- * Claim verification support. Code splits a module page into claims (one bullet with its citations) and attaches the
- * cited lines, so the verifying model reads excerpts instead of exploring the repo, and cannot be misled by what it
- * did not look at. The model's verdicts are parsed and counted here.
- */
 export interface Claim { id: string; section: string; text: string; cites: { ref: string; excerpt: string }[] }
 export type Verdict = "supported" | "partial" | "unsupported";
 export interface VerdictRow { id: string; verdict: Verdict; reason: string }
@@ -52,7 +47,6 @@ export function formatClaims(claims: Claim[]): string {
   return claims.map((c) => `${c.id} [${c.section}] ${c.text}\n` + c.cites.map((x) => `  evidence ${x.ref}\n` + x.excerpt.split("\n").map((l) => "    | " + l).join("\n")).join("\n")).join("\n\n");
 }
 
-/** Parses lines like `C3 | partial | the code also sends SMS`. Unrecognised lines are ignored. */
 export function parseVerdicts(text: string): VerdictRow[] {
   const rows: VerdictRow[] = [];
   for (const line of text.split(/\r?\n/)) {
@@ -85,11 +79,6 @@ export function formatVerdictReport(r: VerdictReport): string {
   return L.join("\n");
 }
 
-/**
- * The block handed back to the writing skill: the page as written, then the findings of the code check and of the
- * verifier. The writer must fix each by narrowing the statement to what the lines show, citing better evidence, or
- * moving it to Open Questions; it must not add new claims.
- */
 export function repairBlock(page: string, codeFindings: string, verdicts: VerdictReport | null): string {
   const L = ["REPAIR", "Below is a page you wrote, then the problems found by checks. Return the whole corrected page in the same template.", "For each problem: narrow the statement to what the cited lines show, cite the lines that do show it (read the file), or remove it and put the question under Open Questions. Do not add new claims. Do not change statements that were not flagged.", "", "PAGE", page.trim(), "", "PROBLEMS"];
   if (codeFindings.trim()) L.push(codeFindings.trim());

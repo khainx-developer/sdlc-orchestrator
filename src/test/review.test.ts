@@ -32,7 +32,6 @@ const seedCoding = (id: string, task: string, platform: string, model: string | 
   writeFileSync(metaFile(id), JSON.stringify({ dispatch_id: id, kind: "coding", task_id: task, platform, model, project_root: repo, status: "completed", started_at: finished, finished_at: finished }));
 };
 
-// ---------- the diff ----------
 
 test("the diff is the change on the branch since it left main, with a file list", async () => {
   const d = await branchDiff(repo, "story/x");
@@ -85,7 +84,6 @@ test("the review input carries the requirement and plan, the file list and the d
   assert.match(text, /THE FULL DIFF:\n```diff\ndiff --git/);
 });
 
-// ---------- who reviews ----------
 
 test("with no review setting the reviewer is the default platform, like every other role; independence is reported, never forced", () => {
   seedCoding("d_a0000001", "T1", "claude", "m1", "2026-01-01T00:00:00Z");

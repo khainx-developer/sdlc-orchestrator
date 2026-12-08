@@ -68,7 +68,6 @@ test("remove_worktree refuses uncommitted work unless forced; the branch stays",
   git(d1.replace("T-w1", "T-w2"), "add", "-A"); git(d1.replace("T-w1", "T-w2"), "commit", "-q", "-m", "w2");
   assert.equal((await removeWorktree(repo, "T-w2")).removed, true);
   assert.equal((await removeWorktree(repo, "T-none")).removed, false);
-  // the branch can get a fresh worktree again
   assert.ok(existsSync(await prepareWorkDir(repo, "story/w2", "T-w2")));
 });
 
@@ -96,9 +95,6 @@ test("worktree_setup runs in a new worktree; a failing one is reported", async (
   await assert.rejects(prepareWorkDir(repo, "story/s2", "T-s2"), /worktree_setup .* failed/);
 });
 
-// ---- sparse worktrees ----
-
-/** Files and total bytes in a folder, ignoring git's own metadata. */
 function usage(d: string): { files: number; bytes: number } {
   let files = 0, bytes = 0;
   for (const e of readdirSync(d, { withFileTypes: true })) {
@@ -137,7 +133,6 @@ test("sparse worktree checks out only the allowlist and the plan's folders; a fu
   assert.ok(existsSync(join(repo, "gamma", "f0.txt")), "the main checkout is still complete");
   assert.throws(() => git(repo, "config", "--get", "core.sparseCheckout"), "sparse mode did not leak into the main repo");
 
-  // a later session with other targets widens the same worktree
   assert.equal(await prepareWorkDir(repo, "story/sp", "T-sp", null, ["gamma/f2.txt"]), sp);
   assert.ok(existsSync(join(sp, "gamma", "f2.txt")));
   assert.equal(existsSync(join(sp, "delta")), false);

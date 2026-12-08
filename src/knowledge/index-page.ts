@@ -2,14 +2,12 @@ import { basename, normalize } from "node:path";
 import { listKnowledgeDocuments, readKnowledgeDocument, writeKnowledgeDocument } from "./storage.js";
 import { parseHeader, checkFreshness } from "./freshness.js";
 
-/** The generated overview page. It sits in the knowledge store like any page, and its name starts with `_` so tools skip it. */
 export const INDEX_PATH = "_index.md";
 export const isGenerated = (path: string) => path.split("/").pop()!.startsWith("_");
 
 const projectName = (projectRoot: string) => basename(normalize(projectRoot).replace(/[\/]+$/, "")) || "project";
 const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
 
-/** The text of the generated overview page: one row per page, so a person or search can find the right one. */
 export function buildIndexPage(projectRoot: string): string {
   const project = projectName(projectRoot);
   const rows = listKnowledgeDocuments(projectRoot).documents
@@ -39,7 +37,6 @@ export function buildIndexPage(projectRoot: string): string {
   ].join("\n");
 }
 
-/** Regenerates the index page in the store (the one page that is overwritten without asking, because it is generated). */
 export function writeIndexPage(projectRoot: string): { path: string; content: string } {
   const content = buildIndexPage(projectRoot);
   writeKnowledgeDocument(projectRoot, INDEX_PATH, content, true);

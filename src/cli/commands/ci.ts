@@ -1,4 +1,3 @@
-/** `ci detect`: save the checks GitHub requires on a repo's base branch as `ci_required_checks`. Read-only against GitHub; edits config only here, never from the chat agent. */
 import { resolve } from "node:path";
 import { detectCiChecks } from "../../workflow/ci-detect.js";
 import { updateSetting } from "../../config/config-edit.js";

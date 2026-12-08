@@ -1,28 +1,17 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, normalize, relative } from "node:path";
 
-/**
- * Deterministic check of a module-analysis page against the repo. It cannot tell whether a sentence is true, but it
- * finds the cheap failures: citations that point nowhere, bullets with no citation, names in a bullet that appear in
- * none of the files it cites, and a page about a different commit. Claim verification by a second model comes after it.
- */
 export interface ModuleReport {
   citations: number;
-  /** cited file does not exist in the repo, or points outside it */
   missing_files: string[];
-  /** line number past the end of the file, or a reversed range */
   bad_lines: string[];
-  /** fact bullets that cite nothing */
   uncited: string[];
-  /** a backticked name in a bullet that occurs in none of that bullet's cited files */
   unsupported_names: { bullet: string; name: string }[];
-  /** required headings that are absent */
   missing_sections: string[];
   ok: boolean;
 }
 
 const SECTIONS = ["Purpose", "Responsibilities", "Public surface", "Dependencies", "Data and configuration", "Runtime and deployment", "Build and test", "Known risks and technical debt", "How to change it safely", "Open Questions"];
-/** sections whose bullets state facts about code and so must cite */
 const FACT_SECTIONS = new Set(["Responsibilities", "Public surface", "Dependencies", "Data and configuration", "Runtime and deployment", "Build and test", "Known risks and technical debt"]);
 const CITE = /`([^`\s:]+):(\d+)(?:-(\d+))?`/g;
 const slash = (p: string) => p.split("\\").join("/");
@@ -61,7 +50,6 @@ export function checkModule(repoRoot: string, md: string): ModuleReport {
     }
     if (!/^\s*[-*]\s/.test(line) || !FACT_SECTIONS.has(section)) continue;
     const label = line.replace(/^\s*[-*]\s+/, "").slice(0, 90);
-    // a plain path citation (`path` with no line) also counts as evidence, for project files and folders
     const hasPathCite = [...line.matchAll(/`([^`\s]+[\\/][^`\s]*|[^`\s]+\.(?:csproj|json|yml|yaml|md|config))`/g)].length > 0;
     if (!cites.length && !hasPathCite) { if (!/not (?:established|found)/i.test(line)) uncited.push(label); continue; } // a statement that something was not found has nothing to cite
     const bodies = cites.map((c) => read(slash(c[1]))).filter((t): t is string => t !== null);
@@ -88,7 +76,6 @@ export function checkModule(repoRoot: string, md: string): ModuleReport {
   };
 }
 
-/** Plain-text findings, written so they can be handed back to the session as repair instructions. */
 export function formatModuleReport(r: ModuleReport): string {
   const L: string[] = [];
   if (!r.citations) L.push("The page has no `path:line` citations.");

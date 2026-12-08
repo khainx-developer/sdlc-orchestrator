@@ -10,7 +10,6 @@ const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`
 const gitIn = (dir: string, when: string | null, ...a: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir, encoding: "utf8", env: when ? { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when } : process.env }).trim();
 
-// repo one: committed on 2026-01-01; a page saved on 2026-01-02 is judged against it
 const repo = mkdtempSync(join(tmpdir(), "fresh-"));
 const git = (...a: string[]) => gitIn(repo, null, ...a);
 mkdirSync(join(repo, "src"));

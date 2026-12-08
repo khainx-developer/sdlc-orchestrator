@@ -9,7 +9,6 @@ const dir = mkdtempSync(join(tmpdir(), "sdlc-e2e-"));
 process.env.SDLC_DATA_DIR = join(dir, "data");
 mkdirSync(process.env.SDLC_DATA_DIR);
 
-// fake AI sessions: one writes a spec inside e2e/, one also edits production code
 const goodSession = join(dir, "good.mjs");
 writeFileSync(goodSession, `import { writeFileSync, mkdirSync } from "node:fs"; mkdirSync("e2e", { recursive: true }); writeFileSync("e2e/ac1.spec.txt", "spec"); console.log("done");`);
 const badSession = join(dir, "bad.mjs");

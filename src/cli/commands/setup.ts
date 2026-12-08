@@ -1,8 +1,3 @@
-/**
- * `sdlc-orchestrator setup`: a guided setup for one repo. It asks plain questions, shows what it detected, collects every change into
- * a plan, prints the plan next to the current values, and writes nothing until the user confirms. It adds no rules of its own: every
- * change goes through the same functions as `config set`, `features set` and `repos add`, so the same checks refuse a bad value.
- */
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -29,7 +24,6 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
 
   log("SDLC Orchestrator setup. Nothing is written until the end, when you confirm.\n");
 
-  // 1. the repo
   const given = optionOf(argv, "repo");
   const raw = given ?? (await p.ask("Which repo do you want to set up? (path)", fwd(deps.cwd ?? process.cwd())));
   const abs = resolve(raw);
@@ -44,7 +38,6 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
     changes.push({ label, from: show(from), to: show(to), apply: () => { updateSetting(root, key, Array.isArray(to) ? to.join(",") : to); } });
   };
 
-  // 2. which AI does the work
   log("\nStep 1 of 5: the AI that does the work");
   const builtin: string[] = [...BUILTIN_PLATFORM_IDS];
   const ids = [...builtin, ...Object.keys(cfg.platforms ?? {}).filter((k) => !builtin.includes(k))];
@@ -61,7 +54,6 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
     const o = own() as any;
     return { platform: (o?.[role]?.platform ?? o?.[`${role}_platform`] ?? undefined) as string | undefined, model: (o?.[role]?.model ?? o?.[`${role}_model`] ?? undefined) as string | undefined };
   };
-  /** set a role field, or (to undefined) clear it so the role inherits the default again; clears the older flat key too */
   const setRole = (role: ModelRole, field: "platform" | "model", from: string | undefined, to: string | undefined) => {
     const key = `${role}.${field}`;
     if (to === undefined) {
@@ -80,7 +72,6 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
     }
   }
 
-  // 3. tests
   log("\nStep 2 of 5: how tests run");
   const detected = detectTestCommand(root);
   const known = own()?.test_command;
@@ -90,7 +81,6 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
   else test = (await p.ask("Test command (Enter to leave it to auto-detection)", "")) || undefined;
   if (test) set("test_command", "test_command", known, test);
 
-  // 4. safety
   log("\nStep 3 of 5: checks on coding sessions");
   const tf = await p.confirm("Write failing tests first and freeze them? (one extra session per task; best for bug fixes and logic)", own()?.tests_first ?? false);
   set("tests_first", "tests_first", own()?.tests_first ?? false, tf);
@@ -109,7 +99,6 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
   const sa = await p.ask("Static analysis command to run before each AI review, e.g. semgrep --config auto --error (Enter for none)", own()?.static_analysis_command ?? "");
   if (sa && sa !== own()?.static_analysis_command) set("static_analysis_command", "static_analysis_command", own()?.static_analysis_command, sa);
 
-  // 5. PR, CI and review feedback
   log("\nStep 4 of 5: pull request checks and review feedback");
   const feats: Record<string, boolean> = {};
   const ciOn = await p.confirm("Use the CI gate? (a task cannot be marked done until the PR's required checks pass)", featureState(root, "ci_gate").on);
@@ -143,7 +132,6 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
   if (dbOn) log("  Add a database MCP server for SQL Server, Postgres or MySQL to your chat tool, with a read-only login. This tool never connects to the database.");
   for (const [k, v] of Object.entries(feats)) changes.push({ label: `option ${k}`, from: featureState(root, k as any).on ? "on" : "off", to: v ? "on" : "off", apply: () => { setFeatures(root, { [k]: v }); } });
 
-  // review and confirm
   log("\nStep 5 of 5: review");
   if (!changes.length) log("Everything you answered matches what is already set. Nothing to change.");
   else {
@@ -155,7 +143,6 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
     log(`Applied ${n} of ${changes.length}.`);
   }
 
-  // install the agent (optional, outside the repo)
   const target = await p.choose("\nInstall the orchestrator agent into a chat tool now? (writes to your home folder, not the repo)", [
     { value: "skip", label: "not now" }, { value: "copilot-cli", label: "GitHub Copilot CLI" }, { value: "claude", label: "Claude Code", help: "prints the commands to run" }, { value: "cursor", label: "Cursor" },
   ], "skip");

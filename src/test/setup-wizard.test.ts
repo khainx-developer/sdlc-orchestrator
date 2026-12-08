@@ -17,7 +17,6 @@ const repo = () => {
   return d.replaceAll("\\", "/");
 };
 
-/** answers in order; "" keeps the default. Questions are recorded so a test can see what was asked. */
 function scripted(answers: string[]) {
   const asked: string[] = [];
   const next = (q: string) => { asked.push(q); if (!answers.length) throw new Error(`no answer left for: ${q}`); return answers.shift()!; };
@@ -96,7 +95,6 @@ test("answers that match what is already set give no changes, and a missing gh f
   assert.deepEqual(ciRequiredChecks(r), ["build", "test"]);
   assert.match(l.out.join("\n"), /GitHub CLI \(gh\) is not installed/);
   assert.equal(featureState(r, "pr_feedback").on, false);
-  // run again with the same answers: the plan is empty
   const s2 = scripted(["n", "", "n", "warn", "n", "", "y", "n", "", "n", "n", "skip"]);
   const l2 = logs();
   const res = await setup(["--repo", r], { prompt: s2.prompt, gh: missing, log: l2.log });

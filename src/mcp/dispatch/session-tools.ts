@@ -1,4 +1,3 @@
-/** Worker-session tools: start analysis, review, test-authoring and coding sessions, run tests, poll and cancel dispatches, usage. */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { loadConfig, repoSettings, e2eSettings, featureStates, modelFor, roleModels } from "../../config/config.js";
@@ -18,7 +17,6 @@ import { Workflow } from "../../workflow/service.js";
 import { bugFixGuard } from "../../workflow/bug.js";
 import { run, overrideBudgetArg, baseArg, platformArg } from "./shared.js";
 
-/** A read-only view of the workflow database, opened on first use; null when there is none yet (then no task is a bug). */
 let reader: Workflow | null = null;
 function workflowReader(): Workflow | null {
   if (!reader) { if (!existsSync(join(dataDir(), "workflow.db"))) return null; reader = new Workflow(undefined, { readOnly: true }); }
@@ -168,7 +166,6 @@ ${a.instructions}` : a.instructions;
     "get_dispatch_result", "Status and outcome of a dispatch. Pass wait_seconds (max 55) to block until it finishes instead of returning immediately; use it when polling. status in-flight | completed | failed. Coding results include files_changed (everything dirty) and files_touched (what this session changed), success, needs_clarification/question, pr_number, spec_wrong/spec_issue, scope_violation and frozen_test_violation; test-authoring results include frozen_files; analysis results include `artifact` (the clean stage document) and read_only_violation if the session touched files. To keep your context small the raw `output` is left out when an artifact was extracted; pass include_raw=true to get it. To store the artifact, call record_stage_artifact with this dispatch_id; do not copy the text. If `budget_warning` is present the task is at or over its spending limit: tell the human and ask before dispatching more. If `secrets_in_output` or `secrets_in_files` is present, a secret-looking string (kind, count, never the value) appeared in what the session printed or in a file it wrote: tell the human before anything is committed, pushed or recorded, and name the files; it may be a fake test value, so say it is a warning, not proof. If `restrictions` is present, `applied` lists the secret-file, command and sandbox rules the platform enforced for the session and `not_enforced` what it could not (tell the human about anything under `not_enforced`). If `redacted` is present, secret-looking strings (kind -> count) were removed from the prompt before it was sent: tell the human, and suggest keeping secrets out of tickets and repo files.",
     { dispatch_id: z.string(), include_raw: z.boolean().optional(), wait_seconds: z.number().int().min(0).max(55).optional() },
     (a) => run(async () => {
-      // Long-poll: hold the call until the dispatch finishes (or the wait elapses) so the agent does not burn its checks in a few seconds
       const until = Date.now() + (a.wait_seconds ?? 0) * 1000;
       while (getDispatch(a.dispatch_id).status === "in-flight" && Date.now() < until) await new Promise((r) => setTimeout(r, 2000));
       const { output, ...rest } = getDispatch(a.dispatch_id);

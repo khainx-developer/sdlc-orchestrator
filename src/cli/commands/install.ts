@@ -1,7 +1,3 @@
-/**
- * sdlc-orchestrator install --target <copilot-cli|claude|cursor|all> [--mode global|repo] [--repo <path>] ...
- * Writes the orchestrator agent/rule file and registers the two MCP servers for the chosen AI tool.
- */
 import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { homedir } from "node:os";
@@ -13,7 +9,6 @@ import { trustCopilotFolder } from "../../dispatch/copilot-trust.js";
 import { fwd, optionOf } from "../args.js";
 import { HELP } from "../help.js";
 
-/** This repository's root (dist/cli/commands is three levels below it). */
 const here = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
 export function installCommand(argv: string[]): void {
@@ -34,8 +29,6 @@ export function installCommand(argv: string[]): void {
   if (scope === "repo" && !repoArgs.length) fail("--mode repo needs --repo <path>");
   for (const r of repoArgs) if (!existsSync(r)) fail(`repo path does not exist: ${r}`);
 
-  // The chat agent cannot read files from this repo, so the skills it runs inline are embedded in its prompt.
-  // (Stage skills are different: dispatch injects those into the worker session.)
   const INLINE_SKILLS = ["triage-task", "jira-intake", "edge-case-review"];
   const inlineSkills = INLINE_SKILLS.map((n) =>
     readFileSync(join(here, "orchestrator-agent", "skills", n, "SKILL.md"), "utf8").replace(/^---[\s\S]*?---\s*/, "")
@@ -83,7 +76,6 @@ export function installCommand(argv: string[]): void {
       if (!dry) copyFileSync(file, `${file}.bak`);
       if (parsed.hadComments) console.log(`! ${file} contained comments; they are not preserved (original saved as ${file}.bak)`);
     }
-    // integrations are only added when absent, so an existing (possibly customised) entry is never overwritten
     const existing = cfg.mcpServers ?? {};
     const add = Object.fromEntries(Object.entries(extra).filter(([k]) => !(k in existing)));
     cfg.mcpServers = { ...existing, ...add, ...entries };
@@ -91,7 +83,6 @@ export function installCommand(argv: string[]): void {
   }
 
   function installCopilotCli() {
-    // Always user-global under ~/.copilot — never write into the repo. --repo only updates config.json.
     for (const r of repoArgs) {
       if (trustCopilotFolder(r, { dryRun: dry }))
         console.log(`${dry ? "[dry-run] would trust" : "trusted"} Copilot CLI folder ${fwd(resolve(r))}`);
@@ -115,24 +106,19 @@ export function installCommand(argv: string[]): void {
   }
 
   function installCursor() {
-    // Always user-global: MCP in ~/.cursor/mcp.json, @sdlc-orchestrator in ~/.cursor/agents/.
-    // --repo only registers the project in config.json (see writeConfig); nothing is written into the repo.
     mergeMcp(join(homedir(), ".cursor", "mcp.json"), false);
-    // Cursor's main agent decides from this description whether to hand a request to the subagent, so it says when to do so
     const agent = `---\nname: sdlc-orchestrator\ndescription: SDLC orchestrator. Use proactively, and always, for any ticket, story, bug, feature request or task that should move through requirement, design, plan, implementation, test and review, and whenever the user mentions a task id, a Jira key or the sdlc workflow. Triages tasks and drives the stages across AI platforms.\n---\n${prompt}`;
     write(join(homedir(), ".cursor", "agents", "sdlc-orchestrator.md"), agent);
   }
 
   function writeConfig() {
     const dp = opt("platform"), ap = opt("analysis-platform"), cp = opt("coding-platform"), tc = opt("test-command");
-    // sole install target implies that platform for registered repos (copilot-cli → dispatch id "copilot")
     const sole = targets.length === 1 ? targets[0] : null;
     const autoPlatform = !dp && (sole === "cursor" || sole === "copilot-cli")
       ? (sole === "copilot-cli" ? "copilot" : sole)
       : undefined;
     const file = join(dataDir(), "config.json");
     const cfg = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { default_platform: "claude", platforms: {} };
-    // seed the default branch naming once; never overwrite a pattern the user already chose
     const seed = cfg.branch_pattern === undefined;
     if (seed) cfg.branch_pattern = DEFAULT_BRANCH_PATTERN;
     if (!seed && !dp && !ap && !cp && !repoArgs.length) return;
@@ -156,7 +142,6 @@ export function installCommand(argv: string[]): void {
   const fns = { "copilot-cli": installCopilotCli, claude: installClaude, cursor: installCursor } as Record<string, () => void>;
   const userGlobalTargets = new Set(["copilot-cli", "cursor"]);
   for (const t of targets) {
-    // copilot-cli / cursor: always user-global; --repo is handled only by writeConfig
     if (!userGlobalTargets.has(t) && scope === "repo") {
       for (const r of repoArgs) { repo = r; console.log(`\n== ${t} (repo: ${r}) ==`); fns[t](); }
     } else {

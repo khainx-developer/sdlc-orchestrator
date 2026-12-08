@@ -15,7 +15,6 @@ const { createUiServer } = await import("../ui/server.js");
 const risky = { files_affected: 1, reversible: true, breaking: true, has_precedent: true, requirement_clarity: "high" as const };
 const REQ = "# Requirement: x\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n\n## Open Questions\nNone.\n"; // passes the requirement quality gate
 
-// a risky task waiting at the plan gate, with an open question in its plan
 updatePolicy({ requires_human_approval: [{ stage: "plan", when: "risky", auto_approve_after_hours: 0.0000001 }] });
 const wf = new Workflow();
 const waiting = wf.createTask({ project_root: "/r", title: "needs a nod", source: "adhoc", flags: risky });
@@ -170,7 +169,6 @@ test("autopilot endpoints: none yet is null, then the run with its tasks and dec
   });
 });
 
-// ---- actions: approve and answer, with the token, origin and stale-document checks ----------------------------------------------------
 
 const TOKEN = "ab12".repeat(12); // hex, like the real one
 async function withActions(fn: (port: number) => Promise<void>) {
@@ -276,8 +274,6 @@ test("answering: against the version read, recorded as a new version tagged ui-a
   assert.equal(wf.taskView(t).questions?.questions.length, 0);
 });
 
-// ---- run the page script itself against the real endpoints, in a small fake DOM ----------------------------------------------------------
-// A syntax check is not enough: a string escape that is wrong only fails when the script runs (the bold-text pattern once did).
 
 class FNode {
   children: any[] = []; attrs: Record<string, string> = {}; className = ""; value = ""; checked = false; selected = false; onclick: any; onchange: any; oninput: any;
@@ -314,14 +310,12 @@ test("the page script runs: every tab, a task page with approval and questions, 
       assert.match(main(), want, tab);
       assert.doesNotMatch(main(), /Could not load/, tab);
     }
-    // a task page: approval box and questions box appear because the page carries the token and the server allows actions
     nodes["t-tasks"].onclick(); await tick();
     const row = (title: string) => nodes["main"].find((n) => n.onclick && n.text.includes(title))!;
     row("page gate").onclick(); await tick();
     assert.match(main(), /Waiting for your approval/);
     assert.match(main(), /Approve version 2/);
     assert.doesNotMatch(main(), /Could not load/);
-    // the document viewer renders markdown, including bold and inline code, without raw HTML
     nodes["main"].find((n) => n.onclick && n.text.includes("plan") && n.text.includes("version"))!.onclick(); await tick();
     assert.match(main(), /one\s+bold\s+step with\s+code/);
     assert.match(main(), /open in editor/);

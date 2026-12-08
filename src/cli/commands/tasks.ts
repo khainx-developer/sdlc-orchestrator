@@ -1,4 +1,3 @@
-/** `tasks list | show | remove`: inspect and delete workflow tasks. */
 import { Workflow } from "../../workflow/service.js";
 import { processStats, formatProcessStats } from "../../workflow/metrics.js";
 import { optionOf } from "../args.js";

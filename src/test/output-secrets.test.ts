@@ -9,7 +9,6 @@ const dir = mkdtempSync(join(tmpdir(), "sdlc-os-"));
 process.env.SDLC_DATA_DIR = join(dir, "data");
 mkdirSync(process.env.SDLC_DATA_DIR);
 
-// Fake CLI: writes the files named in <dir>/plan.json into its working directory and prints the text from <dir>/say.txt.
 const fake = join(dir, "fake-coder.mjs");
 const plan = join(dir, "plan.json");
 const say = join(dir, "say.txt");

@@ -5,17 +5,11 @@ import { dataDir, normRoot } from "../shared/paths.js";
 import { writeFileAtomic, withFileLock } from "../shared/fs-safe.js";
 import { loadConfig, workspaceOf, teamDir } from "../config/config.js";
 
-/** Cap on notes per file. The file is injected into every dispatch, so it must stay small. */
 export const MAX_NOTES = 20;
 const GLOBAL = "_global";
 
 const dir = () => { const d = join(teamDir(), "learnings"); mkdirSync(d, { recursive: true }); return d; };
 
-/**
- * File slug for a repo: `projects.<root>.slug` from config.json when set, else <folder name>-<6-char hash of
- * the normalised path>. Keyed off the path hash rather than the bare folder name so two repos called "api"
- * never share notes.
- */
 export function slugFor(projectRoot: string): string {
   const root = normRoot(projectRoot);
   const cfg = loadConfig().projects ?? {};
@@ -42,13 +36,11 @@ export function listNotes(projectRoot?: string): string[] {
   return lines(learningsFile(projectRoot)).filter(isNote);
 }
 
-/** Notes of the workspace a child repo belongs to ([] for any other repo): they apply to every child task. */
 function workspaceNotes(projectRoot?: string): string[] {
   const ws = projectRoot ? workspaceOf(projectRoot) : undefined;
   return ws ? listNotes(ws) : [];
 }
 
-/** Notes for a repo, its workspace (if it is a child repo) and the global ones, or null when there are none. This is what dispatch injects. */
 export function learningsText(projectRoot: string): string | null {
   const sections: [string, string[]][] = [
     ["Notes for this repository", listNotes(projectRoot)],
@@ -81,7 +73,6 @@ function writeLearningLocked(note: string, projectRoot?: string, sourceTaskId?: 
   return { ok: true, file, count: notes.length + 1 };
 }
 
-/** Remove one note by its 1-based position among the notes (as listed by read_learnings). */
 export function removeLearning(index: number, projectRoot?: string) {
   const file = learningsFile(projectRoot);
   return withFileLock(file, () => removeLearningLocked(file, index));

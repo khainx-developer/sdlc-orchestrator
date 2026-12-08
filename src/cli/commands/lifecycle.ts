@@ -1,4 +1,3 @@
-/** `features`, `atlassian` and `docs`: the options of the full lifecycle (docs/lifecycle-design.md). Edited here only; the chat agent can read them, not change them. */
 import { resolve } from "node:path";
 import { setFeatures, setAtlassian, type AtlassianField } from "../../config/config-edit.js";
 import { FEATURE_OPTIONS, FEATURE_NEEDS, featureStates, loadConfig, projectConfig } from "../../config/config.js";

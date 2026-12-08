@@ -1,4 +1,3 @@
-/** `dispatches usage | prune`: cost and retention of finished AI sessions. */
 import { pruneDispatches } from "../../stores/dispatch-store.js";
 import { usageSummary, formatRow } from "../../stores/usage.js";
 import { loadConfig } from "../../config/config.js";

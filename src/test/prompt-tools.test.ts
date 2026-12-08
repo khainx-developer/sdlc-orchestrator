@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-// The orchestrator's own prompt and skills must only name tools that exist. A renamed or removed tool otherwise fails silently in a live chat.
 const root = join(import.meta.dirname, "..", "..");
 const registered = new Set<string>();
 for (const dir of ["src/mcp/workflow", "src/mcp/dispatch"]) {
@@ -14,7 +13,6 @@ for (const dir of ["src/mcp/workflow", "src/mcp/dispatch"]) {
 }
 
 const TOOL_LIKE = /`((?:create|get|list|record|set|start|dispatch|run|mark|write|read|remove|search|update|approve|answer|cancel|check|delete|find|report|transition|park|unpark|stop|autonomous)_[a-z_]+)(?:\(|`)/g;
-// words with a tool-like prefix that are fields or flags, not tools
 const NOT_TOOLS = new Set(["dispatch_id", "dispatch_status", "dispatch_timeout_minutes", "read_only_violation", "run_id"]);
 
 function named(file: string): string[] {

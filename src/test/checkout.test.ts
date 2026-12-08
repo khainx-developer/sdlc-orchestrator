@@ -42,7 +42,6 @@ test("a new task branch starts from the task's base branch, not from what is che
   assert.ok(existsSync(join(repo, "release-only.txt")), "branched from release although main was checked out");
   git("checkout", "-q", "main");
 
-  // without a base the old behaviour holds: the branch starts from what is checked out
   await prepareCheckout(repo, "story/no-base", "T-nb");
   assert.equal(existsSync(join(repo, "release-only.txt")), false);
   git("checkout", "-q", "main");

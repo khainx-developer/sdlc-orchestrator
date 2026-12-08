@@ -32,9 +32,7 @@ export interface Flags {
   breaking: boolean;
   has_precedent: boolean;
   requirement_clarity: "high" | "low";
-  /** set by create_task when a triage-analysis session supplied files_affected and has_precedent: those two fields then hold the computed values */
   computed?: ComputedTriage;
-  /** the orchestrator's text-based guesses that the computed values replaced, kept to compare the two */
   estimated?: { files_affected: number; has_precedent: boolean };
 }
 const now = () => new Date().toISOString();
@@ -43,7 +41,6 @@ const p = (s: any) => (s ? JSON.parse(s) : null);
 
 export { WorkflowError };
 
-/** The "Findings" section of a review document (up to the next heading of the same or a higher level); the whole document when there is none. */
 export function extractFindings(markdown: string): string {
   const lines = markdown.split(/\r?\n/);
   const start = lines.findIndex((l) => /^#{1,6}\s*Findings\b/i.test(l));
@@ -54,7 +51,6 @@ export function extractFindings(markdown: string): string {
   return lines.slice(start + 1, end).join("\n").trim() || markdown.trim();
 }
 
-/** Stage documents are Markdown files under the data dir; the database keeps only their metadata. */
 const ARTIFACTS_DIR = "artifacts";
 const artifactRel = (task_id: string, stage: string, version: number) => `${ARTIFACTS_DIR}/${task_id}/${stage}.v${version}.md`;
 const artifactAbs = (rel: string) => join(dataDir(), rel);
@@ -63,21 +59,12 @@ export { normRoot };
 
 export class Workflow {
   db: DatabaseSync;
-  /** unattended-run rules and bookkeeping (see autonomy.ts) */
   readonly autonomy: Autonomy;
-  /** things worth remembering, waiting for the human (see candidates.ts) */
   readonly candidates: Candidates;
-  /** PR review comments and Sonar issues for a task in review (see pr-feedback.ts) */
   readonly prFeedback: PrFeedback;
-  /** the bug-fix workflow: reproduction, hotfix, root cause (see bug.ts) */
   readonly bugs: Bugs;
-  /** database structure the agent reported, proposed as a local knowledge page (see db-schema.ts) */
   readonly dbSchema: DbSchema;
   private file: string;
-  /**
-   * `readOnly` opens an existing database for reading only (the local dashboard): no schema change, no migration, no
-   * normalisation, and any write is refused by SQLite. The file must already exist.
-   */
   constructor(file = join(dataDir(), "workflow.db"), opts: { readOnly?: boolean } = {}) {
     this.file = file;
     if (opts.readOnly) {
@@ -103,13 +90,11 @@ export class Workflow {
     this.prFeedback = new PrFeedback(this);
     this.bugs = new Bugs(this);
     this.dbSchema = new DbSchema(this);
-    // one-time normalisation of roots stored before normRoot existed
     for (const table of ["tasks", "search_fts"]) {
       const roots = this.db.prepare(`SELECT DISTINCT project_root AS r FROM ${table}`).all() as { r: string }[];
       for (const { r } of roots) if (r !== normRoot(r)) this.db.prepare(`UPDATE ${table} SET project_root=? WHERE project_root=?`).run(normRoot(r), r);
     }
   }
-  /** One-time: databases created before artifacts were files get a `file` column, and each stored document is written out and cleared from the row. */
   private migrateArtifactsToFiles() {
     const cols = this.db.prepare("PRAGMA table_info(stage_artifacts)").all() as { name: string }[];
     if (!cols.some((c) => c.name === "file")) this.db.exec("ALTER TABLE stage_artifacts ADD COLUMN file TEXT");
@@ -161,18 +146,14 @@ export class Workflow {
       dispatch_status: r.dispatch_status as string | null,
       target_files: (p(r.target_files_json) ?? []) as string[],
       base_branch: (r.base_branch ?? null) as string | null,
-      /** enrolled in an unattended run: the orchestrator may take the decisions policy.autonomy allows, each one logged */
-      /** feature (default) or bug: a bug is proved by a frozen failing test before any fix is dispatched (bug.ts) */
       kind: ((r.kind as string | null) ?? "feature") as TaskKind,
       autonomous: !!r.autonomous,
       run_id: (r.run_id ?? null) as string | null,
-      /** why the run set this task aside for a human; null when it is not parked */
       parked_reason: (r.parked_reason ?? null) as string | null,
       parked_at: (r.parked_at ?? null) as string | null,
       created_at: r.created_at as string,
       updated_at: r.updated_at as string,
     };
-    // a bad branch_pattern in config.json must not make every task unreadable: report it on the task instead
     let branch: string | null = null, branch_error: string | undefined;
     try { branch = Workflow.branchFor(t); } catch (e: any) { branch_error = e.message; }
     return { ...t, branch, ...(branch_error ? { branch_error } : {}) };
@@ -188,13 +169,9 @@ export class Workflow {
     parent_task_id?: string;
     related_repos?: string[];
     coordinated_release?: boolean;
-    /** the branch this story's work branches from and is reviewed against; default: what the repo has checked out right now */
     base_branch?: string;
-    /** a completed triage-analysis dispatch: its computed files_affected / has_precedent replace the text-based guesses in `flags` */
     triage_dispatch_id?: string;
-    /** feature (default) or bug */
     kind?: TaskKind;
-    /** a production bug: light start, needs ci_gate on, and never skips the reproduction, the AI review or the CI gate */
     hotfix?: boolean;
   }) {
     const pol = this.policy();
@@ -204,13 +181,10 @@ export class Workflow {
     if (a.hotfix) requireFeature(a.project_root, "ci_gate"); // a hotfix never skips the CI gate, so the gate must exist for the repo
     if (a.parent_task_id) {
       this.row(a.parent_task_id);
-      // a parent that has a breakdown document must have it approved first, so a split is never created behind the human's back.
-      // Parents without one (e.g. a workspace plan split per repo) are unaffected.
       const hasBreakdown = this.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=? AND stage='breakdown'").get(a.parent_task_id);
       if (hasBreakdown && !this.isApproved(a.parent_task_id, "breakdown"))
         throw new WorkflowError(`the breakdown of ${a.parent_task_id} has not been approved: show the parts to the human and call approve_stage(task_id, "breakdown", <name>) when they agree (a revised breakdown needs approving again)`);
     }
-    // children of an enrolled parent join its run, up to max_children
     let inherit: { run_id: string } | null = null;
     if (a.parent_task_id) {
       const parent = this.shape(this.row(a.parent_task_id));
@@ -249,7 +223,6 @@ export class Workflow {
     return this.getTask(id);
   }
 
-  /** The numbers a finished triage-analysis dispatch computed from the repo. Throws when the dispatch cannot be used, so the orchestrator can retry or go on without it. */
   private computedTriage(dispatch_id: string, project_root: string): ComputedTriage {
     let m;
     try { m = readDispatchMeta(dispatch_id); } catch { throw new WorkflowError(`unknown triage dispatch '${dispatch_id}'`); }
@@ -261,18 +234,12 @@ export class Workflow {
     return { ...parsed, dispatch_id };
   }
 
-  /** One line per task with both estimates, so the text guess can be compared with the repo-computed value later (triage-log.jsonl in the data dir). */
   private logTriage(task_id: string, f: Flags, heavy: boolean) {
     try {
       writeFileSync(join(dataDir(), "triage-log.jsonl"), JSON.stringify({ at: now(), task_id, estimated: f.estimated, computed: f.computed, route: heavy ? "heavy" : "light" }) + "\n", { flag: "a" });
     } catch { /* a log that cannot be written must not block task creation */ }
   }
 
-  /**
-   * The branch a new story should start from when nobody said: what the repo has checked out now. If that is the branch of another
-   * unfinished task of the repo (the human left the checkout on a story branch), use that task's own base instead, so a story is
-   * never based on another story by accident. Null when there is no branch (detached HEAD, not a git repo).
-   */
   private currentBase(project_root: string): string | null {
     let current: string;
     try { current = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: project_root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
@@ -282,7 +249,6 @@ export class Workflow {
     return other ? other.base_branch : current;
   }
 
-  /** Change where a story's work branches from. Only affects a branch that does not exist yet. */
   setBase(task_id: string, base_branch: string) {
     this.row(task_id);
     const b = base_branch.trim();
@@ -307,7 +273,6 @@ export class Workflow {
       changes_note: changes.length ? "These change requests were made after the documents were written and supersede them where they conflict. Pass them to coding and review sessions." : undefined };
   }
 
-  /** resume lookup: accepts a task_id, a jira key, or a PR number */
   findTask(ref: string) {
     const byId = this.db.prepare("SELECT task_id FROM tasks WHERE task_id=?").get(ref) as any;
     if (byId) return this.getTask(byId.task_id);
@@ -320,7 +285,6 @@ export class Workflow {
     return this.getTask(rows[0].task_id);
   }
 
-  /** Resolve an absolute path or a registered repo name (as shown by list_projects) to a project root. */
   resolveRepo(ref: { project_root?: string; repo?: string }): string {
     if (ref.project_root) return ref.project_root;
     const name = ref.repo?.trim();
@@ -351,10 +315,6 @@ export class Workflow {
     if (g.when === "risky" && !Workflow.isRisky(t.flags)) return null;
     return g;
   }
-  /**
-   * The requirement quality gate for a task's latest requirement document: passed, waived by the human for this version, failed
-   * (with the problems), or no_document when there is none yet (the heavy-pipeline rule covers that). Read only.
-   */
   requirementGate(task_id: string): { state: "passed" | "waived" | "failed" | "no_document"; version?: number; criteria?: string[]; problems: string[]; open_questions?: { id: string; question: string }[]; waived_reason?: string } {
     this.row(task_id);
     const latest = this.db.prepare("SELECT MAX(version) AS v FROM stage_artifacts WHERE task_id=? AND stage='requirement'").get(task_id) as { v: number | null };
@@ -372,10 +332,6 @@ export class Workflow {
     return this.db.prepare("SELECT reason FROM gate_waivers WHERE task_id=? AND gate=? AND version=? ORDER BY id DESC LIMIT 1").get(task_id, gate, version) as { reason: string } | undefined;
   }
 
-  /**
-   * The test levels gate (option test_levels) for a task's latest plan: off, no_document, passed, waived, failed. The plan's Test Plan
-   * must label every test unit, api, e2e or none, name the criterion each covers, and cover every criterion of the requirement.
-   */
   testLevelsGate(task_id: string): { state: "off" | "no_document" | "passed" | "waived" | "failed"; version?: number; coverage?: Record<string, TestLevel[]>; problems: string[]; waived_reason?: string } {
     const t = this.shape(this.row(task_id));
     if (!featureState(t.project_root, "test_levels").on) return { state: "off", problems: [] };
@@ -388,7 +344,6 @@ export class Workflow {
     return w ? { state: "waived", version: latest.v, coverage: c.coverage, problems: c.problems, waived_reason: w.reason } : { state: "failed", version: latest.v, coverage: c.coverage, problems: c.problems };
   }
 
-  /** The human overrules the test levels gate for the current plan, with a reason. Logged; a revised plan needs it again; never in an autonomous run. */
   waiveTestLevelsGate(task_id: string, reason: string) {
     const t = this.shape(this.row(task_id));
     requireFeature(t.project_root, "test_levels");
@@ -402,7 +357,6 @@ export class Workflow {
     return { gate: this.testLevelsGate(task_id), message: "Waived for this version of the plan. A revised plan is checked again." };
   }
 
-  /** The human overrules the gate for the current requirement document, with a reason. Logged; a revised document needs it again; never in an autonomous run. */
   waiveRequirementGate(task_id: string, reason: string) {
     const t = this.shape(this.row(task_id));
     if (t.autonomous) throw new WorkflowError("an autonomous run never waives the requirement gate: park the task for the human instead");
@@ -424,7 +378,6 @@ export class Workflow {
     return !art?.c || a.created_at >= art.c; // a revised artifact invalidates an older approval
   }
 
-  /** Every transition the policy lists from the current stage, with the reason for any that are blocked right now. */
   validTransitions(task_id: string) {
     const t = this.shape(this.row(task_id));
     const pol = this.policy();
@@ -493,7 +446,6 @@ export class Workflow {
     const pol = this.policy();
     const blocked = this.blockReason(t, next, pol);
     if (blocked) throw new WorkflowError(blocked);
-    // user hooks may still refuse the move (nothing is written yet), but never a cancel: a hook must not trap a task
     if (next !== "cancelled") checkHooks("pre_transition", { project_root: t.project_root, task_id, stage: next, from_stage: t.stage, to_stage: next, reason });
     const ts = now();
     const retry = t.stage === "test" && next === "implementation" ? t.retry_count + 1 : t.retry_count;
@@ -503,7 +455,6 @@ export class Workflow {
     this.db
       .prepare("INSERT INTO transitions (task_id,from_stage,to_stage,reason,policy_version,created_at) VALUES (?,?,?,?,?,?)")
       .run(task_id, t.stage, next, reason, policyVersion(pol), ts);
-    // leaving review is the human's answer to an AI review, if there was one; logged so the overrule rate can be measured (reviews stats)
     if (!automatic && t.stage === "review" && (next === "implementation" || next === "done")) recordHumanDecision(task_id, next === "done" ? "done" : "sent_back", reason);
     const hookCtx = { project_root: t.project_root, task_id, stage: next, from_stage: t.stage, to_stage: next, reason, needs_attention: needs_attention || !!t.needs_attention };
     void fireHooks("stage_entered", hookCtx);
@@ -512,14 +463,6 @@ export class Workflow {
     return this.getTask(task_id);
   }
 
-  /**
-   * Close the review -> fix -> review loop. Call when an AI review dispatch of a task in 'review' has finished. A changes-requested
-   * verdict sends the task back to implementation (not counted as a test retry, not logged as a human decision) and returns the
-   * instructions for the next coding dispatch: the review's findings plus those of earlier cycles. After `review_retry_limit`
-   * automatic retries the task is parked (autonomous run) or flagged needs_attention instead, with every cycle's findings.
-   * A failed reviewer session or a review with no verdict is not a code-quality finding: nothing is counted and nothing moves.
-   * This service only keeps state; the caller starts the coding dispatch from `coding_instructions`.
-   */
   handleReviewResult(task_id: string, review_dispatch_id: string) {
     const t = this.shape(this.row(task_id));
     const pol = this.policy();
@@ -564,14 +507,6 @@ export class Workflow {
       message: `${summary}. The task stays in review for a human.\n\n${full}` };
   }
 
-  /**
-   * CI gate (option ci_gate, docs/lifecycle-design.md stage D). Call with the PR's checks, read through the GitHub server, for a task in
-   * 'review'. The server decides what they mean: only required checks count (those GitHub marks, else the repo's ci_required_checks),
-   * no checks and no required checks are shown as such and never as passed, pending is not stored. A failed run sends the task back to
-   * implementation with the redacted failure output as instructions, up to policy.ci_retry_limit (its own limit, not a test retry);
-   * after that the task is flagged needs_attention (parked, in an autonomous run). Passed is what lets a task leave review for done.
-   * This service only keeps state: the caller starts the coding dispatch, and a human merges.
-   */
   handleCiResult(task_id: string, a: { pr_number: number; head_sha?: string; checks: CiCheckInput[] }) {
     const t = this.shape(this.row(task_id));
     requireFeature(t.project_root, "ci_gate");
@@ -600,7 +535,6 @@ export class Workflow {
     const used = (this.db.prepare("SELECT COUNT(*) AS n FROM ci_cycles WHERE task_id=? AND action='retry_coding'").get(task_id) as any).n as number;
     if (used < pol.ci_retry_limit) {
       const instructions = ciFailureInstructions(t.project_root, ev, used, pol.ci_retry_limit, a.pr_number);
-      // move first: a hook that refuses the step must not leave a retry counted
       this.transition(task_id, "implementation", `ci_retry ${used + 1}/${pol.ci_retry_limit}: required check(s) failed: ${summary.failing.join(", ")}`, false, true);
       record("retry_coding");
       return { action: "retry_coding" as const, ...base, task: this.getTask(task_id), retries_used: used + 1, retry_limit: pol.ci_retry_limit, coding_instructions: instructions,
@@ -613,7 +547,6 @@ export class Workflow {
     return { action: "parked" as const, ...base, task: this.getTask(task_id), retries_used: used, retry_limit: pol.ci_retry_limit, ci_history: this.ciHistory(task_id), message: `${why}. The task stays in review for a human. A flaky or environment failure may be re-run in CI; then call handle_ci_result again.` };
   }
 
-  /** The human accepts a task without a passing CI result (flaky check, repo without CI). Needs a reason, is logged, and is never available to an autonomous run. */
   waiveCiGate(task_id: string, reason: string) {
     const t = this.shape(this.row(task_id));
     requireFeature(t.project_root, "ci_gate");
@@ -625,13 +558,11 @@ export class Workflow {
     return { action: "waived" as const, task: this.getTask(task_id), message: "CI gate waived for this review; the task may be marked done. This is logged with your reason." };
   }
 
-  /** Every settled CI report of a task, oldest first. */
   ciHistory(task_id: string) {
     const rows = this.db.prepare("SELECT pr_number, head_sha, state, failing, action, created_at FROM ci_cycles WHERE task_id=? ORDER BY id").all(task_id) as any[];
     return rows.map((r, i) => ({ cycle: i + 1, ...r, failing: JSON.parse(r.failing) as string[] }));
   }
 
-  /** What the gate sees for the review the task is in now: the latest settled report since it entered review ('none' when there is none). */
   ciStatus(task_id: string): { gate: "none" | "passed" | "waived" | CiState | "parked" | "retry_coding"; cycles: number } {
     const t = this.row(task_id);
     const rows = this.ciHistory(task_id);
@@ -641,17 +572,11 @@ export class Workflow {
     return { gate: gate as any, cycles: rows.length };
   }
 
-  /** Every AI review result handled for a task, oldest first, with the findings text. */
   reviewHistory(task_id: string) {
     const rows = this.db.prepare("SELECT review_dispatch_id, verdict, findings, action, created_at FROM review_cycles WHERE task_id=? ORDER BY id").all(task_id) as any[];
     return rows.map((r, i) => ({ cycle: i + 1, ...r })) as { cycle: number; review_dispatch_id: string; verdict: string; findings: string; action: string; created_at: string }[];
   }
 
-  /**
-   * Implementation (or its tests) proved an earlier document wrong. Sends the task back to `return_to`, writes the issue into that
-   * document's Open Questions as a new version (which also voids any plan approval), and logs an edge case. Not a retry: it does
-   * not use max_test_retries. Capped by max_spec_wrong_returns so a task cannot bounce between stages forever.
-   */
   reportSpecWrong(task_id: string, issue: string, return_to: string, evidence?: string) {
     const t = this.shape(this.row(task_id));
     const pol = this.policy();
@@ -695,7 +620,6 @@ export class Workflow {
 
   recordArtifact(task_id: string, stage: string, content: string, input_refs?: object[], skill_version?: string, platform?: string) {
     const t = this.shape(this.row(task_id));
-    // 'breakdown' is a document on the parent, not a stage a task moves through
     if (stage !== "breakdown" && !this.policy().stages.includes(stage)) throw new WorkflowError(`unknown stage '${stage}'`);
     const v =
       ((this.db.prepare("SELECT MAX(version) AS v FROM stage_artifacts WHERE task_id=? AND stage=?").get(task_id, stage) as any).v ?? 0) + 1;
@@ -716,11 +640,9 @@ export class Workflow {
       : this.db.prepare("SELECT * FROM stage_artifacts WHERE task_id=? AND stage=? ORDER BY version DESC LIMIT 1").get(task_id, stage);
     if (!r) throw new WorkflowError(`no '${stage}' artifact for ${task_id}`);
     const { input_refs_json, file, content: _legacy, ...a } = r as any;
-    // read from disk so edits you make while reviewing are what the next stage sees
     return { ...a, content: readFileSync(artifactAbs(file), "utf8"), path: artifactAbs(file), input_refs: p(input_refs_json) };
   }
 
-  /** Open Questions of a stage document (default: the task's current stage), parsed, plus a chat-ready `display` block with how-to-answer and Options. No model call. */
   openQuestions(task_id: string, stage?: string) {
     const s = stage ?? this.shape(this.row(task_id)).stage;
     const a = this.getArtifact(task_id, s);
@@ -728,7 +650,6 @@ export class Workflow {
     return { task_id, stage: s, version: a.version, path: a.path, count: questions.length, questions, display: this.guidance(task_id, s, a.version, a.path, questions) };
   }
 
-  /** Record the user's answers as a new document version: answered questions move to a Decisions section. No model call. */
   answerQuestions(task_id: string, stage: string, answers: Answer[], accept_suggested: string[] = [], source = "mcp-answers", seen_version?: number) {
     const a = this.getArtifact(task_id, stage);
     if (seen_version !== undefined && a.version !== seen_version) throw new ConflictError(`the ${stage} document changed (v${seen_version} -> v${a.version}) since you read it; reload and answer against the new version`);
@@ -743,10 +664,6 @@ export class Workflow {
     return renderGuidance({ task_id, stage, version, path, qs, nextStage: stages[stages.indexOf(stage) + 1], recorded });
   }
 
-  /**
-   * The change log: small change requests made after the documents were approved (a rename, an extra edge case, a tweak).
-   * Later sessions follow the log on top of the documents, so the documents need not be regenerated for each one.
-   */
   recordChange(task_id: string, request: string, affects?: string) {
     const t = this.shape(this.row(task_id));
     if (!request.trim()) throw new WorkflowError("request must not be empty");
@@ -755,12 +672,10 @@ export class Workflow {
     return { ok: true, id: Number(r.lastInsertRowid), changes: this.listChanges(task_id) };
   }
 
-  /** Active change requests, oldest first. Folded ones (already merged into a document version) are left out unless all is set. */
   listChanges(task_id: string, all = false) {
     return this.db.prepare(`SELECT id, stage, request, affects, status, folded_into, created_at FROM change_requests WHERE task_id=? ${all ? "" : "AND status='active'"} ORDER BY id`).all(task_id) as any[];
   }
 
-  /** Mark change requests as merged into a new document version, so they stop being listed as pending. */
   foldChanges(task_id: string, folded_into: string, ids?: number[]) {
     this.row(task_id);
     const active = this.listChanges(task_id).filter((c) => !ids || ids.includes(c.id));
@@ -787,14 +702,12 @@ export class Workflow {
 
   approve(task_id: string, stage: string, approved_by: string) {
     const task = this.shape(this.row(task_id));
-    // an autonomous approval is only valid when the task is enrolled in a live run and policy.autonomy allows it
     if (approved_by.startsWith(AUTONOMOUS_PREFIX)) this.autonomy.guardApproval(task_id, stage);
     this.db.prepare("INSERT INTO approvals (task_id,stage,approved_by,created_at) VALUES (?,?,?,?)").run(task_id, stage, approved_by, now());
     void fireHooks("stage_approved", { project_root: task.project_root, task_id, stage });
     return { ok: true, task_id, stage, approved_by };
   }
 
-  /** Tasks whose current stage needs a human approval that has not been given, with the wait so far. No side effects. */
   private gatesWaiting() {
     const pol = this.policy();
     const out: { t: ReturnType<Workflow["shape"]>; g: NonNullable<ReturnType<Workflow["requiredGate"]>>; hours: number }[] = [];
@@ -811,7 +724,6 @@ export class Workflow {
     return out;
   }
 
-  /** Approvals waiting for a human. Unlike checkGates this never auto-approves, so a viewer can call it freely. */
   pendingGates() {
     return this.gatesWaiting().map(({ t, g, hours }) => ({
       task_id: t.task_id, stage: t.stage, title: t.title, project_root: t.project_root,
@@ -819,11 +731,6 @@ export class Workflow {
     }));
   }
 
-  /**
-   * A human approval given from a viewer: only for a gate that is waiting right now, and only for the document version the person
-   * saw. If the document was revised meanwhile, the approval is refused (it would approve text nobody read). Same record and same
-   * later checks as `approve`: a revision after this still voids it.
-   */
   approveWaiting(task_id: string, stage: string, approved_by: string, seen_version: number) {
     if (!this.pendingGates().some((g) => g.task_id === task_id && g.stage === stage))
       throw new ConflictError(`no approval is waiting for the ${stage} of ${task_id} (it may be approved already, or the task moved on)`);
@@ -832,7 +739,6 @@ export class Workflow {
     return this.approve(task_id, stage, approved_by);
   }
 
-  /** Called on every poll tick: auto-approves elapsed gates and reports gates still waiting. */
   checkGates() {
     const events: object[] = [];
     for (const { t, g, hours } of this.gatesWaiting()) {
@@ -849,7 +755,6 @@ export class Workflow {
     return events;
   }
 
-  /** Pending tasks of one repo (or all), optionally one stage; `all` includes finished ones. A read for lists and dashboards. */
   listTasks(f: { project_root?: string; stage?: string; all?: boolean } = {}) {
     const term = this.policy().terminal_stages;
     const rows = (f.project_root
@@ -860,16 +765,11 @@ export class Workflow {
       .map((r) => this.shape(r));
   }
 
-  /** Every stored version of a stage document, newest last (no text). */
   artifactVersions(task_id: string, stage: string) {
     this.row(task_id);
     return this.db.prepare("SELECT version, created_at, skill_version, platform FROM stage_artifacts WHERE task_id=? AND stage=? ORDER BY version").all(task_id, stage) as { version: number; created_at: string; skill_version: string | null; platform: string | null }[];
   }
 
-  /**
-   * Everything one task page needs in one read: the task, the stage order, allowed next stages, review cycles, the approval
-   * waiting on it (if any), each document's versions and the last dispatch's outcome.
-   */
   taskView(task_id: string) {
     const task = this.getTask(task_id);
     const pol = this.policy();
@@ -894,10 +794,6 @@ export class Workflow {
     };
   }
 
-  /**
-   * Tokens and cost of finished AI sessions, in total and by kind, platform and task (with each task's title and stage).
-   * `reported` rows are exact; the rest are lower-bound estimates. Reads only.
-   */
   costView(days?: number) {
     const s = usageSummary({ days });
     const tasks = Object.entries(s.by_task).map(([task_id, row]) => {
@@ -908,7 +804,6 @@ export class Workflow {
     return { total: s.total, by_kind: s.by_kind, by_platform: s.by_platform, tasks, note: s.note };
   }
 
-  /** Open questions of the stage document, with the version they were read from; null when there is no document. */
   private currentQuestions(task_id: string, stage: string) {
     try {
       const a = this.getArtifact(task_id, stage);
@@ -917,18 +812,12 @@ export class Workflow {
     } catch { return null; }
   }
 
-  /** Unattended runs, newest first. */
   runs(limit = 10) { return this.autonomy.listRuns(limit); }
 
-  /** Every repo that has a task. */
   taskRepos(): string[] {
     return (this.db.prepare("SELECT DISTINCT project_root AS r FROM tasks ORDER BY r").all() as { r: string }[]).map((x) => x.r);
   }
 
-  /**
-   * What waits on a human, across repos or for one: approvals, open questions in the current stage's document, tasks flagged
-   * needs_attention and tasks an unattended run parked. Reads only.
-   */
   inbox(project_root?: string) {
     const only = project_root ? normRoot(project_root) : null;
     const mine = (root: string) => !only || root === only;
@@ -958,7 +847,6 @@ export class Workflow {
     return this.getTask(task_id);
   }
 
-  /** Other pending tasks on the same repo whose recorded files overlap `files`. */
   fileOverlaps(task_id: string, files: string[]) {
     const t = this.shape(this.row(task_id));
     return this.listPending(t.project_root)
@@ -979,15 +867,10 @@ export class Workflow {
     const sql = `SELECT kind, task_id, stage, snippet(search_fts, 4, '[', ']', '...', 24) AS snippet FROM search_fts
       WHERE search_fts MATCH ? ${project_root ? "AND project_root = ?" : ""} ORDER BY rank LIMIT ?`;
     const rows = this.db.prepare(sql).all(...(root ? [q, root, limit] : [q, limit]));
-    // logged so zero-hit queries can be reviewed: the observable signal for ever needing semantic search (see docs/architecture.md, Decisions)
     this.db.prepare("INSERT INTO search_log (query,project_root,hits,created_at) VALUES (?,?,?,?)").run(query, root, rows.length, now());
     return rows;
   }
 
-  /**
-   * Is it time to offer edge-case-review? Counts problems since the last review of this repo: logged edge cases (spec-wrong
-   * returns log one too) plus tasks that used up their test retries. Only a prompt: nothing runs and nothing changes.
-   */
   reviewSignal(project_root: string) {
     const root = normRoot(project_root);
     const pol = this.policy();
@@ -1014,23 +897,16 @@ export class Workflow {
     };
   }
 
-  /** Call when an edge-case-review ends, whatever the human decided, so the same problems do not prompt again. */
   markReviewed(project_root: string) {
     const ts = now();
     this.db.prepare("INSERT INTO review_marks (project_root,created_at) VALUES (?,?)").run(normRoot(project_root), ts);
     return { ok: true, reviewed_at: ts };
   }
 
-  /** Queries that found nothing, newest first. */
   zeroHitSearches(limit = 50) {
     return this.db.prepare("SELECT query, project_root, created_at FROM search_log WHERE hits=0 ORDER BY id DESC LIMIT ?").all(limit);
   }
 
-  /**
-   * Permanently remove a task and everything recorded for it (transitions, artifacts, edge cases,
-   * approvals, search index). Unlike a 'cancelled' transition, no history is kept. Children are
-   * only removed when include_children is set; a task with an in-flight dispatch is refused.
-   */
   deleteTask(task_id: string, include_children = false) {
     const t = this.shape(this.row(task_id));
     const kids = this.listChildren(task_id);
@@ -1054,7 +930,6 @@ export class Workflow {
     return { removed: ids, title: t.title, note: (t.branch ? `git branch ${t.branch} (if any)` : "its git branch (if any)") + " was NOT deleted" };
   }
 
-  /** One copy per day, newest 14 kept. Cheap to call on every server start. */
   backup(retain = 14) {
     const dir = join(dataDir(), "backups");
     mkdirSync(dir, { recursive: true });
@@ -1063,7 +938,6 @@ export class Workflow {
     if (existsSync(target)) return target;
     this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     copyFileSync(this.file, target);
-    // learnings/ and artifacts/ are hand-editable files: back them up alongside the database
     for (const name of ["learnings", ARTIFACTS_DIR]) {
       const src = join(name === "learnings" ? teamDir() : dataDir(), name);
       if (existsSync(src)) cpSync(src, join(dir, `${name}-${day}`), { recursive: true });

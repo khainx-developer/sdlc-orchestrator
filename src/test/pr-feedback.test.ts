@@ -107,14 +107,12 @@ test("a fix round sends approved items to implementation with data-not-instructi
   assert.match(f.coding_instructions, /coverage item is answered by adding tests/);
   assert.match(f.coding_instructions, /\[sonar coverage major\]/);
   assert.deepEqual(wf.prFeedback.list(id, ["sent"]).map((i) => i.id), r.added);
-  // back through test and review: the comment is resolved on GitHub, the Sonar issue is still there
   wf.transition(id, "test", "fixed"); wf.transition(id, "review", "tests pass");
   assert.throws(() => wf.transition(id, "done", "x"), /2 sent/);
   const again: any = wf.prFeedback.report(id, { pr_number: 4, items: [comment("c1", "alice", "x", { resolved: true }), sonar("S1", "coverage", "New code coverage is 40%")] });
   assert.equal(again.closed.length, 1);
   assert.equal(again.reopened.length, 1);
   assert.deepEqual(wf.prFeedback.open(id).map((i) => i.status), ["proposed"]);
-  // a second round is over the limit
   wf.prFeedback.decide(id, { approve: again.reopened });
   const p: any = wf.prFeedback.startFix(id);
   assert.equal(p.action, "parked");

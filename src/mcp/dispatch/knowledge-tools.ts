@@ -1,4 +1,3 @@
-/** Project knowledge tools: the separate knowledge store, freshness and citation checks. */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {

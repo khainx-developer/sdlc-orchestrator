@@ -3,14 +3,8 @@ import { join } from "node:path";
 import { dataDir } from "../shared/paths.js";
 import { readDispatchMeta, type DispatchMeta, type DispatchUsage } from "./dispatch-store.js";
 
-/** Rough size of a text in tokens (about 4 characters each). Only used when the AI CLI reports nothing. */
 export const estimateTokens = (chars: number) => Math.ceil(Math.max(0, chars) / 4);
 
-/**
- * Token use of one dispatch. `reported` comes from the AI CLI itself (exact, includes everything the session read).
- * `estimated` is only the prompt we sent plus the text it printed: a LOWER BOUND, since a session that explores a repo
- * reads far more than the prompt. Use it to compare runs, not to bill.
- */
 export function dispatchUsage(reported: Omit<DispatchUsage, "source"> | null, promptChars: number, outputChars: number): DispatchUsage {
   if (reported) return { source: "reported", ...reported };
   return { source: "estimated", input_tokens: estimateTokens(promptChars), output_tokens: estimateTokens(outputChars) };
@@ -20,9 +14,7 @@ export interface UsageRow {
   dispatches: number;
   input_tokens: number;
   output_tokens: number;
-  /** summed only over dispatches whose CLI reported a cost */
   cost_usd: number;
-  /** how many of the dispatches carry an exact (reported) number; the rest are lower-bound estimates */
   reported: number;
   duration_ms: number;
 }
@@ -48,10 +40,6 @@ export interface UsageSummary {
   note: string;
 }
 
-/**
- * Add up the usage of finished dispatches. Optionally one task only, or only the last `days` days.
- * Shell test runs (kind "test") use no AI and are skipped.
- */
 export function usageSummary(opts: { taskId?: string; days?: number } = {}): UsageSummary {
   const root = join(dataDir(), "dispatches");
   const s: UsageSummary = {
@@ -72,7 +60,6 @@ export function usageSummary(opts: { taskId?: string; days?: number } = {}): Usa
   return s;
 }
 
-/** One-line human summary of a row, for the CLI. */
 export function formatRow(r: UsageRow): string {
   const cost = r.cost_usd ? `, $${r.cost_usd.toFixed(2)}` : "";
   const exact = r.reported === r.dispatches ? "reported" : r.reported ? `${r.reported} of ${r.dispatches} reported, rest estimated` : "estimated, lower bound";

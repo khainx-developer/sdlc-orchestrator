@@ -13,7 +13,6 @@ const root = mkdtempSync(join(tmpdir(), "hooks-repo-"));
 const scripts = mkdtempSync(join(tmpdir(), "hooks-scripts-"));
 const light = { files_affected: 1, reversible: true, breaking: false, has_precedent: true, requirement_clarity: "high" as const };
 
-/** a hook script that runs `body` (JS) with the stdin text in `input` */
 function script(name: string, body: string): string {
   const f = join(scripts, name + ".cjs");
   writeFileSync(f, `let input="";process.stdin.on("data",d=>input+=d);process.stdin.on("end",()=>{${body}});`);

@@ -3,20 +3,12 @@ import { join } from "node:path";
 import { dataDir, normRoot } from "../shared/paths.js";
 import { readDispatchMeta } from "./dispatch-store.js";
 
-/**
- * Does the AI review add value, or does it rubber-stamp? (docs/architecture.md, decisions.) Two facts are logged, one line each, in
- * review-outcomes.jsonl in the data folder: an AI review was started for a task, and the task then left the review stage, either
- * sent back to implementation or finished. Pairing them says whether the human accepted or overruled what the reviewer said.
- * The reviewer's verdict is copied into the decision line when it is made, so the numbers survive `dispatches prune`.
- */
-
 export type Verdict = "approve" | "changes-requested";
 export type Decision = "sent_back" | "done";
 
 export interface ReviewStarted { type: "review"; at: string; task_id: string; dispatch_id: string; project_root: string; platform: string; model?: string; independent: boolean }
 export interface DecisionMade {
   type: "decision"; at: string; task_id: string; decision: Decision; reason: string;
-  /** the AI review this decision answers; the reviewer's verdict is null when the review failed or printed no verdict */
   review_dispatch_id: string; verdict: Verdict | null; project_root: string; platform: string; independent: boolean;
 }
 type Line = ReviewStarted | DecisionMade;
@@ -35,22 +27,15 @@ function readLines(): Line[] {
 
 const append = (l: Line) => appendFileSync(file(), JSON.stringify(l) + "\n");
 
-/** The verdict in a review document ("## Verdict" then "approve" or "changes-requested"), or null. */
 export function parseVerdict(markdown: string | undefined): Verdict | null {
   const m = /^#{1,6}\s*Verdict\s*\r?\n+\s*[*_`]*\s*(approve|changes-requested)\b/im.exec(markdown ?? "");
   return m ? (m[1].toLowerCase() as Verdict) : null;
 }
 
-/** Log that an AI review of a task was started. */
 export function recordReviewStarted(r: { task_id: string; dispatch_id: string; project_root: string; platform: string; model?: string; independent: boolean }): void {
   append({ type: "review", at: new Date().toISOString(), ...r, project_root: normRoot(r.project_root) });
 }
 
-/**
- * Log that the task left the review stage, answering the latest AI review of it that no earlier decision used. Returns the line
- * written, or null when the task had no unanswered AI review (nothing to learn from this decision). Never throws: tracking must
- * not break a stage transition.
- */
 export function recordHumanDecision(task_id: string, decision: Decision, reason: string): DecisionMade | null {
   try {
     const lines = readLines();
@@ -67,15 +52,10 @@ export function recordHumanDecision(task_id: string, decision: Decision, reason:
 }
 
 export interface OutcomeCounts {
-  /** AI approved, human accepted (task went on to done) */
   approved_accepted: number;
-  /** AI approved, human sent the task back to implementation: the AI approval was overruled */
   approved_overruled: number;
-  /** AI asked for changes, human sent it back too */
   changes_agreed: number;
-  /** AI asked for changes, human finished the task anyway */
   changes_dismissed: number;
-  /** decided, but the review printed no verdict */
   no_verdict: number;
 }
 const zero = (): OutcomeCounts => ({ approved_accepted: 0, approved_overruled: 0, changes_agreed: 0, changes_dismissed: 0, no_verdict: 0 });
@@ -88,25 +68,19 @@ function tally(c: OutcomeCounts, d: DecisionMade) {
 
 export interface ReviewStats extends OutcomeCounts {
   reviews_started: number;
-  /** reviews whose task has not left the review stage yet (or that were never acted on) */
   awaiting_decision: number;
   decided: number;
   approvals_decided: number;
-  /** approved_overruled / approvals_decided; null with no approvals to measure */
   overrule_rate: number | null;
-  /** of the reviews that asked for changes, the share the human finished anyway; null with none */
   dismissal_rate: number | null;
-  /** of all decided reviews with a verdict, the share that approved */
   approve_share: number | null;
   by_platform: Record<string, OutcomeCounts>;
   independent: OutcomeCounts;
   not_independent: OutcomeCounts;
-  /** one sentence a person can act on */
   reading: string;
   note: string;
 }
 
-/** Below this many measured approvals the rate says little. */
 const MIN_SAMPLE = 5;
 const pct = (x: number | null) => (x === null ? "n/a" : `${Math.round(x * 100)}%`);
 

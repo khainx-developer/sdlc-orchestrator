@@ -1,11 +1,3 @@
-/**
- * Where the three memory layers say the same thing.
- *
- * Authority, strongest first: the repo's own instruction files (committed, shared with the team), then knowledge pages (local),
- * then learnings (local). When a statement appears in a stronger layer, the weaker copy is redundant and a candidate for removal.
- * This is a word-overlap heuristic: no model call, no index. It finds likely duplicates; the agent reads both sides before it
- * proposes anything, and the human decides.
- */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { relative } from "node:path";
 import { repoInstructionFiles } from "../dispatch/repo-instructions.js";
@@ -13,10 +5,8 @@ import { listKnowledgeDocuments, readKnowledgeDocument } from "../knowledge/stor
 import { listNotes } from "../stores/learnings.js";
 
 export type Layer = "repo_instruction" | "knowledge" | "learning";
-/** Strongest first. */
 export const RANK: Record<Layer, number> = { repo_instruction: 3, knowledge: 2, learning: 1 };
 
-/** At or above this a statement is reported as the same thing; between SIMILAR and this it is only "similar". */
 export const DUPLICATE = 0.75;
 export const SIMILAR = 0.6;
 const MIN_WORDS = 4;
@@ -26,7 +16,6 @@ const MAX_RESULTS = 50;
 
 export const wordSet = (s: string) => new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2));
 
-/** How much of the smaller statement is in the larger one, or plain Jaccard when either is too short to trust containment. 0 when too short to compare. */
 export function sim(x: Set<string>, y: Set<string>): number {
   if (x.size < 3 || y.size < 3) return 0;
   let both = 0;
@@ -61,7 +50,6 @@ function statementsOf(body: string, layer: Layer, refOf: (line: number) => strin
   return out;
 }
 
-/** Every statement in the repo's instruction files (CLAUDE.md, AGENTS.md, .github/*, .claude/*, .cursor/rules). */
 export function repoStatements(root: string): Statement[] {
   const out: Statement[] = [];
   for (const f of repoInstructionFiles(root)) {
@@ -75,7 +63,6 @@ export function repoStatements(root: string): Statement[] {
   return out.slice(0, MAX_STATEMENTS);
 }
 
-/** The bullet statements of the project's knowledge pages (the generated index page is not a source). */
 export function knowledgeStatements(root: string): Statement[] {
   const out: Statement[] = [];
   let docs: { path: string }[] = [];
@@ -88,7 +75,6 @@ export function knowledgeStatements(root: string): Statement[] {
   return out.slice(0, MAX_STATEMENTS);
 }
 
-/** This repo's own learnings, numbered as `read_learnings` numbers them (1-based). Global and workspace notes are not this repo's to prune. */
 export function learningStatements(root: string): Statement[] {
   return listNotes(root).map((line, i) => {
     const text = line.replace(/^- \[[^\]]*\]\s*/, "");
@@ -96,7 +82,6 @@ export function learningStatements(root: string): Statement[] {
   });
 }
 
-/** Best match for `s` among `pool`, or null below `min`. */
 export function bestMatch(s: Set<string>, pool: Statement[], min = SIMILAR): { statement: Statement; score: number } | null {
   let best: { statement: Statement; score: number } | null = null;
   for (const p of pool) {
@@ -107,19 +92,13 @@ export function bestMatch(s: Set<string>, pool: Statement[], min = SIMILAR): { s
 }
 
 export interface Overlap {
-  /** the stronger copy: stays */
   keep: { layer: Layer; ref: string; text: string };
-  /** the weaker copy: a candidate for removal */
   drop: { layer: Layer; ref: string; text: string };
   score: number;
 }
 
 const view = (s: Statement) => ({ layer: s.layer, ref: s.ref, text: s.text.slice(0, 240) });
 
-/**
- * Likely duplicates across and within the layers, strongest copy first. Each weaker statement is reported once, against its
- * strongest match. Pairs inside one layer keep the earlier one (older note, first page). Capped at 50, best matches first.
- */
 export function findOverlaps(root: string): { counts: Record<Layer, number>; overlaps: Overlap[]; truncated: boolean } {
   const repo = repoStatements(root), pages = knowledgeStatements(root), notes = learningStatements(root);
   const found: Overlap[] = [];

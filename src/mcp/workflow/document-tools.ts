@@ -1,4 +1,3 @@
-/** Stage documents and what surrounds them: artifacts, open questions, spec-wrong returns, the change log, edge cases. */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { requireFeature } from "../../workflow/features.js";

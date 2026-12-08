@@ -7,19 +7,11 @@ import { dataDir } from "../shared/paths.js";
 import { killTree } from "../dispatch/process.js";
 import { WorkflowError } from "./errors.js";
 
-/**
- * Hooks: commands the user configured (CLI only) that the server runs at workflow events. The server runs them, not the AI tool, so
- * they behave the same on Claude Code, Copilot and Cursor. `pre_transition` and `pre_dispatch` run first and can refuse the step
- * (fail closed: a non-zero exit, a timeout or a command that cannot start all refuse). The other events only observe: they run in
- * the background and never change the outcome. Output is redacted before it is logged or shown. The payload holds ids, stages and
- * statuses only, never ticket or document text.
- */
 export class HookBlockedError extends WorkflowError {}
 
 export interface HookContext {
   project_root: string;
   task_id?: string;
-  /** the stage entered, approved or moved to; for dispatch events, the dispatch kind (analysis, coding, test-authoring, e2e) */
   stage?: string;
   from_stage?: string;
   to_stage?: string;
@@ -27,7 +19,6 @@ export interface HookContext {
   needs_attention?: boolean;
   dispatch_id?: string;
   platform?: string;
-  /** post_dispatch: completed | failed */
   status?: string;
   exit_code?: number | null;
 }
@@ -38,7 +29,6 @@ const DEFAULT_TIMEOUT_S = 30;
 const MAX_OUTPUT = 500;
 const logFile = () => join(dataDir(), "hooks-log.jsonl");
 
-/** Hooks listening to `event` for this repo and stage: the global ones first, then the repo's own. */
 export function hooksFor(root: string, event: HookEvent, stage?: string): HookDef[] {
   const all = [...(loadConfig().hooks ?? []), ...(projectConfig(root)?.hooks ?? [])];
   return all.filter((h) => h.event === event && h.command?.trim() && (!h.stages?.length || (stage !== undefined && h.stages.includes(stage))));
@@ -65,10 +55,6 @@ function finish(h: HookDef, event: HookEvent, ctx: HookContext, started: number,
   return r;
 }
 
-/**
- * Run the blocking hooks of `event` one after the other and throw HookBlockedError at the first that fails. Call before the step
- * is carried out. Returns the results when all passed. `event` must be one of BLOCKING_HOOK_EVENTS.
- */
 export function checkHooks(event: HookEvent, ctx: HookContext): HookResult[] {
   if (!BLOCKING_HOOK_EVENTS.includes(event)) throw new Error(`${event} is not a blocking hook event`);
   const out: HookResult[] = [];
@@ -84,10 +70,6 @@ export function checkHooks(event: HookEvent, ctx: HookContext): HookResult[] {
   return out;
 }
 
-/**
- * Run the observing hooks of `event` in the background. Never throws and never changes what happened; a failure is only logged.
- * Callers do not wait for the returned promise (tests do).
- */
 export function fireHooks(event: HookEvent, ctx: HookContext): Promise<HookResult[]> {
   let hooks: HookDef[];
   try { hooks = hooksFor(ctx.project_root, event, ctx.stage); } catch { return Promise.resolve([]); }
@@ -108,7 +90,6 @@ export function fireHooks(event: HookEvent, ctx: HookContext): Promise<HookResul
   })));
 }
 
-/** The last `n` hook runs, newest last. */
 export function hookLog(n = 20): unknown[] {
   if (!existsSync(logFile())) return [];
   return readFileSync(logFile(), "utf8").split("\n").filter(Boolean).slice(-n).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);

@@ -8,7 +8,6 @@ import { execFileSync } from "node:child_process";
 const dir = mkdtempSync(join(tmpdir(), "sdlc-ue-"));
 process.env.SDLC_DATA_DIR = dir;
 
-// Fake AI CLI: prints whatever artifact is in <dir>/answer.md between the markers.
 const fake = join(dir, "fake-ai.mjs");
 writeFileSync(fake, `
 import { readFileSync } from "node:fs";
@@ -36,7 +35,6 @@ async function wait(id: string) {
   throw new Error("dispatch never finished");
 }
 
-// ---------- usage ----------
 
 test("Claude's JSON envelope gives exact tokens (cache counted as input) and cost; other shapes give null", () => {
   const out = JSON.stringify({ type: "result", result: "hi", total_cost_usd: 0.0123, usage: { input_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 100, output_tokens: 7 } });
@@ -64,7 +62,6 @@ test("a dispatch records an estimated usage when the CLI reports none, and usage
   assert.equal(usageSummary({ taskId: "nobody" }).total.dispatches, 0);
 });
 
-// ---------- eval checks ----------
 
 const REQ = loadCases().find((c) => c.name === "requirement-retry")!;
 const good = goldenFor(REQ)!;
@@ -123,7 +120,6 @@ test("an Open Questions section of 'None.' is fine when questions are not requir
   assert.ok(checkArtifact(good.replace(/## Open Questions[\s\S]*$/, "## Open Questions\nNone.\n"), REQ.checks).pass);
 });
 
-// ---------- live runner plumbing (through the fake CLI) ----------
 
 test("runCase runs a case through dispatch in a throwaway repo and judges the artifact", async () => {
   writeFileSync(answerFile, good);
@@ -163,7 +159,6 @@ test("a case file path that escapes the throwaway repo is refused", async () => 
   await assert.rejects(runCase({ ...REQ, name: "evil", files: { "C:/x.txt": "no" } }, { platform: "fake" }), /must be relative/);
 });
 
-// ---------- repeated runs ----------
 
 test("runEvals with repeat reports a case that passes only sometimes as flaky, not as a regression", async () => {
   writeFileSync(answerFile, good);

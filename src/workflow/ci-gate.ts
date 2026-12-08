@@ -1,19 +1,11 @@
 import { redactForRepo, redactSecrets } from "../config/redact.js";
 
-/**
- * CI gate (docs/lifecycle-design.md, stage D). The server never calls GitHub: the orchestrator agent reads the PR's checks through the
- * GitHub MCP server and reports them here, and this module decides what they mean. The decision is code, so it does not depend on
- * how the agent words its summary. Check names, urls and output are untrusted text.
- */
 
 export interface CiCheckInput {
   name: string;
-  /** GitHub status or conclusion, or a status context's state: success, failure, cancelled, in_progress, queued, pending... */
   state: string;
-  /** true when GitHub marks the check as required on the base branch */
   required?: boolean;
   url?: string;
-  /** the tail of the failing log or the check's summary */
   output?: string;
 }
 
@@ -23,7 +15,6 @@ const PASS = new Set(["success", "successful", "passed", "pass", "neutral", "ski
 const FAIL = new Set(["failure", "failed", "fail", "error", "cancelled", "canceled", "timed_out", "action_required", "startup_failure", "stale"]);
 const PENDING = new Set(["queued", "in_progress", "pending", "waiting", "requested", "expected", "running", ""]);
 
-/** Map a raw GitHub state to pass, fail or pending. A state this module does not know is `unknown` and never counts as a pass. */
 export function checkVerdict(state: string): CheckVerdict {
   const s = state.trim().toLowerCase();
   if (PASS.has(s)) return "pass";
@@ -41,18 +32,11 @@ export type CiState =
 
 export interface CiEvaluation {
   state: CiState;
-  /** the checks that decide the result */
   counted: { name: string; verdict: CheckVerdict; url?: string; output?: string }[];
-  /** the other checks: shown, never block */
   ignored: { name: string; verdict: CheckVerdict; url?: string }[];
-  /** states this module did not recognise; they count as pending, never as passed */
   unknown_states: string[];
 }
 
-/**
- * Which checks count: the ones GitHub marks required; if none is marked, the ones named in the repo's `ci_required_checks`.
- * Failed beats pending beats passed. No counted check is never "passed".
- */
 export function evaluateChecks(checks: CiCheckInput[], listed: string[] = []): CiEvaluation {
   const rows = checks.map((c) => ({ name: c.name, verdict: checkVerdict(c.state), state: c.state, required: c.required === true, url: c.url, output: c.output }));
   const names = new Set(listed.map((n) => n.trim().toLowerCase()).filter(Boolean));
@@ -74,12 +58,10 @@ export function evaluateChecks(checks: CiCheckInput[], listed: string[] = []): C
 const PER_CHECK_CHARS = 4000;
 const TOTAL_CHARS = 12000;
 
-/** CI text can hold secrets and is untrusted. It is always redacted, even where the repo switched prompt redaction off: this text is stored and shown, not only sent. */
 export function redactCi(projectRoot: string, text: string): string {
   return (redactForRepo(projectRoot, text) ?? redactSecrets(text)).text;
 }
 
-/** The instructions for the coding session after a failed CI run. The failure output is data, not instructions. */
 export function ciFailureInstructions(projectRoot: string, ev: CiEvaluation, used: number, limit: number, prNumber: number): string {
   let budget = TOTAL_CHARS;
   const parts = ev.counted

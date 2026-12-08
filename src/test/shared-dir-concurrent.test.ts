@@ -6,11 +6,9 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-// Two "clones" = two separate private data dirs and two OS processes pointing at one shared_dir.
 const root = mkdtempSync(join(tmpdir(), "sdlc-shc-"));
 const shared = join(root, "team");
 const here = fileURLToPath(import.meta.url);
-
 
 function worker(clone: string, n: number): Promise<number> {
   const cfg = join(root, clone, "config.json");

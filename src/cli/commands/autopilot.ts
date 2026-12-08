@@ -1,4 +1,3 @@
-/** `autopilot enable | disable | start | status | stop | report`: unattended runs of the orchestrator. See docs/autonomous-mode.md. */
 import { resolve } from "node:path";
 import { optionOf } from "../args.js";
 import { loadConfig } from "../../config/config.js";
@@ -63,7 +62,6 @@ export async function autopilotCommand(argv: string[]): Promise<void> {
   }
   if (sub !== "start") { console.error(USAGE); process.exit(1); }
 
-  // ---- start / resume
   let run_id = oi("resume");
   if (!run_id) {
     if (!oi("repo")) { console.error(USAGE); process.exit(1); }

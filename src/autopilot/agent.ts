@@ -1,10 +1,3 @@
-/**
- * One turn of the orchestrator agent, started headlessly. The agent is the same installed orchestrator the human chats with
- * (`sdlc-orchestrator install`), so it has the workflow-state and dispatch tools; the runner only tells it which task to advance.
- *
- * Built-in invocations: copilot (verified against `copilot --help`) and claude (run once end to end against Claude Code 2.1.329, see BACKLOG.md).
- * Any other CLI is described in config.json under `autopilot` (command, args with {prompt}).
- */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { extname } from "node:path";
@@ -19,14 +12,12 @@ export interface AgentInvocation {
 
 export interface TurnResult {
   ok: boolean;
-  /** the end of what the agent printed (its one-line report) */
   output: string;
   exit_code: number | null;
   timed_out: boolean;
   error?: string;
 }
 
-/** What one agent turn is told. Kept to one line: it travels as a command-line argument on some CLIs. */
 export function tickPrompt(a: { run_id: string; task_id: string; stage: string; project_root: string }): string {
   return (
     `AUTONOMOUS TURN. Run ${a.run_id}, task ${a.task_id} (repo ${a.project_root}, now at stage ${a.stage}). No human is available and none will answer. ` +
@@ -46,7 +37,6 @@ export function buildInvocation(prompt: string, cfg: AutopilotConfig | undefined
   const agent = c.agent ?? "sdlc-orchestrator";
   const platform = platformFor(c.platform) ?? platformFor(defaultPlatform);
   if (platform === "copilot") {
-    // deny rules win over --allow-all-tools: the orchestrator only calls its MCP tools and never needs files or a shell
     return { command: "copilot", args: ["--agent", agent, "-p", prompt, "--silent", "--no-color", "--no-ask-user", "--allow-all-tools", "--deny-tool", "write", "--deny-tool", "shell"] };
   }
   if (platform === "claude") {
@@ -59,7 +49,6 @@ export function buildInvocation(prompt: string, cfg: AutopilotConfig | undefined
   throw new Error(`autopilot has no built-in way to run '${c.platform ?? defaultPlatform}': use --platform copilot|claude, or set autopilot.command and autopilot.args in config.json`);
 }
 
-/** Run one agent turn to its end or its timeout. Never throws: a failure is a result, and the task's attempt count handles repeats. */
 export function runTurn(inv: AgentInvocation, opts: { cwd: string; timeoutMs: number }): Promise<TurnResult> {
   return new Promise((resolve) => {
     if (!existsSync(opts.cwd)) {

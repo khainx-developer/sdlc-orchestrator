@@ -1,4 +1,3 @@
-/** `ui [--port N] [--open] [--read-only]`: the local dashboard. Reads go through a read-only connection; approving and answering (unless --read-only) go through a separate writable one. */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
@@ -20,7 +19,6 @@ export async function uiCommand(argv: string[]): Promise<void> {
   await new Promise<void>((ok, fail) => { server.once("error", fail); server.listen(port, "127.0.0.1", ok); });
   const addr = server.address();
   const url = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : port}/`;
-  // the token rides in the fragment: the browser keeps it to itself and never sends it to a server or a log
   const link = actions ? `${url}#token=${actions.token}` : url;
   console.log(`Dashboard (${actions ? "you can approve and answer questions here" : "read-only"}) at ${link}\nPress Ctrl+C to stop.`);
   if (argv.includes("--open")) {

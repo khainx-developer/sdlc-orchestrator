@@ -1,4 +1,3 @@
-/** Task lifecycle tools: create, find, list, move between stages, link external refs, track the running dispatch, delete. */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { wf, run, Flags, tid } from "./shared.js";

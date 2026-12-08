@@ -1,4 +1,3 @@
-/** Unattended-run tools: start and stop a run, what to work on next, parking a task, deciding on a task's behalf within policy. */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { launchRunner, readRunnerLog } from "../../autopilot/runner-log.js";
@@ -15,7 +14,6 @@ export function registerAutonomyTools(server: McpServer): void {
     },
     (a) => run(() => {
       const started = wf.autonomy.startRun(a);
-      // the runner is started here, so the human does not need a terminal
       return { ...started, runner: launchRunner(started.run.run_id) };
     })
   );

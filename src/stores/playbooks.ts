@@ -3,7 +3,6 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-/** Rare orchestrator flows kept out of the always-loaded system prompt and read on demand through get_playbook. */
 export const bundledPlaybooksDir = join(here, "..", "..", "orchestrator-agent", "playbooks");
 
 export function listPlaybooks(dir = bundledPlaybooksDir): string[] {
