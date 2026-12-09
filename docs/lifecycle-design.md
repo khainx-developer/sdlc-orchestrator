@@ -1,6 +1,6 @@
 # Full lifecycle: Confluence, Jira, GitHub, test, deploy
 
-Status: **design approved. Built: options and config, and the CI gate (stage D). Not built: Confluence pull and push, Jira writes, test levels, bug fixing, security checks, deploy.** The step-by-step workflow, with what is built, is in [lifecycle-workflow.md](lifecycle-workflow.md); the build order is in [BACKLOG.md](../BACKLOG.md). The decisions below are agreed. Each step starts only when asked. With every option off, nothing here changes the current workflow ([workflow.md](workflow.md)). What step 1 gives you is in [configuration.md](configuration.md#lifecycle-options).
+Status: **design approved. Built: options and config, and the CI gate (stage D). Not built: Confluence pull and push, Jira writes, test levels, bug fixing, security checks, deploy.** The step-by-step workflow, with what is built, is in [lifecycle-workflow.md](lifecycle-workflow.md); the build order is in the GitHub issues. The decisions below are agreed. Each step starts only when asked. With every option off, nothing here changes the current workflow ([workflow.md](workflow.md)). What step 1 gives you is in [configuration.md](configuration.md#lifecycle-options).
 
 ## The idea
 
@@ -372,7 +372,7 @@ For deploy, the three questions under "Decide before building" in section E. Not
 
 ## Suggested order
 
-The build order lives in [BACKLOG.md](../BACKLOG.md), in three waves: first what needs no external login (bug fixing, security checks, requirement quality gate, test levels), then what needs the Atlassian server (Confluence pull, docs to stories), then deploy after its own design. Built so far:
+The build order lives in the GitHub issues, in three waves: first what needs no external login (bug fixing, security checks, requirement quality gate, test levels), then what needs the Atlassian server (Confluence pull, docs to stories), then deploy after its own design. Built so far:
 
 1. **Config and CLI**: the options (`features show/set`), `atlassian set/show` and `docs status`, with `requireFeature` in `src/workflow/features.ts`.
 2. **CI gate** (stage D): `src/workflow/ci-gate.ts`, `handle_ci_result`, `waive_ci_gate`, `ci_required_checks`, `ci_retry_limit`. Tests: `src/test/ci-gate.test.ts`. Tried on a real PR (2026-12-07).

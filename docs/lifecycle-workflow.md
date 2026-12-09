@@ -1,6 +1,6 @@
 # The full lifecycle, step by step
 
-The target workflow: from a document to a running, watched release, and from a bug back to a fix. This page says **what happens at each step, who does it, what the server enforces, and whether it is built**. The reasons and decisions are in [lifecycle-design.md](lifecycle-design.md). The order of work is in [BACKLOG.md](../BACKLOG.md).
+The target workflow: from a document to a running, watched release, and from a bug back to a fix. This page says **what happens at each step, who does it, what the server enforces, and whether it is built**. The reasons and decisions are in [lifecycle-design.md](lifecycle-design.md). The order of work is in the GitHub issues.
 
 Every part that touches a shared system (Confluence, Jira, CI, deploy) is an option per repo, off by default ([configuration.md](configuration.md#lifecycle-options)). A repo with nothing on runs the coding workflow ([workflow.md](workflow.md)) unchanged.
 
@@ -140,4 +140,4 @@ Merging a PR. Approving a ticket, a page write or a deploy payload. Production. 
 
 ## How a change to this page is made
 
-Each phase item above is one entry in [BACKLOG.md](../BACKLOG.md). When an item ships, its status here changes to **Built**, the backlog item is deleted, and docs/features.md records it.
+Each phase item above is one GitHub issue. When an item ships, its status here changes to **Built**, the issue is closed, and docs/features.md records it.

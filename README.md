@@ -121,7 +121,7 @@ Step by step, including where a new rule, tool or option goes: [docs/workflow.md
 | [docs/working-with-the-agent.md](docs/working-with-the-agent.md), [docs/troubleshooting.md](docs/troubleshooting.md) | Phrasing and cost tips; symptoms and fixes |
 | [docs/features.md](docs/features.md), [docs/architecture.md](docs/architecture.md), [docs/mcp-servers.md](docs/mcp-servers.md) | Feature list; how it fits together; every tool |
 | [docs/knowledge-pipeline.md](docs/knowledge-pipeline.md), [docs/learnings.md](docs/learnings.md) | Project knowledge and team notes |
-| [BACKLOG.md](BACKLOG.md), [AGENTS.md](AGENTS.md) | What is not done yet; rules for AI assistants and contributors |
+| [AGENTS.md](AGENTS.md) | Rules for AI assistants and contributors (open work is in the GitHub issues) |
 
 State lives under `~/.ai-sdlc-orchestrator/` (override with `SDLC_DATA_DIR`): config, policy, the task database, stage documents, learnings and dispatch records.
 

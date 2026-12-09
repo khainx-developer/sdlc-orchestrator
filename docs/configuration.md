@@ -155,7 +155,7 @@ The wizard asks which AI platform the repo uses, then whether to customize platf
 
 ## Lifecycle options
 
-Optional parts of the wider lifecycle ([lifecycle-design.md](lifecycle-design.md)). Every option is **off** for every repo until you turn it on, so an existing repo behaves exactly as before. The CI gate is built; the features behind the other options (Confluence pull, Jira writes, test levels) come in later steps ([BACKLOG.md](../BACKLOG.md)), and each refuses to run while its option is off.
+Optional parts of the wider lifecycle ([lifecycle-design.md](lifecycle-design.md)). Every option is **off** for every repo until you turn it on, so an existing repo behaves exactly as before. The CI gate is built; the features behind the other options (Confluence pull, Jira writes, test levels) come in later steps (GitHub issues), and each refuses to run while its option is off.
 
 | Option | Will turn on | Needs |
 |---|---|---|
