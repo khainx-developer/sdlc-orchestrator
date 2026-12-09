@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync } from
 import { join, dirname, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
 import { dataDir } from "../../shared/paths.js";
 import { parseJsonc } from "../../shared/jsonc.js";
 import { DEFAULT_BRANCH_PATTERN } from "../../config/config.js";
@@ -51,6 +52,17 @@ export function installCommand(argv: string[]): void {
     [githubKey]: { url: "https://api.githubcopilot.com/mcp/" },
   };
 
+  const tokenEnv = opt("github-token-env");
+  function githubToken(): string | undefined {
+    if (tokenEnv) {
+      const v = process.env[tokenEnv];
+      if (!v) fail(`environment variable ${tokenEnv} is empty`);
+      return v;
+    }
+    const r = spawnSync("gh auth token", { shell: true, stdio: "pipe", encoding: "utf8" });
+    return r.status === 0 ? r.stdout.trim() || undefined : undefined;
+  }
+
   function write(file: string, content: string) {
     console.log(`${dry ? "[dry-run] would write" : "wrote"} ${file}`);
     if (dry) return;
@@ -58,7 +70,7 @@ export function installCommand(argv: string[]): void {
     writeFileSync(file, content);
   }
 
-  function mergeMcp(file: string, withType: boolean, cli = false) {
+  function mergeMcp(file: string, withType: boolean, cli = false, bearer?: string) {
     const entries: Record<string, any> = Object.fromEntries(
       Object.entries(servers).map(([k, v]) => [k, cli ? { type: "local", ...v, tools: ["*"] } : withType ? { type: "stdio", ...v } : v])
     );
@@ -79,6 +91,10 @@ export function installCommand(argv: string[]): void {
     const existing = cfg.mcpServers ?? {};
     const add = Object.fromEntries(Object.entries(extra).filter(([k]) => !(k in existing)));
     cfg.mcpServers = { ...existing, ...add, ...entries };
+    if (bearer && integrations) {
+      const current = cfg.mcpServers[githubKey] ?? (withType ? { type: "http", ...remote[githubKey] } : remote[githubKey]);
+      cfg.mcpServers[githubKey] = { ...current, headers: { Authorization: `Bearer ${bearer}`, ...(current.headers ?? {}) } };
+    }
     write(file, JSON.stringify(cfg, null, 2));
   }
 
@@ -97,16 +113,60 @@ export function installCommand(argv: string[]): void {
     const agent = `---\nname: sdlc-orchestrator\ndescription: SDLC orchestrator. Use to start, resume or inspect tasks that move through requirement, design, plan, implementation, test and review.\n---\n${prompt}`;
     if (scope === "repo") {
       write(join(repo!, ".claude", "agents", "sdlc-orchestrator.md"), agent);
-      mergeMcp(join(repo!, ".mcp.json"), false);
+      mergeMcp(join(repo!, ".mcp.json"), false, false, tokenEnv ? `\${${tokenEnv}}` : undefined);
       return;
     }
     write(join(homedir(), ".claude", "agents", "sdlc-orchestrator.md"), agent);
-    const cmds = Object.entries(servers).map(([k, v]) => `claude mcp add --scope user ${k} -- ${v.command} "${v.args[0]}"`);
-    console.log(`user-scope MCP servers for Claude Code are registered with its own CLI; run:\n  ${cmds.join("\n  ")}`);
+    registerClaudeUserServers();
+  }
+
+  function registerClaudeUserServers() {
+    const run = (cmd: string) => spawnSync(cmd, { shell: true, stdio: "pipe", encoding: "utf8" });
+    const claudeName = (key: string) => key.split("/").pop()!.replace(/[^A-Za-z0-9_-]/g, "-").replace(/-mcp-server$/, "");
+    const commands = Object.entries(servers).map(([k, v]) => ({
+      name: k,
+      keep: false,
+      remove: `claude mcp remove --scope user ${k}`,
+      add: `claude mcp add --scope user ${k} -- ${v.command} "${v.args[0]}"`,
+    }));
+    const token = integrations ? githubToken() : undefined;
+    if (integrations) {
+      for (const [key, v] of Object.entries(remote)) {
+        const name = claudeName(key);
+        const auth = key === githubKey && token;
+        const add = `claude mcp add --transport http --scope user ${name} ${v.url}`;
+        commands.push({
+          name,
+          keep: !auth,
+          remove: auth ? `claude mcp remove --scope user ${name}` : "",
+          add: auth ? `${add} --header "Authorization: Bearer ${token}"` : add,
+        });
+      }
+    }
+    const shown = (cmd: string) => (token ? cmd.split(token).join("***") : cmd);
+    if (dry) {
+      for (const c of commands) console.log(`[dry-run] would run ${shown(c.add)}`);
+      return;
+    }
+    if (run("claude --version").status !== 0) {
+      console.log(`! the claude command was not found, so the MCP servers were not registered. Install Claude Code, then run:\n  ${commands.map((c) => shown(c.add)).join("\n  ")}`);
+      return;
+    }
+    for (const c of commands) {
+      if (c.keep && run(`claude mcp get ${c.name}`).status === 0) {
+        console.log(`kept existing MCP server ${c.name} in Claude Code`);
+        continue;
+      }
+      if (c.remove) run(c.remove);
+      const added = run(c.add);
+      if (added.status === 0) console.log(`registered MCP server ${c.name} in Claude Code (user scope)`);
+      else console.log(`! could not register ${c.name}: ${shown((added.stderr || added.stdout || "").trim())}\n  run: ${shown(c.add)}`);
+    }
+    if (integrations) console.log(token ? "GitHub is registered with your token. Jira needs a one-time sign-in: open Claude Code and run /mcp." : "No GitHub token found (run `gh auth login` or pass --github-token-env <VAR>), so the GitHub server has no login. Jira needs a one-time sign-in: open Claude Code and run /mcp.");
   }
 
   function installCursor() {
-    mergeMcp(join(homedir(), ".cursor", "mcp.json"), false);
+    mergeMcp(join(homedir(), ".cursor", "mcp.json"), false, false, integrations ? githubToken() : undefined);
     const agent = `---\nname: sdlc-orchestrator\ndescription: SDLC orchestrator. Use proactively, and always, for any ticket, story, bug, feature request or task that should move through requirement, design, plan, implementation, test and review, and whenever the user mentions a task id, a Jira key or the sdlc workflow. Triages tasks and drives the stages across AI platforms.\n---\n${prompt}`;
     write(join(homedir(), ".cursor", "agents", "sdlc-orchestrator.md"), agent);
   }

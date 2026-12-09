@@ -16,6 +16,7 @@ sdlc-orchestrator install [options]
   --coding-platform <p>     platform for coding sessions
   --no-integrations   do not register/allow the Jira (Atlassian) and GitHub MCP servers
   --jira-server <name>    MCP server key for Jira (default com.atlassian/atlassian-mcp-server)
+  --github-token-env <VAR>  environment variable holding a GitHub token for the GitHub MCP server (Claude Code and Cursor; default: gh auth token; Copilot signs in on its own)
   --github-server <name>  MCP server key for GitHub (default io.github.github/github-mcp-server)
   --test-command <c>  test command to record for the registered repo(s)
   --dry-run           show what would be written, change nothing

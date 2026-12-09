@@ -65,7 +65,7 @@ Starts worker sessions on any configured AI platform and reports results. Dispat
 | Atlassian (Jira) | Read Jira tickets |
 | GitHub | Find the PR for a task branch, read review comments and CI results |
 
-Installer flags: `--no-integrations` skips these two; `--jira-server` and `--github-server` set their server key names.
+Installer flags: `--no-integrations` skips these two; `--jira-server` and `--github-server` set their server key names. Claude Code and Cursor need a GitHub token: `--github-token-env <VAR>` reads it from that variable, otherwise `gh auth token` is used, and it is sent as a bearer header (stored in plain text in the tool's own config in your home folder). With `--mode repo` for Claude, the repo `.mcp.json` gets `${VAR}` instead of the token, so nothing secret is written into the repo. Copilot CLI signs in on its own.
 
 ## Not MCP: worker platforms
 
