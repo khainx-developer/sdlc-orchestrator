@@ -290,7 +290,7 @@ export class Autonomy {
         : "unfinished";
       return {
         task_id, title: t.title, stage: t.stage, outcome, needs_attention: t.needs_attention,
-        branch: t.branch, pr_number: t.linked_refs?.pr_number ?? null, jira_key: t.linked_refs?.jira_key ?? null,
+        branch: t.branch, pr_number: t.linked_refs?.pr_number ?? null, jira_key: t.linked_refs?.jira_key ?? null, github_issue: t.linked_refs?.github_issue ?? null,
         parked: t.parked_reason ? { reason: t.parked_reason, question: park?.question ?? null, suggested_answer: park?.suggested_answer ?? null } : null,
         decisions: (this.db.prepare("SELECT kind, summary, created_at FROM autonomy_log WHERE task_id=? AND run_id=? AND kind IN ('decision','approval') ORDER BY id").all(task_id, run_id) as any[]),
       };

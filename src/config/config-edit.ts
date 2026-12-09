@@ -2,10 +2,10 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { dataDir, normRoot } from "../shared/paths.js";
 import { BUILTIN_PLATFORM_IDS } from "./builtin-platforms.js";
-import { HOOK_EVENTS, FEATURE_OPTIONS, FEATURE_NEEDS, MODEL_ROLES, type HookDef, type HookEvent, type FeatureOption } from "./config.js";
+import { TICKET_SOURCES, HOOK_EVENTS, FEATURE_OPTIONS, FEATURE_NEEDS, MODEL_ROLES, type HookDef, type HookEvent, type FeatureOption } from "./config.js";
 
 
-type Kind = "string" | "boolean" | "number" | "string[]" | "platform" | "scope_check" | "branch_pattern";
+type Kind = "ticket_source" | "string" | "boolean" | "number" | "string[]" | "platform" | "scope_check" | "branch_pattern";
 interface Spec { kind: Kind; help: string }
 
 export const PROJECT_SETTINGS: Record<string, Spec & { global?: boolean }> = {
@@ -21,6 +21,7 @@ export const PROJECT_SETTINGS: Record<string, Spec & { global?: boolean }> = {
   retry_model: { kind: "string", global: true, help: "model for a coding session that retries after failed tests, e.g. a stronger one than coding_model (default: the coding model)" },
   review_model: { kind: "string", global: true, help: "model for the independent code review (default: the platform's own)" },
   branch_pattern: { kind: "branch_pattern", global: true, help: "task branch name, e.g. feature/{key}" },
+  ticket_source: { kind: "ticket_source", global: true, help: "jira | github: where this repo's tickets live (default jira); github makes the agent read GitHub issues" },
   test_command: { kind: "string", help: "command that runs the repo's tests" },
   lint_command: { kind: "string", help: "lint command run before the AI code review (none = skip; default: detected)" },
   typecheck_command: { kind: "string", help: "typecheck command run before the AI code review (none = skip; default: detected)" },
@@ -105,6 +106,9 @@ function coerce(key: string, spec: Spec, raw: unknown, cfg: any): unknown {
       if (!list || list.some((x) => typeof x !== "string")) throw bad("expected a list of strings");
       return list;
     }
+    case "ticket_source":
+      if (typeof text === "string" && (TICKET_SOURCES as readonly string[]).includes(text)) return text;
+      throw bad(`expected ${TICKET_SOURCES.join(" or ")}`);
     case "scope_check":
       if (text === "off" || text === "warn" || text === "fail") return text;
       throw bad("expected off, warn or fail");

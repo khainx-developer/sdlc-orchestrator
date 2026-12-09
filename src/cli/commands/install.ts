@@ -29,13 +29,13 @@ export function installCommand(argv: string[]): void {
   if (scope === "repo" && !repoArgs.length) fail("--mode repo needs --repo <path>");
   for (const r of repoArgs) if (!existsSync(r)) fail(`repo path does not exist: ${r}`);
 
-  const INLINE_SKILLS = ["triage-task", "jira-intake", "edge-case-review"];
+  const INLINE_SKILLS = ["triage-task", "jira-intake", "github-issue-intake", "edge-case-review"];
   const inlineSkills = INLINE_SKILLS.map((n) =>
     readFileSync(join(here, "orchestrator-agent", "skills", n, "SKILL.md"), "utf8").replace(/^---[\s\S]*?---\s*/, "")
   ).join("\n\n");
   const prompt =
     readFileSync(join(here, "orchestrator-agent", "SYSTEM_PROMPT.md"), "utf8") +
-    "\n\n# Built-in skills (already loaded below)\nThe skills named in this prompt (`triage-task`, `jira-intake`, `edge-case-review`) are written out in full here. " +
+    "\n\n# Built-in skills (already loaded below)\nThe skills named in this prompt (`triage-task`, `jira-intake`, `github-issue-intake`, `edge-case-review`) are written out in full here. " +
     "Never search the repository or disk for skill files, and never ask the user for them. The repository's own skills are used by dispatched coding sessions, not by you.\n\n" +
     inlineSkills;
   const servers = {

@@ -66,6 +66,30 @@ export function modelCommand(a: string[]): void {
   process.exit(1);
 }
 
+export function ticketsCommand(a: string[]): void {
+  const [sub, ...rest] = a;
+  const ri = rest.indexOf("--repo");
+  const repoArg = ri >= 0 ? rest[ri + 1] : undefined;
+  if (ri >= 0 && !repoArg) { console.error("--repo needs a path"); process.exit(1); }
+  const positional = rest.filter((_, i) => ri < 0 || (i !== ri && i !== ri + 1));
+  const fail = (m: string): never => { console.error(m); process.exit(1); };
+  try {
+    if (sub === "show") {
+      const { cfg } = readRawConfig();
+      console.log(`global: ${cfg.ticket_source ?? "jira"}${cfg.ticket_source ? "" : "  (default)"}`);
+      const repoKey = repoArg ? fwd(resolve(repoArg)) : undefined;
+      for (const [k, v] of Object.entries<any>(cfg.projects ?? {})) if (v?.ticket_source && (!repoKey || k === repoKey)) console.log(`${k}: ${v.ticket_source}`);
+      return;
+    }
+    if (sub !== "set" && sub !== "reset") fail("usage: tickets show [--repo <path>] | tickets set <jira|github> [--repo <path>] | tickets reset [--repo <path>]");
+    if (sub === "set" && !positional[0]) fail("usage: tickets set <jira|github> [--repo <path>]");
+    const r = ce.updateSetting(repoArg, "ticket_source", sub === "set" ? positional[0] : null);
+    console.log(sub === "set" ? `${r.scope} ticket source set to ${r.value}. Reload your tool so the servers reread config.json.` : `${r.scope} ticket source reset.`);
+  } catch (e: any) {
+    fail(`error: ${e.message}`);
+  }
+}
+
 export function branchCommand(a: string[]): void {
   const { file, cfg } = readRawConfig();
   const [sub, ...rest] = a;

@@ -492,3 +492,26 @@ test("triage dispatch: an unusable dispatch is refused with a way forward", () =
     assert.equal(wf.getTask(id).stage, "review");
   });
 }
+
+test("a GitHub issue task: source github, branch from the issue number, found by #N and not by a bare number", () => {
+  const wf = new Workflow();
+  const t = wf.createTask({ project_root: "/gh", title: "g", source: "github", flags: light, linked_refs: { github_issue: 9042 } });
+  assert.equal(t.source, "github");
+  assert.equal(t.branch, "story/issue-9042");
+  assert.equal(wf.findTask("#9042").task_id, t.task_id);
+  assert.throws(() => wf.findTask("9042"), /no task matches/);
+});
+
+test("a database created before github existed accepts github tasks after opening", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { SCHEMA } = await import("../workflow/schema.js");
+  const file = join(process.env.SDLC_DATA_DIR!, "old.db");
+  const old = new DatabaseSync(file);
+  old.exec(SCHEMA.replace("('jira','github','adhoc')", "('jira','adhoc')"));
+  old.close();
+  const wf = new Workflow(file);
+  const t = wf.createTask({ project_root: "/old", title: "o", source: "github", flags: light, linked_refs: { github_issue: 7 } });
+  assert.equal(t.source, "github");
+  wf.db.close();
+  assert.equal(new Workflow(file).getTask(t.task_id).source, "github");
+});

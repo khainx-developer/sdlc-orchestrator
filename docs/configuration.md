@@ -32,14 +32,14 @@ Each task then codes in its own git worktree under the data folder (`worktrees/<
 
 The checkout is `worktree_sparse_paths` (always included) plus the folders of the plan's `target_files` (or `test_paths` for a test-authoring session); a file maps to its folder and a glob to the folder before its first wildcard. It uses git's cone mode, so files at the repo root are always present. A later session of the same task adds its own folders to the existing worktree. If a coding session creates files outside the checked-out set, the checkout is widened to include their folders instead of failing the session: the files are still listed as `scope_violation`, but only as a warning even when `scope_check` is `fail`, and the dispatch result shows `sparse_widened`. Limits: needs git 2.25 or newer; an existing tracked file outside the set is not on disk, so a session cannot edit it until the folder is added (put such folders in `worktree_sparse_paths` or the plan's files); `worktree_setup` and tests run in the sparse worktree, so make sure the folders they need are in the set. Set it with `config set worktree_sparse true --repo <path>` and `config set worktree_sparse_paths "libs/shared,config" --repo <path>`.
 
-**Branch names.** Coding work always runs on its own branch, created automatically from whatever is checked out. The default name is `story/<Jira key or task id>` (the installer writes it to `config.json` as `branch_pattern`; it never overwrites one you set). To follow your team's convention, run `node dist/cli/index.js branch set "feature/{key}" --repo <path>` (it validates the pattern and shows an example name), or set `branch_pattern` globally or per repo in `config.json` yourself:
+**Branch names.** Coding work always runs on its own branch, created automatically from whatever is checked out. The default name is `story/<Jira key, issue-<number> or task id>` (the installer writes it to `config.json` as `branch_pattern`; it never overwrites one you set). To follow your team's convention, run `node dist/cli/index.js branch set "feature/{key}" --repo <path>` (it validates the pattern and shows an example name), or set `branch_pattern` globally or per repo in `config.json` yourself:
 ```json
 {
   "branch_pattern": "story/{key}",
   "projects": { "D:/work/ProjectA": { "branch_pattern": "feature/{key}" } }
 }
 ```
-Placeholders: `{key}` (Jira key, or the task id when there is none), `{jira_key}` (same fallback), `{task_id}`. The per-repo value wins. A pattern must contain a placeholder and may not produce `main`/`master`; an invalid one is reported on the task and blocks coding dispatch rather than creating a wrong branch.
+Placeholders: `{key}` (Jira key, `issue-<number>` for a GitHub issue, or the task id when there is none), `{jira_key}` (same fallback), `{task_id}`. The per-repo value wins. A pattern must contain a placeholder and may not produce `main`/`master`; an invalid one is reported on the task and blocks coding dispatch rather than creating a wrong branch.
 
 **Workspace root that is not a git repo.** If the folder you register is a plain directory whose children are the git repos, list them in `config.json`:
 ```json
@@ -120,6 +120,23 @@ Three checks on the implementation stage. They are enforced by the dispatch serv
 **Wrong specs.** If a coding session finds that the plan (or design, or requirement) itself cannot be right, it says so instead of working around it. The task goes back to that stage with the problem added as an open question, you answer it, and the revised plan needs approval again. A task can be sent back twice by default (`max_spec_wrong_returns` in `policy.json`), then the orchestrator asks you.
 
 After updating, re-run `node dist/cli/index.js install --target <your tool>` (the system prompt is copied into the agent file) and reload your tool. An existing `policy.json` needs no edit: the new policy fields have defaults.
+
+## Where tickets live (`ticket_source`)
+
+Jira is the default. A repo whose tickets are GitHub issues says so:
+
+```
+sdlc-orchestrator tickets set github --repo D:/work/App
+sdlc-orchestrator tickets set github            # every repo without its own value
+sdlc-orchestrator tickets show                  # what is in effect
+sdlc-orchestrator tickets reset --repo D:/work/App
+```
+
+`config set ticket_source github` does the same.
+
+The agent reads it from `get_repo_settings` and fetches the ticket from that tracker only: the `gh` CLI for an issue (`gh issue view`, because the GitHub MCP server cannot read issues; needs `gh` installed and logged in; `start github #123`, skill `github-issue-intake`), the Atlassian one for Jira. The task is created with `source: "github"` and `linked_refs: {github_issue: 123}`, and `resume #123` finds it (a bare number still means a PR). The task branch is named from the issue, so the default pattern gives `story/issue-123`. The orchestrator only reads issues: it never creates, comments on or closes one. The Jira options (`jira_write`, `jira_project`) are unaffected and stay off unless you turn them on.
+
+Existing databases are upgraded when the workflow server next opens them, with no action needed. Installed agent copies need `sdlc-orchestrator install --target <tool>` rerun and a new chat.
 
 ## The setup wizard
 

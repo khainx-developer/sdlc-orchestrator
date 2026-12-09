@@ -11,6 +11,9 @@ export interface BudgetConfig {
   action?: "warn" | "block";
 }
 
+export const TICKET_SOURCES = ["jira", "github"] as const;
+export type TicketSource = (typeof TICKET_SOURCES)[number];
+
 export const FEATURE_OPTIONS = ["confluence_pull", "confluence_push", "jira_write", "ci_gate", "pr_feedback", "test_levels", "db_schema"] as const;
 export type FeatureOption = (typeof FEATURE_OPTIONS)[number];
 export type FeaturesConfig = Partial<Record<FeatureOption, boolean>>;
@@ -102,11 +105,13 @@ export interface OrchestratorConfig {
     ci_required_checks?: string[];
     pr_feedback_authors?: string[];
     jira_project?: string;
+    ticket_source?: TicketSource;
     confluence_space?: string;
     confluence_root_page?: string;
     docs_language?: string;
     child_repos?: string[] }>;
   branch_pattern?: string;
+  ticket_source?: TicketSource;
   tests_first?: boolean;
   scope_check?: ScopeCheck;
   shape_check?: ScopeCheck;
@@ -246,6 +251,11 @@ export function e2eSettings(root: string): { command: string | null; paths: stri
   return { command: p?.e2e_command?.trim() || null, paths: p?.e2e_paths ?? [] };
 }
 
+export function ticketSource(root: string): TicketSource {
+  const v = projectConfig(root)?.ticket_source ?? loadConfig().ticket_source;
+  return v === "github" ? "github" : "jira";
+}
+
 export function prFeedbackAuthors(root: string): string[] {
   return projectConfig(root)?.pr_feedback_authors ?? [];
 }
@@ -290,11 +300,12 @@ export function redactSettings(root: string): { redact_secrets: boolean; redact_
 
 export const DEFAULT_BRANCH_PATTERN = "story/{key}";
 
-export function branchName(t: { task_id: string; project_root: string; linked_refs?: { jira_key?: string } }, patternOverride?: string): string {
+export function branchName(t: { task_id: string; project_root: string; linked_refs?: { jira_key?: string; github_issue?: number | string } }, patternOverride?: string): string {
   const cfg = loadConfig();
   const proj = projectConfig(t.project_root);
   const pattern = patternOverride ?? proj?.branch_pattern ?? cfg.branch_pattern ?? DEFAULT_BRANCH_PATTERN;
-  const jira = t.linked_refs?.jira_key;
+  const issue = t.linked_refs?.github_issue;
+  const jira = t.linked_refs?.jira_key ?? (issue ? `issue-${String(issue).replace(/\D/g, "")}` : undefined);
   const vars: Record<string, string> = { key: jira ?? t.task_id, jira_key: jira ?? t.task_id, task_id: t.task_id };
   const unknown = [...pattern.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]).filter((n) => !(n in vars));
   if (unknown.length) throw new Error(`branch_pattern '${pattern}' uses unknown placeholder(s): ${unknown.join(", ")} (allowed: key, jira_key, task_id)`);

@@ -13,7 +13,7 @@ const repo = join(dir, "app");
 mkdirSync(repo);
 
 const { addProject, removeProject, updateSetting, describeConfig } = await import("../config/config-edit.js");
-const { worktreeSettings } = await import("../config/config.js");
+const { worktreeSettings, ticketSource } = await import("../config/config.js");
 const saved = () => JSON.parse(readFileSync(cfgPath, "utf8"));
 
 test("add a project, turn worktree on and off, and loadConfig sees it at once", () => {
@@ -175,4 +175,17 @@ test("writing a flat role key clears the nested field, so the newest write wins 
   assert.equal(saved().projects[root].analysis_model, "b");
   updateSetting(root, "analysis_platform", "cursor");
   assert.equal(saved().projects[root].analysis, undefined, "an emptied nested role is removed");
+});
+
+test("ticket_source defaults to jira, accepts github per repo, and rejects other values", () => {
+  addProject(repo);
+  assert.equal(ticketSource(repo), "jira");
+  updateSetting(repo, "ticket_source", "github");
+  assert.equal(ticketSource(repo), "github");
+  assert.throws(() => updateSetting(repo, "ticket_source", "linear"), /jira or github/);
+  updateSetting(repo, "ticket_source", null);
+  assert.equal(ticketSource(repo), "jira");
+  updateSetting(undefined, "ticket_source", "github");
+  assert.equal(ticketSource(repo), "github");
+  updateSetting(undefined, "ticket_source", null);
 });

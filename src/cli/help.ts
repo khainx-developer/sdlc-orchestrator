@@ -29,6 +29,9 @@ sdlc-orchestrator model reset --repo <path>
 sdlc-orchestrator branch show [--repo <path>]                      branch naming pattern in effect (default story/{key})
 sdlc-orchestrator branch set <pattern> [--repo <path>]             e.g. feature/{key}; without --repo sets the global pattern
 sdlc-orchestrator branch reset [--repo <path>]                     back to the default (or the global pattern, for a repo)
+sdlc-orchestrator tickets show [--repo <path>]                     where tickets live: jira (default) or github (issues, read with the gh CLI)
+sdlc-orchestrator tickets set <jira|github> [--repo <path>]        without --repo sets the global value; --repo overrides it for one repo
+sdlc-orchestrator tickets reset [--repo <path>]                    back to the default (or the global value, for a repo)
 sdlc-orchestrator config show [--repo <path>]                      everything configured, global and per repo
 sdlc-orchestrator config add-project <path>                        register a repo
 sdlc-orchestrator config remove-project <path>

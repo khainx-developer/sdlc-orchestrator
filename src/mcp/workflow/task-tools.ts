@@ -8,7 +8,7 @@ export function registerTaskTools(server: McpServer): void {
     "Register a task. Pass the triage flags (from the triage-task skill); the server picks the start stage from policy (heavy -> requirement, light -> implementation).",
     {
       project_root: z.string(), title: z.string(), description: z.string().optional(),
-      source: z.enum(["jira", "adhoc"]), flags: Flags,
+      source: z.enum(["jira", "github", "adhoc"]).describe("where the task came from: jira (a Jira issue), github (a GitHub issue; see get_repo_settings ticket_source and the github-issue-intake skill) or adhoc (plain text)"), flags: Flags,
       linked_refs: z.record(z.string(), z.any()).optional(), parent_task_id: z.string().optional(),
       related_repos: z.array(z.string()).optional(), coordinated_release: z.boolean().optional(),
       triage_dispatch_id: z.string().optional().describe("the completed triage-analysis dispatch (see triage-task): its repo-computed files_affected and has_precedent replace your text guesses in `flags`; both are logged. Omit it when no analysis ran"),
@@ -24,7 +24,7 @@ export function registerTaskTools(server: McpServer): void {
     { task_id: tid, base_branch: z.string() },
     (a) => run(() => wf.setBase(a.task_id, a.base_branch))
   );
-  server.tool("find_task", "Resume lookup by task_id, Jira key or PR number.", { ref: z.string() }, (a) => run(() => wf.findTask(a.ref)));
+  server.tool("find_task", "Resume lookup by task_id, Jira key, PR number or GitHub issue (write it as #123; a bare number is a PR).", { ref: z.string() }, (a) => run(() => wf.findTask(a.ref)));
   server.tool(
     "list_pending_tasks", "Non-terminal tasks for a repo. Pass project_root (absolute path) or repo (registered name from list_projects).",
     { project_root: z.string().optional(), repo: z.string().optional() },
@@ -56,7 +56,7 @@ export function registerTaskTools(server: McpServer): void {
     { task_id: tid, reason: z.string() },
     (a) => run(() => wf.waiveCiGate(a.task_id, a.reason))
   );
-  server.tool("update_linked_refs", "Merge external refs (jira_key, pr_number, ...).", { task_id: tid, linked_refs_patch: z.record(z.string(), z.any()) }, (a) => run(() => wf.updateLinkedRefs(a.task_id, a.linked_refs_patch)));
+  server.tool("update_linked_refs", "Merge external refs (jira_key, github_issue, pr_number, ...).", { task_id: tid, linked_refs_patch: z.record(z.string(), z.any()) }, (a) => run(() => wf.updateLinkedRefs(a.task_id, a.linked_refs_patch)));
   server.tool(
     "delete_task", "PERMANENTLY remove a task and all its artifacts/history (use transition_stage -> cancelled to keep history instead). Only after the user explicitly confirms. Does not delete git branches.",
     { task_id: tid, include_children: z.boolean().optional() },

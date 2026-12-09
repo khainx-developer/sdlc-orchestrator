@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   parent_task_id TEXT REFERENCES tasks(task_id),
   title TEXT NOT NULL,
   description TEXT,
-  source TEXT NOT NULL CHECK (source IN ('jira','adhoc')),
+  source TEXT NOT NULL CHECK (source IN ('jira','github','adhoc')),
   stage TEXT NOT NULL,
   stage_entered_at TEXT NOT NULL,
   flags_json TEXT NOT NULL,

@@ -2,7 +2,7 @@
 
 ## What it can do
 
-- **Three ways in:** a Jira key, a plain description, or resume by task id, Jira key or PR number.
+- **Three ways in:** a Jira key or GitHub issue (`ticket_source`), a plain description, or resume by task id, Jira key or PR number.
 - **Triage by risk:** small reversible changes skip straight to coding; risky or vague ones get requirement, design and plan first.
 - **Versioned documents:** fixed templates, each revision kept, stamped with the skill version and AI platform that wrote it. Open and edit them in any editor.
 - **Approval gates** on risky plans, with an optional auto-approve timeout.
@@ -47,6 +47,7 @@ Practices the community commonly expects when AI does software delivery, and whe
 | Team sharing | `shared_dir` in `config.json` moves `policy.json` and `learnings/` into a folder the team keeps in git; tasks and documents stay private. Sync is plain git; see [learnings.md](learnings.md) |
 | Nested role settings | `analysis`, `coding`, `review`, `triage` and `test` each take an optional `platform` and `model`, per repo or globally, so one repo can code on one tool and analyse on another. See [configuration.md](configuration.md#configuration) |
 | Cost visibility | Every dispatch records token use; `dispatches usage` and the `get_usage` tool add it up per task, kind and platform; see [Cost](cost-and-evals.md#cost-per-dispatch). A per-task budget can warn or block further dispatches |
+| GitHub issues as tickets | `ticket_source: github` per repo (or global): the agent reads issues with `gh issue view`, tasks carry `source: github` and `linked_refs.github_issue`, `find_task` takes `#123`, branches default to `story/issue-123`. See [configuration.md](configuration.md#where-tickets-live-ticket_source) |
 | Project knowledge | The agent co-writes Markdown docs from your instructions and selected source files, and saves them in a local knowledge store that every worker session can read. No repo-wide scan. See [knowledge-pipeline.md](knowledge-pipeline.md) |
 
 **Roadmap:** knowledge synthesis and freshness tracking remain in [BACKLOG.md](../BACKLOG.md).

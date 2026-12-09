@@ -12,7 +12,7 @@ export function formatReport(r: Report): string {
     if (!rows.length) continue;
     out.push("", `${title}`);
     for (const t of rows) {
-      const where = [t.jira_key, t.branch ? `branch ${t.branch}` : null, t.pr_number ? `PR #${t.pr_number}` : null].filter(Boolean).join(", ");
+      const where = [t.jira_key, t.github_issue ? `issue #${t.github_issue}` : null, t.branch ? `branch ${t.branch}` : null, t.pr_number ? `PR #${t.pr_number}` : null].filter(Boolean).join(", ");
       out.push(`- ${t.task_id} · ${t.title} · stage ${t.stage}${where ? ` · ${where}` : ""}`);
       if (t.parked && outcome === "ready") out.push(`    ${t.parked.reason}`);
       else if (t.parked) {

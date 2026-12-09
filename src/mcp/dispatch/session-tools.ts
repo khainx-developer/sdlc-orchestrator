@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { loadConfig, repoSettings, e2eSettings, featureStates, modelFor, roleModels } from "../../config/config.js";
+import { loadConfig, repoSettings, e2eSettings, featureStates, ticketSource, modelFor, roleModels } from "../../config/config.js";
 import { frozenFilesFrom } from "../../stores/dispatch-store.js";
 import { budgetStatus } from "../../stores/budget.js";
 import { usageSummary } from "../../stores/usage.js";
@@ -62,9 +62,9 @@ export function registerSessionTools(server: McpServer): void {
   
   server.tool(
     "get_repo_settings",
-    "Per-repo switches for the write sessions: e2e_ready (true when e2e_command and e2e_paths are both set, so dispatch_e2e_task can be used), tests_first (write failing tests in a separate session and freeze them), scope_check (off | warn | fail: what happens when a coding session touches files outside the plan's scope), scope_allow (extra always-allowed paths), shape_check (off | warn | fail: forbidden C# shapes in added lines, checked before the AI review) and the test command. Also `models`: the model each agent role (triage, analysis, coding, test, review) would use and where that comes from (null = the platform's own default). Also `features`: which optional lifecycle options (confluence_pull, confluence_push, jira_write, ci_gate, pr_feedback, test_levels) are on for the repo, where the value came from and what is still missing; never offer a step whose option is off. Read once before the implementation stage.",
+    "Per-repo switches for the write sessions: e2e_ready (true when e2e_command and e2e_paths are both set, so dispatch_e2e_task can be used), tests_first (write failing tests in a separate session and freeze them), scope_check (off | warn | fail: what happens when a coding session touches files outside the plan's scope), scope_allow (extra always-allowed paths), shape_check (off | warn | fail: forbidden C# shapes in added lines, checked before the AI review) and the test command. Also `ticket_source` (jira | github): where the repo's tickets live; fetch a ticket from that tracker only. Also `models`: the model each agent role (triage, analysis, coding, test, review) would use and where that comes from (null = the platform's own default). Also `features`: which optional lifecycle options (confluence_pull, confluence_push, jira_write, ci_gate, pr_feedback, test_levels) are on for the repo, where the value came from and what is still missing; never offer a step whose option is off. Read once before the implementation stage.",
     { project_root: z.string() },
-    (a) => run(() => ({ ...repoSettings(a.project_root), models: roleModels(a.project_root), features: featureStates(a.project_root), e2e_ready: !!e2eSettings(a.project_root).command && e2eSettings(a.project_root).paths.length > 0 }))
+    (a) => run(() => ({ ...repoSettings(a.project_root), models: roleModels(a.project_root), features: featureStates(a.project_root), ticket_source: ticketSource(a.project_root), e2e_ready: !!e2eSettings(a.project_root).command && e2eSettings(a.project_root).paths.length > 0 }))
   );
   
   server.tool(

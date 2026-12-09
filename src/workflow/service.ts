@@ -81,6 +81,7 @@ export class Workflow {
     this.db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
     this.db.exec(SCHEMA);
     this.migrateArtifactsToFiles();
+    this.allowGithubSource();
     const taskCols = this.db.prepare("PRAGMA table_info(tasks)").all() as { name: string }[];
     if (!taskCols.some((c) => c.name === "base_branch")) this.db.exec("ALTER TABLE tasks ADD COLUMN base_branch TEXT");
     for (const [col, ddl] of [["autonomous", "INTEGER DEFAULT 0"], ["run_id", "TEXT"], ["parked_reason", "TEXT"], ["parked_at", "TEXT"], ["kind", "TEXT DEFAULT 'feature'"], ["hotfix", "INTEGER DEFAULT 0"], ["repro_dispatch_id", "TEXT"], ["repro_waived_reason", "TEXT"], ["root_cause", "TEXT"]] as const)
@@ -93,6 +94,23 @@ export class Workflow {
     for (const table of ["tasks", "search_fts"]) {
       const roots = this.db.prepare(`SELECT DISTINCT project_root AS r FROM ${table}`).all() as { r: string }[];
       for (const { r } of roots) if (r !== normRoot(r)) this.db.prepare(`UPDATE ${table} SET project_root=? WHERE project_root=?`).run(normRoot(r), r);
+    }
+  }
+  private allowGithubSource() {
+    const row = this.db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='tasks'").get() as { sql: string };
+    const before = "('jira','adhoc')", after = "('jira','github','adhoc')";
+    if (!row.sql.includes(before)) return;
+    const rebuilt = row.sql.replace(before, after).replace(/^CREATE TABLE (IF NOT EXISTS )?"?tasks"?/i, "CREATE TABLE tasks_new");
+    this.db.exec("PRAGMA foreign_keys=OFF");
+    try {
+      this.db.exec("BEGIN");
+      this.db.exec(`${rebuilt}; INSERT INTO tasks_new SELECT * FROM tasks; DROP TABLE tasks; ALTER TABLE tasks_new RENAME TO tasks; CREATE INDEX IF NOT EXISTS idx_tasks_repo_stage ON tasks(project_root, stage)`);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    } finally {
+      this.db.exec("PRAGMA foreign_keys=ON");
     }
   }
   private migrateArtifactsToFiles() {
@@ -163,7 +181,7 @@ export class Workflow {
     project_root: string;
     title: string;
     description?: string;
-    source: "jira" | "adhoc";
+    source: "jira" | "github" | "adhoc";
     flags: Flags;
     linked_refs?: object;
     parent_task_id?: string;
@@ -276,11 +294,12 @@ export class Workflow {
   findTask(ref: string) {
     const byId = this.db.prepare("SELECT task_id FROM tasks WHERE task_id=?").get(ref) as any;
     if (byId) return this.getTask(byId.task_id);
+    const issue = /^#(\d+)$/.exec(ref.trim())?.[1] ?? "";
     const rows = this.db
       .prepare(
-        `SELECT task_id FROM tasks WHERE json_extract(linked_refs_json,'$.jira_key')=? OR CAST(json_extract(linked_refs_json,'$.pr_number') AS TEXT)=? ORDER BY created_at DESC`
+        `SELECT task_id FROM tasks WHERE json_extract(linked_refs_json,'$.jira_key')=? OR CAST(json_extract(linked_refs_json,'$.pr_number') AS TEXT)=? OR CAST(json_extract(linked_refs_json,'$.github_issue') AS TEXT)=? ORDER BY created_at DESC`
       )
-      .all(ref, ref) as any[];
+      .all(ref, ref, issue) as any[];
     if (!rows.length) throw new WorkflowError(`no task matches '${ref}'`);
     return this.getTask(rows[0].task_id);
   }
