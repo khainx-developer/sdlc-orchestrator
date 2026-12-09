@@ -151,11 +151,11 @@ Existing databases are upgraded when the workflow server next opens them, with n
 | 4. PR checks | The CI gate (reads the required checks from GitHub with `gh`, or you type them) and PR feedback (optional trusted authors) |
 | 5. Review | The plan, then the confirmation. Then an optional run of `install` for your chat tool |
 
-Jira and Confluence options are not in the wizard yet; use `atlassian set` and `features set` for them.
+The wizard asks which AI platform the repo uses, then whether to customize platform and model per role, then where the repo's tickets live (Jira or GitHub issues, see [Where tickets live](#where-tickets-live-ticket_source)). The Jira and Confluence options are not in the wizard yet; use `atlassian set` and `features set` for them.
 
 ## Lifecycle options
 
-Optional parts of the wider lifecycle ([lifecycle-design.md](lifecycle-design.md)). Every option is **off** for every repo until you turn it on, so an existing repo behaves exactly as before. The CI gate is built; the features behind the other options (Confluence pull, Jira writes, test levels) come in later steps ([BACKLOG.md](../BACKLOG.md)), and each refuses to run while its option is off.
+Optional parts of the wider lifecycle ([lifecycle-design.md](lifecycle-design.md)). Every option is **off** for every repo until you turn it on, so an existing repo behaves exactly as before. The CI gate is built; the features behind the other options (Confluence pull, Jira writes, test levels) come in later steps (GitHub issues), and each refuses to run while its option is off.
 
 | Option | Will turn on | Needs |
 |---|---|---|

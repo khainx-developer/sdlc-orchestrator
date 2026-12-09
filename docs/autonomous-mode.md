@@ -184,7 +184,7 @@ Set these from the CLI instead of editing the file: `sdlc-orchestrator config se
 
 `platform` is `copilot` or `claude` (default: from `default_platform`). Any other CLI: `"command": "mytool", "args": ["run", "{prompt}"]` (without `{prompt}` the instruction goes to stdin). The orchestrator agent must be installed for that tool first (`install --target ...`). The agent is started with file writes and shell commands denied: it only calls its MCP tools.
 
-**Verification status.** The Copilot invocation was checked against `copilot --help`; the Claude Code one ran one task end to end against Claude Code 2.1.329 (see [BACKLOG.md](../BACKLOG.md)), but not a parked task or a long run. Check a first run with one task and `--hours 1` before trusting it overnight.
+**Verification status.** The Copilot invocation was checked against `copilot --help`; the Claude Code one ran one task end to end against Claude Code 2.1.329, but not a parked task or a long run. Check a first run with one task and `--hours 1` before trusting it overnight.
 
 ## The morning report
 

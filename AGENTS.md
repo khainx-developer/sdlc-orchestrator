@@ -46,7 +46,7 @@ Where a change goes ([docs/architecture.md](docs/architecture.md#code-layers)):
 - A behaviour change needs a test in `src/test/`. Look at the nearest existing test file for the pattern (for example `workflow.test.ts`, `dispatch.test.ts`, `worktree.test.ts`).
 - Changing a tool name, argument or message: update [docs/mcp-servers.md](docs/mcp-servers.md). Changing a setting: update [docs/configuration.md](docs/configuration.md) and [docs/cli.md](docs/cli.md) (the command and settings reference).
 - Changing agent files (`orchestrator-agent/`): the installed copies are not updated until `sdlc-orchestrator install --target <tool>` is rerun and a new chat is opened.
-- When an item in [BACKLOG.md](BACKLOG.md) ships, delete it there and record it in [docs/features.md](docs/features.md).
+- Open work is tracked as GitHub issues. When an issue ships, close it and record it in [docs/features.md](docs/features.md).
 - Prefer small, reversible changes; no drive-by refactors. Keep the docs' tone: plain, short sentences.
 - Do not add comments to code. They go out of date quickly. Use clear names and small functions instead. Put the reasoning in the docs or the commit message. The code has no comments now; keep it that way.
 
@@ -60,4 +60,4 @@ Where a change goes ([docs/architecture.md](docs/architecture.md#code-layers)):
 
 - Agent behaviour: `orchestrator-agent/SYSTEM_PROMPT.md`, `orchestrator-agent/playbooks/`, `orchestrator-agent/skills/`.
 - Security model: [docs/security.md](docs/security.md). Symptoms and fixes: [docs/troubleshooting.md](docs/troubleshooting.md).
-- Open work: [BACKLOG.md](BACKLOG.md).
+- Open work: the repo's GitHub issues.

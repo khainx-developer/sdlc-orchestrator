@@ -56,4 +56,4 @@ Every run is appended to `hooks-log.jsonl` in the data folder: time, hook, event
 - A hook is a command **you** configured, run with your account's rights. Treat adding one like adding a script to your shell profile. Hooks are never read from a repo file, a ticket or a worker's output.
 - A hook can only say no. It cannot approve a gate, skip a stage or change a task, so it cannot weaken a server check.
 - Hooks run only on workflow events. Reading state (`tasks show`, the dashboard) never runs one.
-- Not here yet: hooks inside the worker AI session (for example Claude Code's `PreToolUse`). See [BACKLOG.md](../BACKLOG.md).
+- Not here yet: hooks inside the worker AI session (for example Claude Code's `PreToolUse`).

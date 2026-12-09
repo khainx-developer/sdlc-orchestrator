@@ -55,4 +55,4 @@ POST /api/tasks/:id/approve   { stage, version }
 POST /api/tasks/:id/answers   { stage, version, answers: [{id, answer}], accept_suggested: [ids] }
 ```
 
-The document is found through the database (task, stage, version), never from a path in the request. The two POST routes are the only writes. See [dashboard-design.md](dashboard-design.md) and [BACKLOG.md](../BACKLOG.md).
+The document is found through the database (task, stage, version), never from a path in the request. The two POST routes are the only writes. See [dashboard-design.md](dashboard-design.md).

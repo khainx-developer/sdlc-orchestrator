@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { addProject, updateSetting, setFeatures, PROJECT_SETTINGS } from "../../config/config-edit.js";
-import { loadConfig, projectConfig, featureState, MODEL_ROLES, type ModelRole } from "../../config/config.js";
+import { loadConfig, projectConfig, featureState, ticketSource, MODEL_ROLES, type ModelRole } from "../../config/config.js";
 import { BUILTIN_PLATFORM_IDS } from "../../config/builtin-platforms.js";
 import { detectTestCommand } from "../../dispatch/runner.js";
 import { detectAuditCommand } from "../../dispatch/security.js";
@@ -43,6 +43,9 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
   const ids = [...builtin, ...Object.keys(cfg.platforms ?? {}).filter((k) => !builtin.includes(k))];
   const dp = cfg.default_platform;
   log(`  Every kind of work runs on the default platform (${dp}, model ${cfg.platforms?.[dp]?.model ?? "its CLI default"}) unless you customize it. Customize only what needs another platform or a stronger model.`);
+  const platformNow = own()?.platform;
+  const repoPlatform = await p.choose("Which AI platform should do the work on this repo?", ids.map((v) => ({ value: v, label: v, help: v === dp ? "the default" : undefined })), platformNow ?? dp);
+  if (repoPlatform !== (platformNow ?? dp)) set("platform", "platform", platformNow ?? `${dp} (default)`, repoPlatform);
   const ROLE_HELP: Record<ModelRole, string> = {
     triage: "triage (measures a ticket against the repo; a small model is fine)",
     analysis: "analysis (requirement, design, plan, bug analysis; a strong model pays off here)",
@@ -71,6 +74,12 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
       setRole(role, "model", cur.model, m === "default" ? undefined : m || undefined);
     }
   }
+
+  const ticketNow = ticketSource(root);
+  const tickets = await p.choose("Where do this repo's tickets live?", [
+    { value: "jira", label: "Jira", help: "read through the Atlassian MCP server" }, { value: "github", label: "GitHub issues", help: "read with the gh CLI" },
+  ], ticketNow);
+  if (tickets !== ticketNow) set("ticket_source", "ticket_source", `${ticketNow}${own()?.ticket_source ? "" : " (default)"}`, tickets);
 
   log("\nStep 2 of 5: how tests run");
   const detected = detectTestCommand(root);
@@ -144,7 +153,7 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
   }
 
   const target = await p.choose("\nInstall the orchestrator agent into a chat tool now? (writes to your home folder, not the repo)", [
-    { value: "skip", label: "not now" }, { value: "copilot-cli", label: "GitHub Copilot CLI" }, { value: "claude", label: "Claude Code", help: "prints the commands to run" }, { value: "cursor", label: "Cursor" },
+    { value: "skip", label: "not now" }, { value: "copilot-cli", label: "GitHub Copilot CLI" }, { value: "claude", label: "Claude Code", help: "registers the MCP servers too" }, { value: "cursor", label: "Cursor" },
   ], "skip");
   if (target !== "skip") {
     const args = ["install", "--target", target, "--repo", root];

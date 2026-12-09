@@ -67,7 +67,7 @@ Settings take effect on the next dispatch. Every setting and its meaning: [docs/
 ```
 setup     [--repo <path>]      (the wizard: platform, models, tests, checks, CI gate, PR feedback, database structure; shows every change and writes only after you confirm)
 install   --target copilot-cli|claude|cursor|all [--repo <path>]... [--mode global|repo] [--platform p] [--dry-run]
-          also: --analysis-platform, --coding-platform, --test-command, --no-integrations, --jira-server, --github-server
+          also: --analysis-platform, --coding-platform, --test-command, --no-integrations, --jira-server, --github-server, --github-token-env
 repos     list | add <path>... | remove <path>...
 config    show [--repo p] | set <key> <value> [--repo p] | unset <key> [--repo p] | add-project <p> | remove-project <p>
 model     show | set <name> --repo p | reset --repo p
@@ -92,7 +92,7 @@ What `install` writes (copilot-cli and cursor never modify the repo; `--repo` on
 | Target | Agent file | MCP servers |
 |---|---|---|
 | `copilot-cli` | `~/.copilot/agents/sdlc-orchestrator.agent.md` | `~/.copilot/mcp-config.json` |
-| `claude` | `~/.claude/agents/sdlc-orchestrator.md` | prints `claude mcp add` commands to run |
+| `claude` | `~/.claude/agents/sdlc-orchestrator.md` | runs `claude mcp add --scope user` for both servers, plus the Atlassian and GitHub servers unless `--no-integrations` (existing ones are kept, except `github`, which is replaced so it carries your token; sign in to Jira once with `/mcp`) (needs the `claude` command on PATH; otherwise prints the commands) |
 | `cursor` | `~/.cursor/agents/sdlc-orchestrator.md` | `~/.cursor/mcp.json` |
 
 Existing MCP config files are merged and backed up as `.bak` (comments in them are not preserved). With `copilot-cli --repo`, the folder is added to Copilot CLI's `trustedFolders` so it can load that folder's `.mcp.json`; review a project's MCP server definitions before trusting it.
