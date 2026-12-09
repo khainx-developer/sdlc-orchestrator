@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
+  deleteKnowledgeDocument,
   listKnowledgeDocuments,
   readKnowledgeDocument,
   readProjectSourceFiles,
@@ -62,6 +63,16 @@ export function registerKnowledgeTools(server: McpServer): void {
     (a) => run(() => writeKnowledgeDocument(a.project_root, a.relative_path, a.content, a.overwrite))
   );
   
+  server.tool(
+    "delete_knowledge_document",
+    "Delete one Markdown document from the project's separate knowledge store, for example the weaker copy after two pages were merged. It cannot be undone. Set confirmed=true only after the user approved deleting this exact page. Regenerate the index afterwards with write_knowledge_index.",
+    { project_root: z.string().min(1), relative_path: z.string().min(1), confirmed: z.boolean().default(false) },
+    (a) => run(() => {
+      if (!a.confirmed) throw new Error(`Deleting ${a.relative_path} needs the user's approval; set confirmed=true only after they approve this exact page`);
+      return deleteKnowledgeDocument(a.project_root, a.relative_path);
+    })
+  );
+
   server.tool(
     "read_project_source_files",
     "Read only the exact relative source-file paths explicitly supplied by the user. No directory listing, globbing, recursive traversal, or repository scan is performed. Secret-like files are denied, content is size-capped and redacted, and returned lines are numbered.",

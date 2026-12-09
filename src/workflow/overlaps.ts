@@ -99,7 +99,50 @@ export interface Overlap {
 
 const view = (s: Statement) => ({ layer: s.layer, ref: s.ref, text: s.text.slice(0, 240) });
 
-export function findOverlaps(root: string): { counts: Record<Layer, number>; overlaps: Overlap[]; truncated: boolean } {
+export interface PageDuplicate {
+  pages: [string, string];
+  score: number;
+  shared_lines: string[];
+}
+
+const HEADER_LINE = /^(type|summary|applies to|status|source)\s*:/i;
+const MIN_SHARED_LINE = 30;
+const MAX_SHARED_SHOWN = 5;
+
+const normalizedLines = (body: string): string[] =>
+  body.split(/\r?\n/)
+    .filter((l) => !/^\s*(#|```|~~~|\|?\s*[-:]+\s*\|)/.test(l) && !HEADER_LINE.test(l.trim()))
+    .map((l) => clean(l.replace(CITATION, "")).toLowerCase())
+    .filter((l) => l.length >= MIN_SHARED_LINE);
+
+export function findDuplicatePages(root: string): PageDuplicate[] {
+  let docs: { path: string }[] = [];
+  try { docs = listKnowledgeDocuments(root).documents; } catch { return []; }
+  const pages = docs
+    .filter((d) => !d.path.startsWith(".meta/") && !d.path.split("/").pop()!.startsWith("_"))
+    .flatMap((d) => {
+      try {
+        const body = readKnowledgeDocument(root, d.path).content;
+        return [{ path: d.path, words: wordSet(body), lines: new Set(normalizedLines(body)) }];
+      } catch { return []; }
+    });
+  const found: PageDuplicate[] = [];
+  for (let i = 0; i < pages.length; i++) {
+    for (let j = i + 1; j < pages.length; j++) {
+      const a = pages[i]!, b = pages[j]!;
+      const shared = [...a.lines].filter((l) => b.lines.has(l));
+      const smallest = Math.min(a.lines.size, b.lines.size);
+      const lineScore = smallest ? shared.length / smallest : 0;
+      const score = Math.max(sim(a.words, b.words), lineScore);
+      if (score >= SIMILAR || (shared.length > 0 && lineScore >= 0.3)) {
+        found.push({ pages: [a.path, b.path], score: +score.toFixed(2), shared_lines: shared.slice(0, MAX_SHARED_SHOWN).map((l) => l.slice(0, 240)) });
+      }
+    }
+  }
+  return found.sort((x, y) => y.score - x.score).slice(0, MAX_RESULTS);
+}
+
+export function findOverlaps(root: string): { counts: Record<Layer, number>; overlaps: Overlap[]; duplicate_pages: PageDuplicate[]; truncated: boolean } {
   const repo = repoStatements(root), pages = knowledgeStatements(root), notes = learningStatements(root);
   const found: Overlap[] = [];
   const add = (keep: Statement, drop: Statement, score: number) => found.push({ keep: view(keep), drop: view(drop), score: +score.toFixed(2) });
@@ -119,6 +162,7 @@ export function findOverlaps(root: string): { counts: Record<Layer, number>; ove
   return {
     counts: { repo_instruction: repo.length, knowledge: pages.length, learning: notes.length },
     overlaps: found.slice(0, MAX_RESULTS),
+    duplicate_pages: findDuplicatePages(root),
     truncated: found.length > MAX_RESULTS,
   };
 }

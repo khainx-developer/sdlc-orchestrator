@@ -43,6 +43,7 @@ Starts worker sessions on any configured AI platform and reports results. Dispat
 | `write_knowledge_index` | Regenerates `_index.md`, a generated overview of every page with its summary, scope and freshness |
 | `check_knowledge_freshness`, `check_knowledge_citations` | Local checks of a page against the code it cites; no model call |
 | `write_knowledge_document` | Creates or explicitly overwrites one Markdown knowledge document outside the source repo; overwrite is off by default |
+| `delete_knowledge_document` | Deletes one knowledge document; refuses unless `confirmed=true`, set only after the user approves that page |
 | `dispatch_e2e_task` | Optional end-to-end step after the code is done: a read+write session writes e2e tests for the acceptance criteria and runs them. It can only write inside `e2e_paths`; the server then runs `e2e_command` itself and returns `e2e_passed`, `e2e_exit_code` and `e2e_output`. Refuses unless both settings exist |
 | `dispatch_test_authoring_task` | Optional tests-first step: read+write session that writes only the failing tests; the files it wrote are frozen for the coding session |
 | `dispatch_coding_task` | (every `dispatch_*_task` that starts a session first runs the repo's `pre_dispatch` [hooks](hooks.md) and is refused if one fails.) |

@@ -60,5 +60,18 @@ test("duplicates are found across layers; the stronger copy is kept, the weaker 
 test("a repo with nothing to compare reports nothing", () => {
   const empty = join(dir, "empty");
   mkdirSync(empty);
-  assert.deepEqual(findOverlaps(empty), { counts: { repo_instruction: 0, knowledge: 0, learning: 0 }, overlaps: [], truncated: false });
+  assert.deepEqual(findOverlaps(empty), { counts: { repo_instruction: 0, knowledge: 0, learning: 0 }, overlaps: [], duplicate_pages: [], truncated: false });
+});
+
+test("two pages that share a command or most of their words are reported as duplicate pages", () => {
+  const cmd = "msbuild /p:VSToolsPath=C:/vs/tools /t:Test --filter FocusedSuite";
+  const howTo = (title: string, extra: string) =>
+    `# ${title}\n\nType: how-to\nSummary: ${title}.\nApplies to: tests/\nStatus: draft\n\n## Steps\n\`\`\`\n${cmd}\n\`\`\`\n${extra}\n`;
+  writeKnowledgeDocument(repo, "how-to/testing.md", howTo("Focused tests in worktrees", "Open the worktree folder first."));
+  writeKnowledgeDocument(repo, "how-to/affected.md", howTo("Running affected suites", "Pick the suites that cover the changed files."));
+  const r = findOverlaps(repo);
+  const hit = r.duplicate_pages.find((d) => d.pages.includes("how-to/testing.md") && d.pages.includes("how-to/affected.md"));
+  assert.ok(hit, "same command in a code block");
+  assert.ok(hit!.shared_lines.some((l) => l.includes("vstoolspath")));
+  assert.ok(!r.duplicate_pages.some((d) => d.pages.includes("orders.md") && d.pages.includes("how-to/testing.md")), "unrelated pages are not flagged");
 });

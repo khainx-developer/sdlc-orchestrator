@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  deleteKnowledgeDocument,
   listKnowledgeDocuments,
   readKnowledgeDocument,
   readProjectSourceFiles,
@@ -36,6 +37,15 @@ test("knowledge docs are scoped, Markdown-only, and require approval to overwrit
   assert.throws(() => readKnowledgeDocument(repo, "../outside.md"), /traversal/);
   assert.throws(() => writeKnowledgeDocument(repo, "notes.txt", "text"), /Markdown/);
   assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: repo }).toString(), "");
+});
+
+test("a knowledge document can be deleted, only inside the store", () => {
+  writeKnowledgeDocument(repo, "how-to/duplicate.md", "# Duplicate\nSteps.\n");
+  assert.deepEqual(deleteKnowledgeDocument(repo, "how-to/duplicate.md"), { path: "how-to/duplicate.md", deleted: true });
+  assert.ok(!listKnowledgeDocuments(repo).documents.some((document) => document.path === "how-to/duplicate.md"));
+  assert.throws(() => deleteKnowledgeDocument(repo, "how-to/duplicate.md"), /does not exist/);
+  assert.throws(() => deleteKnowledgeDocument(repo, "../outside.md"), /traversal/);
+  assert.throws(() => deleteKnowledgeDocument(repo, "src/feature.ts"), /Markdown/);
 });
 
 test("source reads are limited to exact named files and redact secret-like values", () => {

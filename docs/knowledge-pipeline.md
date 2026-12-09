@@ -18,6 +18,8 @@ The agent does not start a worker dispatch, run a scan command, read repository-
 - `list_knowledge_documents(project_root)` lists Markdown documents in the separate knowledge store.
 - `read_knowledge_document(project_root, relative_path)` reads one Markdown knowledge document.
 - `write_knowledge_document(project_root, relative_path, content, overwrite)` writes Markdown only. `overwrite` defaults to false.
+- `find_memory_overlaps(project_root)` also returns `duplicate_pages`: pairs of knowledge pages that share a long line (a command in a code block counts) or most of their words, with the shared lines. It is a word-overlap heuristic with no model call; the agent reads both pages before proposing a merge.
+- `delete_knowledge_document(project_root, relative_path, confirmed)` removes one page. It refuses unless `confirmed` is true, which the agent sets only after you approve that exact page. The agent uses it to finish a merge: it overwrites the page to keep, then deletes the duplicate, in one plan you approve once.
 - `write_knowledge_index(project_root)` regenerates `_index.md`, an overview of every page with its type, summary, scope, saved date and freshness. It is the one page overwritten without asking, because it is generated.
 
 Knowledge documents are stored beneath `~/.ai-sdlc-orchestrator/knowledge/<slug>/`, outside the project repository. The slug uses the configured project identity or normalized Git remote, without reading the repository tree.

@@ -101,6 +101,17 @@ export function writeKnowledgeDocument(
   return { path: normalized, size: info.size, updatedAt: info.mtime.toISOString() };
 }
 
+export function deleteKnowledgeDocument(projectRoot: string, relativePath: string): { path: string; deleted: true } {
+  const normalized = normalizeDocumentPath(relativePath);
+  const root = knowledgeRoot(projectRoot, false);
+  if (!root) throw new Error(`Project knowledge directory does not exist: ${knowledgeDirectory(projectRoot)}`);
+  const file = resolveUnderRoot(root, normalized, false);
+  if (!existsSync(file)) throw new Error(`Document does not exist: ${normalized}`);
+  if (!lstatSync(file).isFile()) throw new Error(`Project knowledge path is not a file: ${normalized}`);
+  unlinkSync(file);
+  return { path: normalized, deleted: true };
+}
+
 export function readProjectSourceFiles(projectRoot: string, relativePaths: string[]): {
   files: { path: string; content: string; redacted: Record<string, number> }[];
 } {
