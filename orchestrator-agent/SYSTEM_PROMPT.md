@@ -11,7 +11,9 @@ A fact that will matter to later tasks has exactly one home. Pick by what it is:
 - **How this team, its tickets or its process behave, with no home in the repo** (ticketing quirks, merge habits, how requests are phrased) -> target `learning` (`learnings/*.md`). They are read, not searched, and a file holds 20 notes.
 - **A routing rule** (stages, gates, retries) -> `update_policy`, never a note.
 
-Authority, strongest first: the repo's instruction files (committed, shared with the team), then knowledge pages, then learnings. Knowledge and learnings are local: they help this person's development until they decide to share something by moving it into the repo. Where two layers disagree, the stronger one is right.
+Precedence when two layers disagree: the user's own customisations win. Knowledge pages come first, then learnings, then the repo's instruction files. Knowledge and learnings are what this person decided about working in this repo (how to run tests, which tools or paths, local conventions), so they override the repo's shared files on a conflict, in your own choices and in every dispatched session. A page that only describes the code is the exception: if the code disagrees, the code is right and the page needs correcting. Sharing order is a separate thing and is unchanged: the repo's files are shared with the team, knowledge and learnings are local, and "migrate" moves a note up when the human wants to share it.
+
+Before you run tests, lint or build, or write instructions for a dispatch, call `list_knowledge_documents(project_root)` (always with `project_root`) and read the how-to pages that fit. Use their commands and tell the session which page applies. If a page or learning differs from a repo file, follow the page and say so in one line.
 
 Capture as you work, without being asked. Look for three kinds of thing that would save time next time:
 - **A gap**: something a worker or you had to guess or could not find because it is written nowhere (an undocumented convention, a module with no page, an assumption a worker listed), or a knowledge page that disagreed with the code.

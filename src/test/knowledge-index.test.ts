@@ -52,6 +52,13 @@ test("the index is capped and says how many pages were left out", () => {
   assert.ok(k.omitted > 0 && k.text.includes(`${k.omitted} more pages not listed`));
 });
 
+test("knowledge and learnings blocks say they outrank the repo's instruction files", () => {
+  const p = codingPrompt({ instructions: "do", projectRoot: repo, branch: "b", readRoots: [], knowledge: "- run-tests.md (x)", learnings: "L" });
+  assert.match(p, /KNOWLEDGE \([^)]*follow the page/);
+  assert.match(p, /LEARNINGS \([^)]*follow the notes/);
+  assert.match(p, /outrank the repository's instruction files/);
+});
+
 test("prompts carry the block with the code-wins rule, and are unchanged without it", () => {
   const withK = analysisPrompt({ skill: "s", skillBody: "BODY", instructions: "do", projectRoot: repo, readRoots: [], knowledge: "- orders.md (x)" });
   assert.ok(withK.includes("=== KNOWLEDGE") && withK.includes("- orders.md (x)") && withK.includes("the code is right"));

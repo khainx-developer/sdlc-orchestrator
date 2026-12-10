@@ -58,13 +58,15 @@ Three ways only:
 
 ## Memory candidates: how the agent proposes what to remember
 
-Learnings are one of three places a durable fact can live. Strongest first:
+Learnings are one of three places a durable fact can live. Listed from most shared to least:
 
-| Layer | Shared? | Authority |
+| Layer | Shared? | Precedence on a conflict |
 |---|---|---|
-| The repo's instruction files (`CLAUDE.md`, `AGENTS.md`, `.github/*`, `.claude/*`, `.cursor/rules`) | Yes: committed, the whole team reads it | Wins over the others |
-| Knowledge pages | No: local to your machine | Wins over learnings |
-| Learnings | No (unless you set `shared_dir`) | Weakest |
+| The repo's instruction files (`CLAUDE.md`, `AGENTS.md`, `.github/*`, `.claude/*`, `.cursor/rules`) | Yes: committed, the whole team reads it | Lowest: your own notes override it |
+| Knowledge pages | No: local to your machine | Highest |
+| Learnings | No (unless you set `shared_dir`) | Second |
+
+The two local layers are your own customisations (how to run tests, which tools and paths, local habits), so on a conflict they win over the repo's files, in the orchestrator's choices and in every dispatched session. A page that only describes the code still loses to the code. The order above is the sharing order: it decides duplicates and migration, not who is right.
 
 The two local layers help your own development. When you want to share something, it moves up into the repo. While it works, the agent watches for three kinds of thing that would save time next time:
 
