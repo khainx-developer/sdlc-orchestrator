@@ -110,7 +110,7 @@ export function installCommand(argv: string[]): void {
   }
 
   function installClaude() {
-    const agent = `---\nname: sdlc-orchestrator\ndescription: SDLC orchestrator. Use to start, resume or inspect tasks that move through requirement, design, plan, implementation, test and review.\n---\n${prompt}`;
+    const agent = `---\nname: sdlc-orchestrator\ndescription: SDLC orchestrator. Use to start, resume or inspect tasks that move through requirement, design, plan, implementation, test and review.\ndisallowedTools: Edit, Write, NotebookEdit\n---\n${prompt}`;
     if (scope === "repo") {
       write(join(repo!, ".claude", "agents", "sdlc-orchestrator.md"), agent);
       mergeMcp(join(repo!, ".mcp.json"), false, false, tokenEnv ? `\${${tokenEnv}}` : undefined);

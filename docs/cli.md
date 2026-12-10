@@ -95,6 +95,8 @@ What `install` writes (copilot-cli and cursor never modify the repo; `--repo` on
 | `claude` | `~/.claude/agents/sdlc-orchestrator.md` | runs `claude mcp add --scope user` for both servers, plus the Atlassian and GitHub servers unless `--no-integrations` (existing ones are kept, except `github`, which is replaced so it carries your token; sign in to Jira once with `/mcp`) (needs the `claude` command on PATH; otherwise prints the commands) |
 | `cursor` | `~/.cursor/agents/sdlc-orchestrator.md` | `~/.cursor/mcp.json` |
 
+The Claude agent file also sets `disallowedTools: Edit, Write, NotebookEdit`, so the chat agent cannot edit repo files itself and must use `dispatch_coding_task`. Copilot CLI and Cursor have no such setting here; the system prompt alone tells them. A shell command can still write a file, so this is a guard, not a sandbox.
+
 Existing MCP config files are merged and backed up as `.bak` (comments in them are not preserved). With `copilot-cli --repo`, the folder is added to Copilot CLI's `trustedFolders` so it can load that folder's `.mcp.json`; review a project's MCP server definitions before trusting it.
 
 **After pulling an update:** `npm run build`, then `sdlc-orchestrator install --target <tool>`, then open a new chat. An existing `policy.json` needs no edit: new fields have defaults.
