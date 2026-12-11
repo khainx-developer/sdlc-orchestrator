@@ -53,7 +53,6 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
     changes.push({ label, from: show(from), to: show(to), apply: () => { updateSetting(root, key, Array.isArray(to) ? to.join(",") : to); } });
   };
 
-  let usesGroups = Object.keys(cfg.model_groups ?? {}).length > 0;
   if (!hasGlobalDefaults(cfg)) {
     log("\nFirst, the default models (once per machine, for every repo)");
     log("  A model group lists the same kind of model on several platforms. A session tries the first member; if it hits a usage limit, the next one takes over. Each kind of work (triage, analysis, coding, test, review) gets a group of its own name.");
@@ -76,7 +75,6 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
         changes.push({ label: `${role}.model_group`, from: "(none)", to: role, apply: () => { updateSetting(undefined, `${role}.model_group`, role); } });
       }
       if (chosen.length) {
-        usesGroups = true;
         log("  Every worker session needs a model: one with none is refused (require_model, on by default), so nothing runs on an unexpected CLI default.");
       }
     }
@@ -87,12 +85,6 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
   const ids = [...builtin, ...Object.keys(cfg.platforms ?? {}).filter((k) => !builtin.includes(k))];
   const dp = cfg.default_platform;
   log(`  Every kind of work runs on the default platform (${dp}, model ${cfg.platforms?.[dp]?.model ?? "its CLI default"}) unless you customize it. Customize only what needs another platform or a stronger model.`);
-  const platformNow = own()?.platform;
-  if (usesGroups) log("  Model groups are set, so each kind of work already knows its platforms. A platform chosen for the whole repo would override them, so it is not asked; override one kind of work below instead.");
-  else {
-    const repoPlatform = await p.choose("Which AI platform should do the work on this repo?", ids.map((v) => ({ value: v, label: v, help: v === dp ? "the default" : undefined })), platformNow ?? dp);
-    if (repoPlatform !== (platformNow ?? dp)) set("platform", "platform", platformNow ?? `${dp} (default)`, repoPlatform);
-  }
   const ROLE_HELP: Record<ModelRole, string> = {
     triage: "triage (measures a ticket against the repo; a small model is fine)",
     analysis: "analysis (requirement, design, plan, bug analysis; a strong model pays off here)",

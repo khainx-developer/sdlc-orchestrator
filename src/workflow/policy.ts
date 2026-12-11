@@ -8,6 +8,7 @@ import { teamDir } from "../config/config.js";
 import { DEFAULT_TRIAGE } from "./triage.js";
 
 const VERIFICATION = "verification";
+const BUG_ANALYSIS = "bug-analysis";
 
 const Gate = z.object({
   stage: z.string(),
@@ -100,6 +101,10 @@ function addUnique(list: unknown, item: string, before?: string): void {
 
 function migrate(raw: any): any {
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.stages)) return raw;
+  if (!raw.stages.includes(BUG_ANALYSIS)) {
+    raw.stages.push(BUG_ANALYSIS);
+    if (raw.transitions && typeof raw.transitions === "object") raw.transitions[BUG_ANALYSIS] ??= [];
+  }
   if (!raw.stages.includes(VERIFICATION)) {
     const terminal = Array.isArray(raw.terminal_stages) ? raw.stages.findIndex((s: string) => raw.terminal_stages.includes(s)) : -1;
     const at = raw.stages.includes("review") ? raw.stages.indexOf("review") : terminal >= 0 ? terminal : raw.stages.length;

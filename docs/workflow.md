@@ -37,7 +37,7 @@ Eight parts make up the workflow. Knowing which one owns what tells you where to
 | **Policy** | Stages, which transitions are allowed, which plans need approval, retry limits, size rules for triage, what an unattended run may decide. | `policy.json` in the data folder | `update_policy` through the agent, or edit the file; invalid edits are refused |
 | **Settings and options** | Per repo: which AI and model, test command, coding checks, and the opt-in options (`ci_gate`, `pr_feedback`, `test_levels`, `db_schema`...). | `config.json` in the data folder | `sdlc-orchestrator setup`, `config set`, `features set` |
 | **Hooks** | Your own command at a stage change, an approval or a dispatch. It can refuse a step, never approve one. | `config.json` | `sdlc-orchestrator hooks add` |
-| **Worker sessions** | Separate AI CLI processes (Copilot, Claude, Cursor or custom), one per stage. They read, write and code. | the CLI you installed | `config set platform`, models per role |
+| **Worker sessions** | Separate AI CLI processes (Copilot, Claude, Cursor or custom), one per stage. They read, write and code. | the CLI you installed | `config set default_platform`, `<role>.platform`, models per role |
 
 Two more pieces sit beside them: the **autopilot** (an unattended runner, [autonomous-mode.md](autonomous-mode.md)) and the **dashboard** (`sdlc-orchestrator ui`, [dashboard.md](dashboard.md)). Neither adds a rule of its own.
 
@@ -184,7 +184,7 @@ An autonomous run does not choose, fix or reply for you: it parks the task. The 
 
 A task of kind **bug** (`create_task` with `kind: "bug"`) is proved before it is fixed:
 
-1. The `bug-reproduction` skill (read-only) finds the cause and specifies a failing test and the few files a minimal fix may touch.
+1. The `bug-reproduction` skill (read-only) finds the cause and specifies a failing test and the few files a minimal fix may touch. Its document is stored with `record_stage_artifact` as the `bug-analysis` stage. That stage is in the policy so the document can be stored, but no transition enters or leaves it, and a bug task still moves through the normal stages.
 2. A test-authoring session writes the test; `run_tests` with `expect_fail` must come back `red`.
 3. `record_bug_reproduction` stores that proof. The server reads both dispatch records itself, so a claim without a real red run is refused.
 4. The fix dispatch then freezes the test, needs `target_files`, and runs with `scope_check` `fail` whatever the repo setting is. Without step 3 the server refuses the dispatch, and the task cannot move to test.

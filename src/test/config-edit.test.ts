@@ -31,15 +31,13 @@ test("add a project, turn worktree on and off, and loadConfig sees it at once", 
 });
 
 test("values are validated and typed", () => {
-  updateSetting(repo, "platform", "copilot");
   updateSetting(repo, "scope_check", "fail");
   updateSetting(repo, "scope_allow", "package-lock.json, yarn.lock");
   updateSetting(repo, "tests_first", true);
   const p = Object.values<any>(saved().projects)[0];
-  assert.equal(p.platform, "copilot");
   assert.deepEqual(p.scope_allow, ["package-lock.json", "yarn.lock"]);
   assert.equal(p.tests_first, true);
-  assert.throws(() => updateSetting(repo, "platform", "nope"), /unknown platform/);
+  assert.throws(() => updateSetting(repo, "platform", "copilot"), /cannot be set per repo/, "a repo has no platform of its own: set the role instead");
   assert.throws(() => updateSetting(repo, "scope_check", "maybe"), /off, warn or fail/);
   assert.throws(() => updateSetting(repo, "worktree", "perhaps"), /true or false/);
   assert.throws(() => updateSetting(repo, "branch_pattern", "feature/x"), /must contain/);
@@ -146,11 +144,14 @@ test("nested roles: analysis: { platform, model } routes and picks the model; ne
   assert.equal(rolePlatform(root, "coding"), undefined, "nothing configured: the caller uses default_platform");
 
   const other = "D:/work/FlatRepo";
-  writeFileSync(cfgPath, JSON.stringify({ default_platform: "claude", platforms: { claude: {}, cursor: {}, copilot: {} }, review_platform: "copilot", projects: { [other]: { platform: "cursor", analysis_model: "m" } } }));
-  assert.equal(pickPlatform("analysis", other), "cursor");
-  assert.equal(pickPlatform("coding", other), "cursor");
-  assert.equal(rolePlatform(other, "review"), "copilot", "the repo's platform does not set the reviewer");
+  writeFileSync(cfgPath, JSON.stringify({ default_platform: "claude", platforms: { claude: {}, cursor: {}, copilot: {} }, review_platform: "copilot", projects: { [other]: { analysis_model: "m" } } }));
+  assert.equal(pickPlatform("analysis", other), "claude", "a repo without a platform setting uses the default");
+  assert.equal(pickPlatform("coding", other), "claude");
+  assert.equal(rolePlatform(other, "review"), "copilot", "the global review platform sets the reviewer");
   assert.equal(modelFor(other, "analysis"), "m");
+
+  writeFileSync(cfgPath, JSON.stringify({ default_platform: "claude", platforms: { claude: {}, cursor: {} }, projects: { [other]: { platform: "cursor" } } }));
+  assert.equal(pickPlatform("analysis", other), "claude", "a platform left in an old config file on the repo is ignored");
 });
 
 test("nested roles: set and unset validate and clean up", () => {

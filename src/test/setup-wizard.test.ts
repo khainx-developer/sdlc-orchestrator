@@ -44,7 +44,6 @@ test("a full run asks plain questions, shows the plan, and writes everything onl
   const r = repo();
   const s = scripted([
     "n",                               // default model groups: not now
-    "cursor",                          // platform for the repo (the default is claude)
     "y",                               // customize some roles
     "", "", "", "", "copilot", "gpt-6-luna", "", "", "", "", // triage, analysis, coding (copilot + model), test, review
     "github",                          // ticket source
@@ -62,7 +61,6 @@ test("a full run asks plain questions, shows the plan, and writes everything onl
   assert.equal(s.left(), 0, "every answer was used, so the questions were the ones expected");
   const p = projectConfig(r)!;
   assert.deepEqual(p.coding, { platform: "copilot", model: "gpt-6-luna" });
-  assert.equal(p.platform, "cursor", "the repo-wide platform is written when it differs from the default");
   assert.equal(p.model, undefined);
   assert.equal(p.test_command, "npm test");
   assert.equal(p.tests_first, true);
@@ -82,7 +80,7 @@ test("a full run asks plain questions, shows the plan, and writes everything onl
 test("saying no at the confirmation writes nothing, not even the repo registration", async () => {
   resetConfig();
   const r = repo();
-  const s = scripted(["n", "", "n", "", "y", "", "", "", "", "n", "n", "n", "n"]);
+  const s = scripted(["n", "n", "", "y", "", "", "", "", "n", "n", "n", "n"]);
   const before = readFileSync(cfgFile, "utf8");
   const res = await setup(["--repo", r], { prompt: s.prompt, log: () => {} });
   assert.equal(res.cancelled, true);
@@ -94,13 +92,13 @@ test("answers that match what is already set give no changes, and a missing gh f
   resetConfig();
   const r = repo();
   const missing = async () => ({ ok: false, stdout: "", stderr: "the GitHub CLI (gh) is not installed or not on PATH", missing: true });
-  const s = scripted(["n", "", "n", "", "y", "n", "warn", "n", "", "y", "y", "build, test", "n", "n", "y", "skip"]);
+  const s = scripted(["n", "n", "", "y", "n", "warn", "n", "", "y", "y", "build, test", "n", "n", "y", "skip"]);
   const l = logs();
   await setup(["--repo", r], { prompt: s.prompt, gh: missing, log: l.log });
   assert.deepEqual(ciRequiredChecks(r), ["build", "test"]);
   assert.match(l.out.join("\n"), /GitHub CLI \(gh\) is not installed/);
   assert.equal(featureState(r, "pr_feedback").on, false);
-  const s2 = scripted(["n", "", "n", "", "", "n", "warn", "n", "", "y", "n", "", "n", "n", "skip"]);
+  const s2 = scripted(["n", "n", "", "", "n", "warn", "n", "", "y", "n", "", "n", "n", "skip"]);
   const l2 = logs();
   const res = await setup(["--repo", r], { prompt: s2.prompt, gh: missing, log: l2.log });
   assert.match(l2.out.join("\n"), /Nothing to change/);
@@ -120,7 +118,7 @@ test("the wizard can run the installer for a chosen chat tool, after a confirmat
   resetConfig();
   const r = repo();
   let ran: string[] = [];
-  const s = scripted(["n", "", "n", "", "y", "", "", "", "", "n", "n", "n", "y", "cursor", "y"]);
+  const s = scripted(["n", "n", "", "y", "", "", "", "", "n", "n", "n", "y", "cursor", "y"]);
   await setup(["--repo", r], { prompt: s.prompt, log: () => {}, runCli: (a) => { ran = a; return 0; } });
   assert.equal(s.left(), 0);
   assert.deepEqual(ran, ["install", "--target", "cursor", "--repo", r]);
@@ -131,7 +129,6 @@ test("the wizard customizes only the roles you pick; the rest stay on the defaul
   const r = repo();
   const s = scripted([
     "n",                               // default model groups: not now
-    "",                                // platform for the repo: keep
     "y",                               // customize some roles
     "", "",                            // triage: default platform, no model
     "claude", "strong",                // analysis
@@ -166,7 +163,6 @@ test("answering default clears a customized role, so it inherits the default aga
   updateSetting(r, "analysis.model", "strong");
   const s = scripted([
     "n",                               // default model groups: not now
-    "",                                // platform for the repo: keep
     "y",
     "", "",                            // triage
     "default", "default",              // analysis: back to the default platform, model cleared
@@ -184,7 +180,7 @@ test("the wizard stores a static analysis command and names the detected depende
   resetConfig();
   const r = repo();
   writeFileSync(join(r, "package-lock.json"), "{}");
-  const s = scripted(["n", "", "n", "", "y", "", "", "", "semgrep --config auto --error", "n", "n", "n", "y", "skip"]);
+  const s = scripted(["n", "n", "", "y", "", "", "", "semgrep --config auto --error", "n", "n", "n", "y", "skip"]);
   const l = logs();
   await setup(["--repo", r], { prompt: s.prompt, log: l.log });
   assert.equal(s.left(), 0);
@@ -192,7 +188,7 @@ test("the wizard stores a static analysis command and names the detected depende
   assert.match(l.out.join("\n"), /dependency audit 'npm audit --audit-level=high' runs/);
 });
 
-test("a new setup offers default model groups for the platforms found, writes them with the roles and require_model, and skips the repo platform question", async () => {
+test("a new setup offers default model groups for the platforms found, writes them with the roles and require_model", async () => {
   resetConfig();
   const r = repo();
   const s = scripted([
@@ -212,8 +208,6 @@ test("a new setup offers default model groups for the platforms found, writes th
   assert.equal(roleGroup(r, "triage")?.name, "triage");
   assert.equal(roleGroup(r, "review")?.name, "review");
   assert.equal(requireModel(r), true, "required by default");
-  assert.equal(projectConfig(r)!.platform, undefined, "no repo-wide platform that would override the groups");
-  assert.ok(!s.asked.some((q) => /Which AI platform should do the work on this repo/.test(q)));
   assert.match(l.out.join("\n"), /model group triage\s+\(none\)\s+->\s+claude:claude-haiku-5-5 -> cursor:claude-haiku-5-5|model group triage/);
 });
 
@@ -248,5 +242,4 @@ test("a machine that already has model groups or global roles is not asked about
   const l = logs();
   await setup(["--repo", repo()], { prompt: s.prompt, log: l.log });
   assert.ok(!s.asked.some((q) => /default model groups/.test(q)));
-  assert.ok(!s.asked.some((q) => /Which AI platform should do the work on this repo/.test(q)), "a repo platform would override the groups");
 });

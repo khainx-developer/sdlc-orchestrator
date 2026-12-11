@@ -1,6 +1,6 @@
 {
   "version": "1",
-  "stages": ["requirement", "design", "plan", "implementation", "test", "verification", "review", "done", "cancelled"],
+  "stages": ["requirement", "design", "plan", "implementation", "test", "verification", "review", "done", "cancelled", "bug-analysis"],
   "terminal_stages": ["done", "cancelled"],
   "transitions": {
     "requirement": ["design", "plan", "implementation", "cancelled"],
@@ -11,7 +11,8 @@
     "verification": ["implementation", "review", "cancelled"],
     "review": ["implementation", "done", "cancelled"],
     "done": [],
-    "cancelled": []
+    "cancelled": [],
+    "bug-analysis": []
   },
   "heavy_pipeline": ["requirement", "design", "plan"],
   "light_start_stage": "implementation",

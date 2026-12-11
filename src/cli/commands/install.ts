@@ -173,10 +173,6 @@ export function installCommand(argv: string[]): void {
 
   function writeConfig() {
     const dp = opt("platform"), ap = opt("analysis-platform"), cp = opt("coding-platform"), tc = opt("test-command");
-    const sole = targets.length === 1 ? targets[0] : null;
-    const autoPlatform = !dp && (sole === "cursor" || sole === "copilot-cli")
-      ? (sole === "copilot-cli" ? "copilot" : sole)
-      : undefined;
     const file = join(dataDir(), "config.json");
     const cfg = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { default_platform: "claude", platforms: {} };
     const seed = cfg.branch_pattern === undefined;
@@ -187,9 +183,8 @@ export function installCommand(argv: string[]): void {
       cfg.projects[fwd(r)] = {
         ...(cfg.projects[fwd(r)] ?? {}),
         ...(tc ? { test_command: tc } : {}),
-        ...(autoPlatform ? { platform: autoPlatform } : {}),
       };
-      console.log(`registered repo ${fwd(r)}${autoPlatform ? ` (platform: ${autoPlatform})` : ""}`);
+      console.log(`registered repo ${fwd(r)}`);
     }
     if (dp) cfg.default_platform = dp;
     if (ap) cfg.analysis_platform = ap;

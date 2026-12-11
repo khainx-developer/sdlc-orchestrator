@@ -89,7 +89,7 @@ export interface OrchestratorConfig {
   default_platform: string;
   analysis_platform?: string;
   coding_platform?: string;
-  projects?: Record<string, { model?: string; branch_pattern?: string; slug?: string; platform?: string; analysis_platform?: string; coding_platform?: string; test_command?: string;
+  projects?: Record<string, { model?: string; branch_pattern?: string; slug?: string; analysis_platform?: string; coding_platform?: string; test_command?: string;
     lint_command?: string;
     typecheck_command?: string;
     dependency_audit_command?: string;
@@ -230,13 +230,8 @@ function layerValue(e: any, role: ModelRole, field: "platform" | "model" | "mode
 
 export function rolePlatform(root: string, role: ModelRole): string | undefined {
   const cfg = loadConfig();
-  const layer = (e: any, repo: boolean): string | null | undefined => {
-    const own = layerValue(e, role, "platform");
-    if (own !== undefined) return own;
-    return repo && role !== "review" ? e?.platform : undefined;
-  };
-  const repo = layer(projectConfig(root), true);
-  const v = repo !== undefined ? repo : layer(cfg, false);
+  const repo = layerValue(projectConfig(root), role, "platform");
+  const v = repo !== undefined ? repo : layerValue(cfg, role, "platform");
   return v === null ? cfg.default_platform : v || undefined;
 }
 
@@ -250,7 +245,7 @@ export function roleGroup(root: string, role: ModelRole): ResolvedGroup | undefi
   const cfg = loadConfig();
   const repo = projectConfig(root);
   const repoGroup = layerValue(repo, role, "model_group");
-  const repoOwnsRole = layerValue(repo, role, "platform") !== undefined || layerValue(repo, role, "model") !== undefined || (role !== "review" && !!repo?.platform);
+  const repoOwnsRole = layerValue(repo, role, "platform") !== undefined || layerValue(repo, role, "model") !== undefined;
   const name = repoGroup !== undefined ? repoGroup : repoOwnsRole ? undefined : layerValue(cfg, role, "model_group");
   if (!name) return undefined;
   const group = normalizeGroup(name, cfg.model_groups?.[name]);

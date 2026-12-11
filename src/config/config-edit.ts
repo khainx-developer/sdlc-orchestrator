@@ -9,7 +9,6 @@ type Kind = "ticket_source" | "string" | "boolean" | "number" | "string[]" | "pl
 interface Spec { kind: Kind; help: string }
 
 export const PROJECT_SETTINGS: Record<string, Spec & { global?: boolean }> = {
-  platform: { kind: "platform", help: "AI platform for all work on this repo" },
   analysis_platform: { kind: "platform", global: true, help: "platform for read-only analysis stages" },
   coding_platform: { kind: "platform", global: true, help: "platform for coding sessions" },
   review_platform: { kind: "platform", global: true, help: "platform for the independent code review" },

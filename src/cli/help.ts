@@ -11,7 +11,6 @@ sdlc-orchestrator install [options]
                       (copilot-cli, cursor: always user-global; --repo only updates config.json)
   --repo <path>       repository; repeat for several. Registered in ~/.ai-sdlc-orchestrator/config.json
   --platform <p>      default AI platform for dispatched work: claude | copilot | cursor | <custom id>
-                      (copilot/copilot-cli/cursor + --repo: defaults each repo's platform unless you pass --platform)
   --analysis-platform <p>   platform for read-only analysis stages
   --coding-platform <p>     platform for coding sessions
   --no-integrations   do not register/allow the Jira (Atlassian) and GitHub MCP servers
@@ -37,7 +36,7 @@ sdlc-orchestrator tickets reset [--repo <path>]                    back to the d
 sdlc-orchestrator config show [--repo <path>]                      everything configured, global and per repo
 sdlc-orchestrator config add-project <path>                        register a repo
 sdlc-orchestrator config remove-project <path>
-sdlc-orchestrator config set <key> <value> [--repo <path>]         without --repo: a global setting. Keys: platform, analysis_platform, coding_platform,
+sdlc-orchestrator config set <key> <value> [--repo <path>]         without --repo: a global setting. Keys: analysis_platform, coding_platform,
                                                                    review_platform, model, <role>.platform, <role>.model, <role>.model_group (role = triage|analysis|coding|test|review; 'default' resets one), triage_model, analysis_model, coding_model, test_model, review_model, retry_model, branch_pattern, test_command, lint_command, typecheck_command, dependency_audit_command, static_analysis_command, tests_first, scope_check, shape_check,
                                                                    scope_allow, redact_secrets, e2e_command, e2e_paths, ci_required_checks, pr_feedback_authors, worktree, worktree_setup, verify_url, verify_start_command, verify_headed, verify_handover_timeout (repo); default_platform,
                                                                    dispatch_timeout_minutes (global); platforms.<id>.model (global);

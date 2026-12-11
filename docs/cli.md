@@ -8,7 +8,7 @@ Every `sdlc-orchestrator` command and setting. `sdlc-orchestrator --help` prints
 
 | Step | What it asks |
 |---|---|
-| First run only | On a machine with no model groups or global roles, the wizard offers default model groups, one per kind of work and named after it (members: claude and cursor-agent when found on the machine, e.g. `claude:claude-haiku-5-5`, `cursor:claude-haiku-5-5`), and points each global role at its group. It then skips the per-repo platform question, since a repo-wide platform would override the groups |
+| First run only | On a machine with no model groups or global roles, the wizard offers default model groups, one per kind of work and named after it (members: claude and cursor-agent when found on the machine, e.g. `claude:claude-haiku-5-5`, `cursor:claude-haiku-5-5`), and points each global role at its group |
 | 1. AI and model | Optionally, a platform and a model per kind of work (triage, analysis, coding, test, review). A role left alone uses `default_platform` and that platform's model; `default` clears a role you set earlier |
 | 2. Tests | The test command (it offers the one it detected) |
 | 3. Coding checks | Tests first, what to do about files outside the plan, a git worktree per task, a static analysis command (the dependency audit is detected from the lock file) |
@@ -30,7 +30,7 @@ sdlc-orchestrator hooks add lint-first --event pre_transition --stage test --com
 sdlc-orchestrator config show --repo D:/work/ProjectA
 
 # which AI does the work (claude | copilot | cursor | a custom id) and with what model
-sdlc-orchestrator config set platform copilot --repo D:/work/ProjectA
+sdlc-orchestrator config set default_platform copilot                 # used when no role sets a platform
 sdlc-orchestrator config set analysis_platform claude                 # read-only stages on another tool
 sdlc-orchestrator config set coding_platform copilot --repo D:/work/ProjectA
 sdlc-orchestrator model set gpt-6-luna --repo D:/work/ProjectA        # model for this repo (reset: model reset)
