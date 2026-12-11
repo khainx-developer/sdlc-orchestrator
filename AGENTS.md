@@ -41,6 +41,32 @@ Where a change goes ([docs/architecture.md](docs/architecture.md#code-layers)):
 - Setup (repos, platforms, models) is done by the CLI; the chat agent can read configuration but must not change it.
 - Config and state live under `~/.ai-sdlc-orchestrator/` (override `SDLC_DATA_DIR`). Tests must use a temporary data dir, never the real one.
 
+## Code style
+
+- TypeScript `strict`, ES modules. Relative imports end in `.js` (NodeNext), for example `import { wf } from "./shared.js"`.
+- No comments (see below). Small functions and clear names instead.
+- An MCP tool body is `run(() => domainCall(...))` from `src/mcp/*/shared.ts`. Errors a user can fix are `WorkflowError`; anything else shows as `internal error`.
+- Text from outside (tickets, repo files, worker output) goes through `src/config/redact.ts` before it is stored or returned.
+- CLI commands are lazy-imported in `src/cli/index.ts`; keep `-h` output in `src/cli/help.ts`.
+- Cross-platform: it must run on Windows, macOS and Linux. Use `node:path` and `node:os`, never a hard-coded `/` or `/tmp`, and no shell-only commands in code or tests.
+
+## Tests
+
+- Name `src/test/<topic>.test.ts`. Use `node:test` and `node:assert/strict`.
+- Set `process.env.SDLC_DATA_DIR` (and `SDLC_CONFIG` when config is needed) to a `mkdtempSync` folder before the dynamic `await import(...)` of the module under test. See `src/test/worktree.test.ts`.
+- Use fake worker CLIs (a small `.mjs` file as a custom platform), never a real AI CLI, network or the real data dir.
+- Test the domain method, not only the tool wrapper. A rule that the server enforces needs a test showing the refusal.
+
+## Making a change (checklist)
+
+1. Find the layer ([Layers](#layers-a-module-imports-only-from-its-own-layer-or-one-below)). Imports go down only.
+2. Write or extend a test in `src/test/`, then the code.
+3. `npm test` (builds, runs all tests, runs `evals check`). Fix every failure; do not skip or delete a test to get green.
+4. Update the docs the change touches (next section), and `docs/features.md` when an issue ships.
+5. Search the diff for real names, keys, URLs and secrets before finishing.
+
+Task recipes for coding agents live in `.claude/skills/` (`add-mcp-tool`, `add-cli-command`, `add-platform`, `edit-orchestrator-agent`). Other tools read the short pointers in `CLAUDE.md`, `.github/copilot-instructions.md` and `.cursor/rules/`. Keep every rule in this file only; the pointers must not restate it.
+
 ## When changing things
 
 - A behaviour change needs a test in `src/test/`. Look at the nearest existing test file for the pattern (for example `workflow.test.ts`, `dispatch.test.ts`, `worktree.test.ts`).
@@ -58,6 +84,7 @@ Where a change goes ([docs/architecture.md](docs/architecture.md#code-layers)):
 
 ## Where to look
 
-- Agent behaviour: `orchestrator-agent/SYSTEM_PROMPT.md`, `orchestrator-agent/playbooks/`, `orchestrator-agent/skills/`.
+- Agent behaviour (the product's own agent, not you): `orchestrator-agent/SYSTEM_PROMPT.md`, `orchestrator-agent/playbooks/`, `orchestrator-agent/skills/`. The skills in `.claude/skills/` are for you, the coding agent.
+- Tool and CLI reference: [docs/mcp-servers.md](docs/mcp-servers.md), [docs/cli.md](docs/cli.md), [docs/configuration.md](docs/configuration.md).
 - Security model: [docs/security.md](docs/security.md). Symptoms and fixes: [docs/troubleshooting.md](docs/troubleshooting.md).
 - Open work: the repo's GitHub issues.

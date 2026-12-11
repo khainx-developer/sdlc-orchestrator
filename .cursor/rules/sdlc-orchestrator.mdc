@@ -1,0 +1,6 @@
+---
+description: Project rules for the AI-Assisted SDLC Orchestrator
+alwaysApply: true
+---
+
+Read and follow `AGENTS.md` at the repo root before changing anything. It holds the layers, the rules that must hold, the commands, code style and the change checklist. Do not duplicate its rules here.
