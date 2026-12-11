@@ -9,6 +9,7 @@ import { DEFAULT_BRANCH_PATTERN } from "../../config/config.js";
 import { trustCopilotFolder } from "../../dispatch/copilot-trust.js";
 import { fwd, optionOf } from "../args.js";
 import { HELP } from "../help.js";
+import { policyPath, refreshPolicyFile } from "../../workflow/policy.js";
 
 const here = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -171,6 +172,17 @@ export function installCommand(argv: string[]): void {
     write(join(homedir(), ".cursor", "agents", "sdlc-orchestrator.md"), agent);
   }
 
+  function refreshPolicy() {
+    try {
+      const r = refreshPolicyFile({ dryRun: dry });
+      if (!r.changed) console.log(`policy.json is up to date (${policyPath()})`);
+      else console.log(`${dry ? "[dry-run] would update" : "updated"} policy.json: ${r.added.join(", ")}${r.backup ? ` (previous copy: ${r.backup})` : ""}`);
+    } catch (e: any) {
+      console.error(`policy.json was not updated: ${e.message}`);
+      process.exitCode = 1;
+    }
+  }
+
   function writeConfig() {
     const dp = opt("platform"), ap = opt("analysis-platform"), cp = opt("coding-platform"), tc = opt("test-command");
     const file = join(dataDir(), "config.json");
@@ -206,5 +218,6 @@ export function installCommand(argv: string[]): void {
     }
   }
   writeConfig();
+  refreshPolicy();
   console.log("\nDone. Start a new session, then use the sdlc-orchestrator agent (Claude Code: subagent; Cursor: @sdlc-orchestrator; Copilot CLI: agent).\nIf an older install left an 'orchestrator' agent behind (orchestrator.md, orchestrator.agent.md or orchestrator-agent.md in the agents folder), delete it.");
 }

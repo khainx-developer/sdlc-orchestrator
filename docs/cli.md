@@ -116,4 +116,6 @@ The Claude agent file also sets `disallowedTools: Edit, Write, NotebookEdit`, so
 
 Existing MCP config files are merged and backed up as `.bak` (comments in them are not preserved). With `copilot-cli --repo`, the folder is added to Copilot CLI's `trustedFolders` so it can load that folder's `.mcp.json`; review a project's MCP server definitions before trusting it.
 
-**After pulling an update:** `npm run build`, then `sdlc-orchestrator install --target <tool>`, then open a new chat. An existing `policy.json` needs no edit: new fields have defaults.
+`install` also updates `policy.json` in the data folder. It adds any stage, transition and approval gate that the app ships and the file lacks (for example `bug-analysis` and `verification`), and keeps every other value. The old file is copied to `policy.json.bak` first, and `--dry-run` only prints what would change. A file that would fail validation is left alone and the command exits with an error.
+
+**After pulling an update:** `npm run build`, then `sdlc-orchestrator install --target <tool>`, then open a new chat. Because install updates the policy, a stage the app ships cannot be missing from a reinstalled `policy.json`, so a stage removed by hand comes back on the next install.

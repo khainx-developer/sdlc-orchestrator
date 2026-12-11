@@ -122,6 +122,30 @@ function migrate(raw: any): any {
   return raw;
 }
 
+let defaultsCache: any;
+
+function defaults(): any {
+  defaultsCache ??= JSON.parse(readFileSync(defaultPolicyPath, "utf8"));
+  return defaultsCache;
+}
+
+function addShippedStages(raw: any, def: any): any {
+  const out = structuredClone(raw);
+  if (!Array.isArray(out?.stages)) return out;
+  const added: string[] = def.stages.filter((s: string) => !out.stages.includes(s));
+  def.stages.forEach((s: string, i: number) => {
+    if (!added.includes(s)) return;
+    const before = def.stages.slice(0, i).reverse().find((p: string) => out.stages.includes(p));
+    out.stages.splice(before === undefined ? 0 : out.stages.indexOf(before) + 1, 0, s);
+  });
+  out.transitions ??= {};
+  for (const s of added) out.transitions[s] = (def.transitions[s] ?? []).filter((t: string) => out.stages.includes(t));
+  if (Array.isArray(out.requires_human_approval))
+    for (const g of def.requires_human_approval)
+      if (added.includes(g.stage) && !out.requires_human_approval.some((x: any) => x?.stage === g.stage)) out.requires_human_approval.push(g);
+  return out;
+}
+
 export function loadPolicy(): Policy {
   const p = policyPath();
   if (!existsSync(p)) { mkdirSync(dirname(p), { recursive: true }); const t = `${p}.${process.pid}.tmp`; copyFileSync(defaultPolicyPath, t); renameSync(t, p); }
@@ -145,5 +169,29 @@ export function updatePolicy(patch: unknown): Policy {
     const next = PolicySchema.parse(merge(loadPolicy(), patch));
     writeFileAtomic(policyPath(), JSON.stringify(next, null, 2));
     return next;
+  });
+}
+
+export interface PolicyRefresh { changed: boolean; added: string[]; backup?: string }
+
+export function refreshPolicyFile(opts: { dryRun?: boolean } = {}): PolicyRefresh {
+  const p = policyPath();
+  if (!existsSync(p)) {
+    if (!opts.dryRun) loadPolicy();
+    return { changed: true, added: ["the default policy"] };
+  }
+  return withFileLock(p, () => {
+    const raw = JSON.parse(readFileSync(p, "utf8"));
+    const next = addShippedStages(migrate(structuredClone(raw)), defaults());
+    PolicySchema.parse(next);
+    if (JSON.stringify(next) === JSON.stringify(raw)) return { changed: false, added: [] };
+    const added = [
+      ...next.stages.filter((s: string) => !raw.stages?.includes(s)).map((s: string) => `stage ${s}`),
+      ...next.requires_human_approval.filter((g: { stage: string }) => !raw.requires_human_approval?.some((x: any) => x?.stage === g.stage)).map((g: { stage: string }) => `gate ${g.stage}`),
+    ];
+    if (opts.dryRun) return { changed: true, added };
+    copyFileSync(p, `${p}.bak`);
+    writeFileAtomic(p, JSON.stringify(next, null, 2));
+    return { changed: true, added, backup: `${p}.bak` };
   });
 }

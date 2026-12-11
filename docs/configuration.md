@@ -157,7 +157,7 @@ The platform must be able to drive a browser through MCP. The built-in `claude` 
 
 **Wrong specs.** If a coding session finds that the plan (or design, or requirement) itself cannot be right, it says so instead of working around it. The task goes back to that stage with the problem added as an open question, you answer it, and the revised plan needs approval again. A task can be sent back twice by default (`max_spec_wrong_returns` in `policy.json`), then the orchestrator asks you.
 
-After updating, re-run `node dist/cli/index.js install --target <your tool>` (the system prompt is copied into the agent file) and reload your tool. An existing `policy.json` needs no edit: the new policy fields have defaults.
+After updating, re-run `node dist/cli/index.js install --target <your tool>` (the system prompt is copied into the agent file) and reload your tool. The install also updates `policy.json`: it adds any stage, transition or gate the app ships that the file lacks, keeps your other values, and backs up the old file as `policy.json.bak`. The policy fields with defaults need no edit.
 
 ## Where tickets live (`ticket_source`)
 
