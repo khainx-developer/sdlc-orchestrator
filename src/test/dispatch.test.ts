@@ -226,19 +226,19 @@ test("completedArtifact hands a finished analysis document to the workflow serve
   const { completedArtifact } = await import("../stores/dispatch-store.js");
   writeCfg("none");
   const ok = await wait((await startAgentDispatch({ kind: "analysis", task_id: "t9", platformId: "fake", skill_version: "requirement-analysis@abc12345", req: { projectRoot: repo, extraReadRoots: [], prompt: "READ-ONLY please" } })).dispatch_id);
-  const got = completedArtifact("t9", ok.dispatch_id);
+  const got = completedArtifact("t9", ok.dispatch_id, "plan");
   assert.match(got.content, /Problem Statement: fake/);
   assert.equal(got.skill_version, "requirement-analysis@abc12345");
   assert.equal(got.platform, "fake");
-  assert.throws(() => completedArtifact("other-task", ok.dispatch_id), /belongs to task t9/);
-  assert.throws(() => completedArtifact("t9", "d_00000000"), /unknown dispatch_id/);
-  assert.throws(() => completedArtifact("t9", "../x"), /invalid dispatch_id/);
+  assert.throws(() => completedArtifact("other-task", ok.dispatch_id, "plan"), /belongs to task t9/);
+  assert.throws(() => completedArtifact("t9", "d_00000000", "plan"), /unknown dispatch_id/);
+  assert.throws(() => completedArtifact("t9", "../x", "plan"), /invalid dispatch_id/);
   const bad = await wait((await startAgentDispatch({ kind: "coding", task_id: "t9", platformId: "fake", branch: "b", req: { projectRoot: repo, extraReadRoots: [], prompt: "implement" } })).dispatch_id);
-  assert.throws(() => completedArtifact("t9", bad.dispatch_id), /only analysis dispatches/);
+  assert.throws(() => completedArtifact("t9", bad.dispatch_id, "plan"), /only analysis dispatches/);
   writeCfg("sneaky");
   (await import("node:fs")).rmSync(join(repo, "oops.txt"), { force: true }); // left by the earlier read-only test; only NEW dirty files count
   const viol = await wait((await startAgentDispatch({ kind: "analysis", task_id: "t9", platformId: "fake", req: { projectRoot: repo, extraReadRoots: [], prompt: "READ-ONLY please" } })).dispatch_id);
-  assert.throws(() => completedArtifact("t9", viol.dispatch_id), /is failed/);
+  assert.throws(() => completedArtifact("t9", viol.dispatch_id, "plan"), /is failed/);
 });
 
 

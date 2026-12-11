@@ -38,7 +38,7 @@ sdlc-orchestrator config add-project <path>                        register a re
 sdlc-orchestrator config remove-project <path>
 sdlc-orchestrator config set <key> <value> [--repo <path>]         without --repo: a global setting. Keys: platform, analysis_platform, coding_platform,
                                                                    review_platform, model, <role>.platform, <role>.model (role = triage|analysis|coding|test|review; 'default' resets one), triage_model, analysis_model, coding_model, test_model, review_model, retry_model, branch_pattern, test_command, lint_command, typecheck_command, dependency_audit_command, static_analysis_command, tests_first, scope_check, shape_check,
-                                                                   scope_allow, redact_secrets, e2e_command, e2e_paths, ci_required_checks, pr_feedback_authors, worktree, worktree_setup (repo); default_platform,
+                                                                   scope_allow, redact_secrets, e2e_command, e2e_paths, ci_required_checks, pr_feedback_authors, worktree, worktree_setup, verify_url, verify_start_command, verify_headed, verify_handover_timeout (repo); default_platform,
                                                                    dispatch_timeout_minutes (global); platforms.<id>.model (global);
                                                                    autopilot.platform|agent|command|interval_seconds|tick_timeout_minutes|max_concurrent_turns (global)
 sdlc-orchestrator config unset <key> [--repo <path>]               e.g. config set worktree true --repo D:/work/App
@@ -55,6 +55,10 @@ sdlc-orchestrator hooks add <name> --event <e> --command "<cmd>" [--repo <path>]
                                                                      task_done, needs_attention, stage_approved, post_dispatch (observe only). Without --repo: every repo
 sdlc-orchestrator hooks remove <name> [--repo <path>]
 sdlc-orchestrator hooks log [--tail N]                              the last hook runs and their exit codes
+sdlc-orchestrator verify status [<dispatch-id>]                    running verify sessions, or one session and what it waits for (works without a terminal)
+sdlc-orchestrator verify done <dispatch-id> [--note "<text>"]      you did the manual step a verify session asked for (a login, MFA); it continues. Interactive terminal only
+sdlc-orchestrator verify pause|resume <dispatch-id>                pause a verify session at its next checkpoint, or resume it. Interactive terminal only
+sdlc-orchestrator verify profile clear --repo <path>               delete the saved browser profile of a repo (refused while a verify session of it runs). Interactive terminal only
 sdlc-orchestrator dispatches usage [--task <id>] [--days N]        token use and cost of finished dispatches
 sdlc-orchestrator tasks stats [--repo <path>] [--days N] [--json]       time in each stage, created-to-done time, AI review and CI first-pass rates, test retries
 sdlc-orchestrator reviews stats [--repo <path>] [--days N] [--json]  how often a human overrules an AI review approval (is the review adding value, or rubber-stamping?)

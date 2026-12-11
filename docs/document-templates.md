@@ -146,6 +146,28 @@ Acceptance criteria:
 
 Added automatically: label `ai-drafted`, and the source link in the description. Not set: epic, sprint, priority, assignee, estimate, components.
 
+## Verification document
+
+Unlike the pages above, this one is not a Confluence page. A verify session writes it and the server stores it as the `verification` stage document (`artifacts/<task_id>/verification.v<N>.md`). The skill is `orchestrator-agent/skills/verification/SKILL.md`.
+
+```markdown
+# Verification: <short title>
+
+## Summary
+## Criteria
+- **AC1** — met — <one-line observation> — evidence: `<absolute path>`
+- **AC2** — not met — <what was seen instead> — evidence: `<absolute path>`
+- **AC3** — not verifiable — <one-line reason>
+## Manual steps
+## Defects found
+- <what, where, how to reproduce; never a fix>
+```
+
+- Every acceptance criterion of the requirement appears exactly once, by its AC number. The verdict is exactly `met`, `not met` or `not verifiable`.
+- `met` and `not met` need at least one evidence file inside the task's evidence folder. `not verifiable` needs a reason.
+- The server rebuilds Summary (counts per verdict) and Manual steps (the handovers the developer finished) itself. It orders the criteria `not verifiable`, `not met`, then `met`.
+- A document that breaks these rules is refused when it is stored, with the problems listed.
+
 ## What is checked
 
 - A pulled page that lacks a required heading is reported when it is used as input, not rejected.

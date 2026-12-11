@@ -42,7 +42,7 @@ test("artifact revision invalidates earlier approval; versions increment", () =>
 
 test("auto-approve timeout fires and is recorded as auto-timeout", () => {
   const wf = new Workflow();
-  updatePolicy({ requires_human_approval: [{ stage: "plan", when: "risky", auto_approve_after_hours: 0.0000001 }] });
+  updatePolicy({ requires_human_approval: [{ stage: "plan", when: "risky", auto_approve_after_hours: 0.0000001 }, { stage: "verification", when: "always", auto_approve_after_hours: null }] });
   const t = wf.createTask({ project_root: "/r", title: "t", source: "adhoc", flags: risky });
   for (const s of ["requirement", "design", "plan"]) wf.recordArtifact(t.task_id, s, s === "requirement" ? REQ : s);
   wf.transition(t.task_id, "plan", "x");

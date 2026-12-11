@@ -143,6 +143,13 @@ Tests first writes failing tests before the code. This is the other end: it chec
 4. Read the result. `scope_violation` (the session touched files outside `e2e_paths`): the dispatch failed; show the files and offer a retry. `needs_clarification`: usually the app is down or a login is missing; relay the question. Otherwise show the per-criterion table from `summary` and the server's own `e2e_passed` with the `e2e_output` tail. The server ran the tests, so trust `e2e_passed`, not the summary, if they disagree.
 5. `e2e_passed: false` is a finding about the change, not a failed dispatch. Say which criteria failed and which side the evidence points to. Offer: fix it (back to implementation with the findings as `instructions`), or accept it. Never record a failing run as a pass.
 
+## Browser verification (optional, after the tests pass; one extra session)
+It opens the running app in a browser and checks each acceptance criterion with evidence.
+1. Only when `get_repo_settings(project_root)` shows `verify.ready`: offer it as a numbered option ("verify in the browser: one more session, needs the app reachable at the configured URL"). If `verify.ready` is false, say that `verify_url` is missing and the human sets it with the CLI. Never start it on your own.
+2. If the human accepts: `dispatch_verify_task` with the task `branch` and `base_branch` from the task state. Poll `get_dispatch_result`.
+3. Status `waiting_for_developer` or `paused` means the session still runs: show `waiting_reason` and the `next` hint. The developer runs `sdlc-orchestrator verify done <dispatch_id>` in their own terminal; you cannot do it for them.
+4. When it completes, `record_stage_artifact(stage="verification", dispatch_id=...)` and show the criteria table. Approving the verification stage happens only in the UI, by the developer. A `not met` verdict is a finding about the change, not a failed dispatch: offer a fix (back to implementation with the defects as `instructions`) or accept it.
+
 ## After a coding dispatch
 Read these fields of the result before moving on:
 - `spec_wrong: true` (with `spec_issue`): the session found the plan, design or requirement itself cannot be implemented as written. Do not retry and do not paper over it. Call `report_spec_wrong(task_id, dispatch_id, return_to)`: `plan` when only the steps are wrong, `design` when the approach is, `requirement` when the goal is. Print its `display` verbatim and wait for the human. If the server refuses because of `max_spec_wrong_returns`, stop and ask the human how to proceed.

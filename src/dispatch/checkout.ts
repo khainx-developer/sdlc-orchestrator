@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { execSync } from "node:child_process";
 import { dataDir, normRoot } from "../shared/paths.js";
 import { worktreeSettings } from "../config/config.js";
+import { isRunning } from "../stores/dispatch-store.js";
 import { ensureBranch, getDispatch, git, resolveBase, changedFiles } from "./runner.js";
 
 function otherWriteSession(root: string, taskId: string, sameTask = false): { task_id: string; kind: string; dispatch_id: string } | null {
@@ -14,7 +15,7 @@ function otherWriteSession(root: string, taskId: string, sameTask = false): { ta
     if (!/^d_[0-9a-f]{8}$/.test(id)) continue;
     try {
       const m = getDispatch(id);
-      if (m.status === "in-flight" && (sameTask ? m.task_id === taskId : m.task_id !== taskId) && (m.kind === "coding" || m.kind === "test-authoring" || m.kind === "e2e") && normRoot(m.project_root) === mine)
+      if (isRunning(m.status) && (sameTask ? m.task_id === taskId : m.task_id !== taskId) && (m.kind === "coding" || m.kind === "test-authoring" || m.kind === "e2e" || m.kind === "verify") && normRoot(m.project_root) === mine)
         return { task_id: m.task_id, kind: m.kind, dispatch_id: id };
     } catch { /* an unreadable record is not a running session */ }
   }

@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve, isAbsolute } from "node:path";
 import { dataDir, normRoot } from "../shared/paths.js";
+import { redactSecrets } from "./redact.js";
 import type { RestrictionsConfig } from "./restrictions.js";
 
 export type ScopeCheck = "off" | "warn" | "fail";
@@ -52,6 +53,7 @@ export interface PlatformOverride {
   prompt_via?: "stdin" | "arg" | "file";
   model?: string;
   loads_repo_instructions?: boolean;
+  mcp_client?: boolean;
 }
 
 export interface AutopilotConfig {
@@ -88,6 +90,10 @@ export interface OrchestratorConfig {
     worktree_setup?: string;
     worktree_sparse?: boolean;
     worktree_sparse_paths?: string[];
+    verify_url?: string;
+    verify_start_command?: string;
+    verify_headed?: boolean;
+    verify_handover_timeout?: number;
     review_platform?: string;
     triage?: RoleConfig;
     analysis?: RoleConfig;
@@ -249,6 +255,30 @@ export function repoSettings(root: string): { tests_first: boolean; scope_check:
 export function e2eSettings(root: string): { command: string | null; paths: string[] } {
   const p = projectConfig(root);
   return { command: p?.e2e_command?.trim() || null, paths: p?.e2e_paths ?? [] };
+}
+
+export interface VerifySettings {
+  url: string | null;
+  start_command: string | null;
+  headed: boolean;
+  handover_timeout_minutes: number;
+  ready: boolean;
+}
+
+export function verifySettings(root: string): VerifySettings {
+  const p = projectConfig(root);
+  const url = p?.verify_url?.trim() || null;
+  const start_command = p?.verify_start_command?.trim() || null;
+  const headed = p?.verify_headed !== false;
+  let handover_timeout_minutes = p?.verify_handover_timeout ?? 30;
+  if (!Number.isFinite(handover_timeout_minutes) || handover_timeout_minutes <= 0) handover_timeout_minutes = 30;
+  return { url, start_command, headed, handover_timeout_minutes, ready: !!url };
+}
+
+export function verifySettingsView(root: string): VerifySettings {
+  const s = verifySettings(root);
+  if (!s.start_command) return s;
+  return { ...s, start_command: redactSecrets(s.start_command).text };
 }
 
 export function ticketSource(root: string): TicketSource {

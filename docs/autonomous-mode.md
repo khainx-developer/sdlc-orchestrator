@@ -123,6 +123,7 @@ To start from the terminal instead, create the tasks in chat (step 2 without the
 | Tests still failing at `max_test_retries` | Parks with the failing tests. Never reported as done. |
 | `max_attempts_per_task` turns with no change of stage | Parked by the server. This is what stops a stuck task looping all night. |
 | Offers that cost a session (AI review, tests first when off) | Skipped. |
+| Browser verification | Never offered, and the verification stage is never entered. It needs the developer at a terminal for logins, and only the developer approves its gate, in the UI. The runner's agent is also started with `SDLC_AUTOPILOT=1`, and `dispatch_verify_task` refuses when it is set. |
 
 The **never-autonomous list** (`policy.autonomy.never_autonomous`) makes a task park at its first gate instead of being decided for: breaking changes, irreversible changes, and a keyword list (default: migration, auth, payment, secret, delete, drop table) matched at a word start in the title, description and the document being approved. The defaults are cautious: because the plan gate applies to breaking or irreversible work by default, a stock policy parks every gated plan. Turn `breaking` or `irreversible` off only if you accept an unattended approval of that kind of change.
 

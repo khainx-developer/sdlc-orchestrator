@@ -20,7 +20,10 @@ import { Bugs, type TaskKind } from "./bug.js";
 import { checkRequirement } from "./requirement-gate.js";
 import { checkTestLevels, type TestLevel } from "./test-levels.js";
 import { DbSchema } from "./db-schema.js";
-import { readDispatchMeta } from "../stores/dispatch-store.js";
+import { readDispatchMeta, completedArtifact } from "../stores/dispatch-store.js";
+import { readVerifyState, evidenceDir } from "../stores/verify-state.js";
+import { extractAcceptanceCriteria } from "../shared/criteria.js";
+import { checkVerification } from "../dispatch/verification-doc.js";
 import { usageSummary } from "../stores/usage.js";
 import { budgetStatus } from "../stores/budget.js";
 import { routeFor, parseTriageAnalysis, type ComputedTriage, type TriageRules } from "./triage.js";
@@ -408,6 +411,7 @@ export class Workflow {
 
   private blockReason(t: ReturnType<Workflow["shape"]>, to: string, pol: Policy): string | null {
     if (!(pol.transitions[t.stage] ?? []).includes(to)) return `policy does not allow ${t.stage} -> ${to}`;
+    if (to === "verification" && t.autonomous) return "verify is not available in autopilot: an autonomous task never enters the verification stage";
     const idx = (s: string) => pol.stages.indexOf(s);
     const forward = idx(to) > idx(t.stage);
     if (forward && to !== "cancelled" && this.requiredGate(t, t.stage, pol) && !this.isApproved(t.task_id, t.stage))
@@ -638,6 +642,33 @@ export class Workflow {
   }
 
   recordArtifact(task_id: string, stage: string, content: string, input_refs?: object[], skill_version?: string, platform?: string) {
+    if (stage === "verification") throw new WorkflowError("the verification stage is recorded only from a completed verify dispatch (record_stage_artifact with its dispatch_id)");
+    return this.storeArtifact(task_id, stage, content, input_refs, skill_version, platform);
+  }
+
+  verifyContext(task_id: string): { criteria: string[]; requirement_version: number; autonomous: boolean } {
+    const t = this.shape(this.row(task_id));
+    const none = new WorkflowError("no requirement with acceptance criteria for this task");
+    const latest = this.db.prepare("SELECT MAX(version) AS v FROM stage_artifacts WHERE task_id=? AND stage='requirement'").get(task_id) as { v: number | null };
+    if (!latest.v) throw none;
+    const criteria = extractAcceptanceCriteria(this.getArtifact(task_id, "requirement", latest.v).content);
+    if (!criteria.length) throw none;
+    return { criteria, requirement_version: latest.v, autonomous: t.autonomous };
+  }
+
+  recordVerification(task_id: string, dispatch_id: string) {
+    this.row(task_id);
+    let src: ReturnType<typeof completedArtifact>;
+    try { src = completedArtifact(task_id, dispatch_id, "verification"); } catch (e: any) { throw new WorkflowError(e.message); }
+    const ctx = this.verifyContext(task_id);
+    const meta = readDispatchMeta(dispatch_id);
+    const root = meta.verify?.evidence_dir ?? evidenceDir(task_id, dispatch_id);
+    const check = checkVerification(src.content, ctx.criteria, root, readVerifyState(dispatch_id)?.handovers ?? []);
+    if (!check.ok) throw new WorkflowError(`verification document invalid: ${check.problems.join("; ")}`);
+    return this.storeArtifact(task_id, "verification", check.rebuilt!, [{ stage: "requirement", version: ctx.requirement_version }], src.skill_version, src.platform);
+  }
+
+  private storeArtifact(task_id: string, stage: string, content: string, input_refs?: object[], skill_version?: string, platform?: string) {
     const t = this.shape(this.row(task_id));
     if (stage !== "breakdown" && !this.policy().stages.includes(stage)) throw new WorkflowError(`unknown stage '${stage}'`);
     const v =
@@ -719,8 +750,9 @@ export class Workflow {
     return this.getTask(task_id);
   }
 
-  approve(task_id: string, stage: string, approved_by: string) {
+  approve(task_id: string, stage: string, approved_by: string, via: "mcp" | "ui" = "mcp") {
     const task = this.shape(this.row(task_id));
+    if (stage === "verification" && via !== "ui") throw new WorkflowError("the verification stage is approved by the developer in the local UI, not from chat or by a run: ask the developer to open the UI and approve it there");
     if (approved_by.startsWith(AUTONOMOUS_PREFIX)) this.autonomy.guardApproval(task_id, stage);
     this.db.prepare("INSERT INTO approvals (task_id,stage,approved_by,created_at) VALUES (?,?,?,?)").run(task_id, stage, approved_by, now());
     void fireHooks("stage_approved", { project_root: task.project_root, task_id, stage });
@@ -755,13 +787,13 @@ export class Workflow {
       throw new ConflictError(`no approval is waiting for the ${stage} of ${task_id} (it may be approved already, or the task moved on)`);
     const latest = this.getArtifact(task_id, stage).version;
     if (latest !== seen_version) throw new ConflictError(`the ${stage} document changed (v${seen_version} -> v${latest}) since you read it; read the new version before approving`);
-    return this.approve(task_id, stage, approved_by);
+    return this.approve(task_id, stage, approved_by, "ui");
   }
 
   checkGates() {
     const events: object[] = [];
     for (const { t, g, hours } of this.gatesWaiting()) {
-      if (g.auto_approve_after_hours != null && hours >= g.auto_approve_after_hours) {
+      if (t.stage !== "verification" && g.auto_approve_after_hours != null && hours >= g.auto_approve_after_hours) {
         this.approve(t.task_id, t.stage, "auto-timeout");
         events.push({ event: "auto_approved", task_id: t.task_id, stage: t.stage, title: t.title, waited_hours: +hours.toFixed(1) });
       } else {

@@ -3,10 +3,12 @@ import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import { join, extname, dirname, relative } from "node:path";
-import { dispatchDir, metaFile, readDispatchMeta, type DispatchMeta } from "../stores/dispatch-store.js";
+import { dispatchDir, metaFile, readDispatchMeta, isRunning, type DispatchMeta } from "../stores/dispatch-store.js";
+import { readVerifyState, updateVerifyState, effectiveStatus, expiredDeadline, openHandover } from "../stores/verify-state.js";
+import { workClock, type WorkClock } from "./work-clock.js";
 import { loadConfig, projectConfig, repoSettings, redactSettings } from "../config/config.js";
 import { budgetStatus } from "../stores/budget.js";
-import { redactForRepo, scanFilesForSecrets } from "../config/redact.js";
+import { redactForRepo, redactSecrets, scanFilesForSecrets } from "../config/redact.js";
 import { restrictionsFor } from "../config/restrictions.js";
 import { dispatchUsage } from "../stores/usage.js";
 import { trustCopilotFolder } from "./copilot-trust.js";
@@ -71,8 +73,21 @@ export async function ensureBranch(cwd: string, branch: string, base?: string | 
   else await git(cwd, "checkout", "-b", branch);
 }
 
+export interface SessionControl { clock: WorkClock; kill(reason: string): void }
+
+export interface SessionHooks {
+  cwd: string;
+  prompt(dispatchId: string): string;
+  env(meta: DispatchMeta): Record<string, string>;
+  prepare(meta: DispatchMeta, ctl: SessionControl): Promise<void>;
+  onFinish(meta: DispatchMeta, r: { code: number | null; text: string }): Promise<void>;
+}
+
+const VERIFY_TEXT_FIELDS = ["output", "artifact", "progress_tail", "stderr_tail", "error"] as const;
+
 interface StartArgs {
-  kind: "analysis" | "coding" | "test-authoring" | "e2e";
+  kind: "analysis" | "coding" | "test-authoring" | "e2e" | "verify";
+  session?: SessionHooks;
   task_id: string;
   platformId: string;
   req: Omit<DispatchRequest, "promptFile" | "mode">;
@@ -97,11 +112,12 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
     if (b?.exceeded && b.action === "block") throw new Error(`${b.message} Ask the human whether to continue; to go ahead pass override_budget=true, or raise the budget in config.json.`);
   }
   checkHooks("pre_dispatch", { project_root: a.req.projectRoot, task_id: a.task_id, stage: a.kind, platform: a.platformId });
+  const id = `d_${randomUUID().slice(0, 8)}`;
+  if (a.session) a = { ...a, req: { ...a.req, prompt: a.session.prompt(id) } };
   const redaction = redactForRepo(a.req.projectRoot, a.req.prompt);
   if (redaction) a = { ...a, req: { ...a.req, prompt: redaction.text } };
   const { platform, override } = resolvePlatform(a.platformId, cfg.platforms);
   if (platform.id === "copilot") { trustCopilotFolder(a.req.projectRoot); if (a.workDir) trustCopilotFolder(a.workDir); }
-  const id = `d_${randomUUID().slice(0, 8)}`;
   mkdirSync(dispatchDir(id), { recursive: true });
   const promptFile = join(dispatchDir(id), "prompt.md");
   writeFileSync(promptFile, a.req.prompt);
@@ -115,8 +131,10 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
 
   const cfgRoot = a.req.projectRoot; // identifies the repo in config.json, budgets and dispatch records
   const root = a.workDir ?? cfgRoot;  // where the session runs and where its changes are judged
-  const writes = a.kind !== "analysis";
-  const req = promptAccessRequest({ ...a.req, projectRoot: a.workDir ?? a.req.projectRoot, mode: writes ? "coding" : "analysis", promptFile, restrictions: restrictionsFor(cfgRoot) }, platform, via);
+  const verifying = a.kind === "verify";
+  const writes = a.kind !== "analysis" && !verifying;
+  const extraReadRoots = verifying && !a.req.extraReadRoots.includes(root) ? [...a.req.extraReadRoots, root] : a.req.extraReadRoots;
+  const req = promptAccessRequest({ ...a.req, extraReadRoots, projectRoot: a.workDir ?? a.req.projectRoot, mode: verifying ? "verify" : writes ? "coding" : "analysis", promptFile, restrictions: restrictionsFor(cfgRoot) }, platform, via);
   const inv = platform.build(req, override, promptArg);
   for (const f of inv.files ?? []) writeFileSync(f.path, f.content);
   const repos = a.repos ?? [root];
@@ -135,10 +153,33 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   if (redaction && Object.keys(redaction.counts).length) meta.redacted = redaction.counts;
   if (inv.restrictions && (inv.restrictions.applied.length || inv.restrictions.not_enforced.length)) meta.restrictions = inv.restrictions;
   if (frozenSnapshot) { meta.frozen_files = a.frozenFiles; meta.frozen_backup = join(dispatchDir(id), "frozen"); }
-  const child = spawn(exe, inv.args, { cwd: root, shell: isShim, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  const persist = () => {
+    if (verifying) for (const f of VERIFY_TEXT_FIELDS) if (meta[f]) meta[f] = redactSecrets(meta[f]!).text;
+    save(meta);
+  };
+  let childPid: number | undefined;
+  const clock = workClock(cfg.dispatch_timeout_minutes * 60_000, () => { meta.error = `timed out after ${cfg.dispatch_timeout_minutes} min`; killTree(childPid); });
+  if (a.session) {
+    clock.pause();
+    try {
+      await a.session.prepare(meta, { clock, kill: (reason) => { meta.error = reason; killTree(childPid); } });
+    } catch (e: any) {
+      clock.stop();
+      meta.status = "failed";
+      meta.error = redactSecrets(String(e?.message ?? e)).text;
+      meta.finished_at = new Date().toISOString();
+      persist();
+      throw e;
+    }
+    clock.resume();
+  }
+  const cwd = a.session?.cwd ?? root;
+  if (a.session) mkdirSync(cwd, { recursive: true });
+  const child = spawn(exe, inv.args, { cwd, shell: isShim, windowsHide: true, stdio: ["pipe", "pipe", "pipe"], ...(a.session ? { env: { ...process.env, ...a.session.env(meta) } } : {}) });
+  childPid = child.pid;
   meta.pid = child.pid;
-  save(meta);
-  if (child.pid) void processStartTimeAsync(child.pid).then((t) => { if (t && meta.status === "in-flight") { meta.pid_started_at = t; try { save(meta); } catch { /* the final save carries it */ } } });
+  persist();
+  if (child.pid) void processStartTimeAsync(child.pid).then((t) => { if (t && meta.status === "in-flight") { meta.pid_started_at = t; try { persist(); } catch { /* the final save carries it */ } } });
 
   let out = "", err = "", bytes = 0, lastSave = 0;
   const activity = (d: Buffer | string) => {
@@ -148,7 +189,7 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
     lastSave = now;
     meta.last_activity_at = new Date(now).toISOString(); meta.output_bytes = bytes;
     meta.progress_tail = (out + err).replace(/\[[0-9;]*[A-Za-z]/g, "").trim().slice(-500); // what the CLI printed last, if it streams at all
-    try { save(meta); } catch { /* a heartbeat write must never kill the dispatch */ }
+    try { persist(); } catch { /* a heartbeat write must never kill the dispatch */ }
   };
   child.stdout.on("data", (d) => { out = keepTail(out + d, MAX_CAPTURE); activity(d); });
   child.stderr.on("data", (d) => { err = keepTail(err + d, MAX_CAPTURE); activity(d); });
@@ -156,23 +197,25 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   if (inv.stdin !== undefined) child.stdin.end(inv.stdin); else child.stdin.end();
   running.set(id, { meta, pid: child.pid });
 
-  const timer = setTimeout(() => { meta.error = `timed out after ${cfg.dispatch_timeout_minutes} min`; killTree(child.pid); }, cfg.dispatch_timeout_minutes * 60_000);
   const finish = async (code: number | null, spawnErr?: Error) => {
-    clearTimeout(timer);
+    clock.stop();
     meta.output_bytes = bytes;
     const text = platform.parseOutput(out).trim();
     meta.finished_at = new Date().toISOString();
     meta.duration_ms = Date.parse(meta.finished_at) - Date.parse(meta.started_at);
     meta.exit_code = code;
     meta.output = text;
-    const leaked = redactForRepo(cfgRoot, text);
+    const leaked = verifying ? redactSecrets(text) : redactForRepo(cfgRoot, text);
     if (leaked && Object.keys(leaked.counts).length) meta.secrets_in_output = leaked.counts;
     meta.usage = dispatchUsage(platform.parseUsage?.(out) ?? null, a.req.prompt.length, text.length);
     const over = budgetStatus(a.task_id, cfgRoot, meta.usage);
     if (over?.exceeded) meta.budget_warning = over.message;
     meta.stderr_tail = err.slice(-2000);
     if (spawnErr) meta.error = `could not start '${exe}': ${spawnErr.message}`;
-    if (a.kind === "analysis") {
+    if (a.session) {
+      try { await a.session.onFinish(meta, { code, text }); }
+      catch (e: any) { meta.error = `verify finalize failed: ${String(e?.message ?? e)}`; }
+    } else if (a.kind === "analysis") {
       const after = await porcelainAll(root, repos);
       Object.assign(meta, verifyAnalysis({ text, changed: after.filter((f) => fingerprintsBefore[f] !== fingerprintFile(root, f)) }));
     } else {
@@ -195,7 +238,7 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
       Object.assign(meta, { e2e_command: a.e2eCommand, e2e_passed: r.passed, e2e_exit_code: r.exit_code, e2e_output: r.output });
     }
     meta.status = code === 0 && !meta.error && !meta.read_only_violation && !meta.frozen_test_violation && meta.scope_check !== "fail" ? "completed" : "failed";
-    save(meta);
+    persist();
     void fireHooks("post_dispatch", { project_root: cfgRoot, task_id: a.task_id, stage: a.kind, dispatch_id: id, platform: platform.id, status: meta.status, exit_code: code });
     running.delete(id); // only now: until the final status is saved, a poll must not mistake this live record for a lost process
   };
@@ -247,27 +290,40 @@ export function startTestDispatch(task_id: string, root: string, command: string
 
 const running = new Map<string, { meta: DispatchMeta; pid?: number }>();
 
+export function stopStartCommand(id: string) {
+  let state = null;
+  try { state = readVerifyState(id); } catch { return; }
+  const pid = state?.start_pid;
+  if (!pid) return;
+  try { updateVerifyState(id, (s) => { delete s.start_pid; delete s.start_pid_started_at; }); } catch { /* the kill below still runs */ }
+  if (process.platform === "win32") { if (checkProcess(pid, state?.start_pid_started_at) === "alive") killTree(pid); return; }
+  try { process.kill(-pid, "SIGKILL"); } catch { killTree(pid); }
+}
+
 export function cancelDispatch(id: string, reason = "cancelled by user"): DispatchMeta {
   const m = readDispatchMeta(id);
-  if (m.status !== "in-flight") return m;
+  if (!isRunning(m.status)) return m;
   const live = running.get(id);
   if (live) { live.meta.error = reason; killTree(live.pid); return getDispatch(id); } // the close handler finishes the record
   const who = m.pid ? checkProcess(m.pid, m.pid_started_at) : "dead";
   if (who === "alive") killTree(m.pid);
   m.status = "failed"; m.error = reason; m.finished_at = new Date().toISOString(); save(m);
+  if (m.kind === "verify") stopStartCommand(id);
   return m;
 }
 
 export function getDispatch(id: string): DispatchMeta {
   const m = readDispatchMeta(id);
-  if (m.status === "in-flight" && m.pid && !running.has(id)) { // sessions this process started finish via their own close handler
+  if (isRunning(m.status) && m.pid && !running.has(id)) { // sessions this process started finish via their own close handler
     const who = checkProcess(m.pid, m.pid_started_at);
     if (who !== "alive") { // owning process is gone and never wrote a result (e.g. the server restarted mid-run), or its pid now belongs to another process
       m.status = "failed";
       m.error = who === "reused" ? `process lost: pid ${m.pid} now belongs to a different process (the pid was reused), so the session is gone` : "process lost: dispatch server restarted or child died before reporting";
       m.finished_at = new Date().toISOString(); save(m);
+      if (m.kind === "verify") stopStartCommand(id);
     }
   }
+  if (m.kind === "verify" && isRunning(m.status)) overlayVerify(m, id);
   if (m.status === "in-flight") {
     const now = Date.now();
     const quietFor = Math.round((now - Date.parse(m.last_activity_at ?? m.started_at)) / 1000);
@@ -275,4 +331,24 @@ export function getDispatch(id: string): DispatchMeta {
     (m as any).quiet_seconds = quietFor; // 0 output is normal for some CLIs (they print once at the end), so this is a hint, not proof of a hang
   }
   return m;
+}
+
+function overlayVerify(m: DispatchMeta, id: string) {
+  let state = null;
+  try { state = readVerifyState(id); } catch { /* an unreadable file is read again on the next poll */ }
+  const expired = expiredDeadline(m, state, Date.now());
+  if (expired) {
+    const live = running.get(id);
+    killTree(m.pid);
+    m.status = "failed";
+    m.error = redactSecrets(expired).text;
+    if (live) { live.meta.error = m.error; return; }
+    m.finished_at = new Date().toISOString();
+    save(m);
+    stopStartCommand(id);
+    return;
+  }
+  m.status = effectiveStatus(m, state);
+  const open = state ? openHandover(state) : null;
+  if (open) { m.waiting_reason = redactSecrets(open.reason).text; m.waiting_since = open.requested_at; }
 }

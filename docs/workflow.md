@@ -143,6 +143,18 @@ To see how the whole process performs, run `sdlc-orchestrator tasks stats [--rep
 
 To see whether the review earns its cost, run `sdlc-orchestrator reviews stats [--repo <path>] [--days N]`. Each time a task leaves review (sent back to implementation, or done) the server logs it against the AI review of that task, so the command can report how often a human sent a task back after the reviewer approved it (the overrule rate), how often the human finished a task anyway after `changes-requested`, and the split by reviewer platform and by independent or not. An overrule rate of zero over many approvals may mean rubber-stamping.
 
+### Verification stage
+
+Optional, between test and review. When the tests pass and `get_repo_settings` shows `verify.ready` (`verify_url` is set), the orchestrator offers a browser verification as a numbered option. It never starts it on its own, and an autonomous run never offers it.
+
+- **The session.** `dispatch_verify_task` starts a read-only worker that opens the app at `verify_url`, goes through each acceptance criterion of the requirement and saves screenshots as evidence. It reports defects and never fixes them. Any changed file or commit fails the dispatch.
+- **Manual steps.** If it needs a login or an MFA code, the task shows `waiting_for_developer` and the work clock stops. You do the step in the browser, then run `sdlc-orchestrator verify done <dispatch_id>` in your own terminal. You can also `verify pause` and `verify resume`.
+- **The document.** Each criterion gets exactly one verdict: `met`, `not met` or `not verifiable`. `met` and `not met` cite evidence files. The server checks this when `record_stage_artifact(stage="verification", dispatch_id=...)` stores the document, and rebuilds the Summary and Manual steps sections itself. See [document-templates.md](document-templates.md#verification-document).
+- **The gate.** The verification stage has an approval gate that is always on. Only you can approve it, in the local UI ([dashboard.md](dashboard.md)). `approve_stage` refuses it from chat, and an unattended run never approves it.
+- **After it.** A `not met` verdict is a finding about the change, not a failed dispatch: send the defects back to implementation, or accept them. Verification can be followed by `dispatch_e2e_task` when the repo has the optional end-to-end step.
+
+Setup and keys: the Browser verification paragraph of [configuration.md](configuration.md). Risks: [security.md](security.md#browser-verification).
+
 ## 7. CI gate (option `ci_gate`)
 
 Off by default. With it on, the review step has one more rule: the task cannot be marked done until the PR's required checks have passed ([lifecycle-workflow.md](lifecycle-workflow.md#phase-4-ship-pr-ci-merge-deploy)).
