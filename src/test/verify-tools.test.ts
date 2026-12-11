@@ -159,3 +159,13 @@ test("AC15 autopilot env: runTurn gives the child SDLC_AUTOPILOT=1", async () =>
   assert.equal(r.output, "1");
   assert.equal(typeof buildInvocation, "function");
 });
+
+test("AC22 docs mention the verify tools, statuses, keys and CLI command", async () => {
+  const { readFileSync } = await import("node:fs");
+  const docs = (name: string) => readFileSync(join(process.cwd(), "docs", name), "utf8");
+  const tools = docs("mcp-servers.md");
+  for (const word of ["dispatch_verify_task", "verify_request_handover", "verify_checkpoint", "waiting_for_developer"]) assert.ok(tools.includes(word), `mcp-servers.md should mention ${word}`);
+  const config = docs("configuration.md");
+  for (const key of ["verify_url", "verify_start_command", "verify_headed", "verify_handover_timeout"]) assert.ok(config.includes(key), `configuration.md should mention ${key}`);
+  assert.ok(docs("cli.md").includes("verify done"));
+});

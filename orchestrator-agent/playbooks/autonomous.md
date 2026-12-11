@@ -32,7 +32,7 @@ Your whole reply is one line. No Options block, no questions, no waiting for an 
 | `scope_violation` (warn) | Keep the files, and `record_edge_case` listing them and why you kept them. If the dispatch failed because `scope_check` is fail, retry once naming those files in `target_files` only if the plan truly needs them; otherwise park. |
 | A failed or timed-out dispatch | Retry the same step at most `max_dispatch_retries` times (see `get_policy`), then park. Never cancel a running dispatch yourself; `dispatch_timeout_minutes` ends it. |
 | Tests still failing at `max_test_retries` | Follow the server (`review` with `needs_attention`), then `park_task("tests still failing after N attempts", question = the failing test names)`. Do not call it done. |
-| Offers that cost a session (independent AI review, tests first when `tests_first` is false) | Skip them. Do `tests first` only when `get_repo_settings` says it is on. |
+| Offers that cost a session (independent AI review, browser verification, tests first when `tests_first` is false) | Skip them. Never offer `dispatch_verify_task`: it needs the developer at a terminal. Do `tests first` only when `get_repo_settings` says it is on. |
 | Anything else that would need the human, or you are unsure | `park_task`. Never guess, never invent an answer. |
 
 3. Finishing. When implementation is done and `run_tests` passes (or an `investigation` is answered): look up the PR (`update_linked_refs` with `pr_number`), then `mark_ready_for_review(task_id, summary)` with one paragraph: what changed, the branch, the PR, anything worth checking first, and any edge cases you logged. Do not `transition_stage` to done.

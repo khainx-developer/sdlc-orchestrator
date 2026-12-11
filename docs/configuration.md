@@ -11,6 +11,8 @@ Everything lives in `~/.ai-sdlc-orchestrator/` (override with `SDLC_DATA_DIR`):
 | `learnings/` | One markdown file per repo plus `_global.md`: durable notes about ticketing quirks, team habits and how requests are phrased. Injected into every dispatch. Hand-editable; max 20 notes per file. Name a repo's file with `projects.<root>.slug` in `config.json`, else `<folder>-<hash>` |
 | `dispatches/` | One folder per worker session: the prompt sent, raw output, status. Finished ones older than `dispatch_retention_days` (default 14, `0` keeps all) are deleted when the dispatch server starts; running ones never are. Stage documents are not affected (they live in `artifacts/`) |
 | `backups/` | Daily copy of `workflow.db`, `learnings/` and `artifacts/`, newest 14 kept |
+| `evidence/<task_id>/<dispatch_id>/` | Screenshots and traces a verify session saved as evidence. Binary files; they are not redacted |
+| `verify-profiles/<repo>/` | The saved browser profile of a repo for verify sessions. It may hold the developer's logins. The server creates the folder and never reads it. Delete it with `sdlc-orchestrator verify profile clear --repo <path>` |
 
 ## Two stories from different branches
 
@@ -116,6 +118,17 @@ Three checks on the implementation stage. They are enforced by the dispatch serv
 **Tests first (optional, off by default).** One extra AI session writes the failing tests from the plan's Test Plan before any code exists. The server checks they fail for the right reason, then freezes them: the coding session must make them pass and cannot edit them (a change fails the dispatch, with the original saved aside). It costs roughly one extra session per task, so it is worth it for bug fixes, logic, parsing, validation, API contracts and risky changes, and not for refactors, UI, config, docs or small edits. Turn it on for a repo with `"tests_first": true`; otherwise the orchestrator only offers it as a numbered option when the task looks like a good fit. A smaller model is usually enough for this step (the orchestrator can pass `model` for it).
 
 **End-to-end verification (optional, off until configured).** Tests first writes failing tests before the code. This step is the other end: after the code is done, one AI session writes end-to-end tests for the acceptance criteria and runs them against the running app. Set both `e2e_command` (for example `pnpm e2e`; it must exit non-zero when a test fails) and `e2e_paths` (for example `e2e`) for the repo. Without both, `dispatch_e2e_task` refuses. The session may write only inside `e2e_paths` plus `scope_allow`: any other file it touches fails the dispatch, whatever `scope_check` says, and the command is not run. After a clean session the server runs `e2e_command` itself in the task's working copy and keeps the exit code and a redacted output tail, so the verdict does not rest on what the agent says. A failing run is a finding (`e2e_passed: false`), not a failed dispatch. The orchestrator does not start the app or its services: start them first. It never offers this step unless `get_repo_settings` shows `e2e_ready`.
+
+**Browser verification (optional, off until configured).** After the tests pass, one read-only AI session opens your running app in a browser, checks each acceptance criterion and saves evidence. Set `verify_url` (an `http` or `https` address without a user name or password, for example `https://app.example.test`) to turn it on. Per repo, with `config set ... --repo <path>`:
+
+| Key | Meaning | Default |
+|---|---|---|
+| `verify_url` | The address the session opens. Required | none |
+| `verify_start_command` | Optional command that starts the app. It runs in the task's checkout and is stopped when the session ends | none |
+| `verify_headed` | `true` opens a visible browser window, so you can finish a login yourself. `false` is headless | `true` |
+| `verify_handover_timeout` | Minutes an open handover or pause may last before the session ends as failed. Any number above 0 | `30` |
+
+The platform must be able to drive a browser through MCP. The built-in `claude` platform can. For a custom platform set `platforms.<id>.mcp_client` to `true` in `config.json`; a platform without it is refused. The tool you use also needs a browser MCP server of its own, set up in that tool. See [mcp-servers.md](mcp-servers.md#verification-session) and [security.md](security.md#browser-verification).
 
 **Wrong specs.** If a coding session finds that the plan (or design, or requirement) itself cannot be right, it says so instead of working around it. The task goes back to that stage with the problem added as an open question, you answer it, and the revised plan needs approval again. A task can be sent back twice by default (`max_spec_wrong_returns` in `policy.json`), then the orchestrator asks you.
 
