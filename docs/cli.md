@@ -60,7 +60,7 @@ sdlc-orchestrator config set scope_check fail --repo D:/work/ProjectA          #
 sdlc-orchestrator config set scope_allow "package-lock.json,docs/**" --repo D:/work/ProjectA
 
 # browser verification sessions (only in a terminal you type in; scripts and AI agents are refused, except status)
-sdlc-orchestrator verify status [<dispatch-id>]                  # what a session is doing and what it waits for
+sdlc-orchestrator verify status [<dispatch-id>]                  # no id: the running verify sessions; with an id: what that session is doing and waits for
 sdlc-orchestrator verify done <dispatch-id> [--note "<text>"]    # you finished the manual step it asked for (login, MFA)
 sdlc-orchestrator verify pause <dispatch-id>                     # pause at the next checkpoint
 sdlc-orchestrator verify resume <dispatch-id>
@@ -97,7 +97,7 @@ knowledge claims | repair | check-module | freshness      (checks of knowledge p
 verify    status | done | pause | resume | profile clear     (browser verification sessions; all but status need an interactive terminal)
 ```
 
-`sdlc-orchestrator --help` has the full text. Settings keys for `config set`: `<role>.platform` and `<role>.model` (role: `triage`, `analysis`, `coding`, `test`, `review`; `default` resets one; per repo, or global without `--repo`), `platform`, `analysis_platform`, `coding_platform`, `review_platform`, `model`, `triage_model`, `analysis_model`, `coding_model`, `test_model`, `review_model`, `retry_model`, `branch_pattern`, `ticket_source` (also `tickets set`), `test_command`, `dependency_audit_command`, `static_analysis_command`, `tests_first`, `scope_check`, `scope_allow`, `redact_secrets`, `e2e_command`, `e2e_paths, verify_url, verify_start_command, verify_headed, verify_handover_timeout`, `worktree`, `worktree_setup` (per repo, or global without `--repo`); `ci_required_checks`, `pr_feedback_authors` (per repo only); `default_platform`, `dispatch_timeout_minutes`, `dispatch_retention_days`, `platforms.<id>.model`, `autopilot.platform`, `autopilot.agent`, `autopilot.command`, `autopilot.interval_seconds`, `autopilot.tick_timeout_minutes` (global only).
+`sdlc-orchestrator --help` has the full text. Settings keys for `config set`: `<role>.platform` and `<role>.model` (role: `triage`, `analysis`, `coding`, `test`, `review`; `default` resets one; per repo, or global without `--repo`), `platform`, `analysis_platform`, `coding_platform`, `review_platform`, `model`, `triage_model`, `analysis_model`, `coding_model`, `test_model`, `review_model`, `retry_model`, `branch_pattern`, `ticket_source` (also `tickets set`), `test_command`, `dependency_audit_command`, `static_analysis_command`, `tests_first`, `scope_check`, `scope_allow`, `redact_secrets`, `e2e_command`, `e2e_paths`, `verify_url`, `verify_start_command`, `verify_headed`, `verify_handover_timeout`, `worktree`, `worktree_setup` (per repo, or global without `--repo`); `ci_required_checks`, `pr_feedback_authors` (per repo only); `default_platform`, `dispatch_timeout_minutes`, `dispatch_retention_days`, `platforms.<id>.model`, `autopilot.platform`, `autopilot.agent`, `autopilot.command`, `autopilot.interval_seconds`, `autopilot.tick_timeout_minutes` (global only).
 
 What `install` writes (copilot-cli and cursor never modify the repo; `--repo` only updates the orchestrator's config):
 

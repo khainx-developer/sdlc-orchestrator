@@ -43,11 +43,11 @@ const { Workflow } = await import("../workflow/service.js");
 const { registerSessionTools } = await import("../mcp/dispatch/session-tools.js");
 const { registerConfigTools } = await import("../mcp/dispatch/config-tools.js");
 const { registerKnowledgeTools } = await import("../mcp/dispatch/knowledge-tools.js");
-const { verifyWorkerEnv, registerVerifyWorkerTools } = await import("../mcp/dispatch/verify-worker-tools.js");
+const { verifyWorkerEnv, registerVerifyWorkerTools, pollHandover } = await import("../mcp/dispatch/verify-worker-tools.js");
 const { requestHandover, awaitHandover, signalHandoverDone } = await import("../dispatch/verify-session.js");
 const { getDispatch, cancelDispatch } = await import("../dispatch/runner.js");
 const { isRunning, readDispatchMeta, dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
-const { updateVerifyState } = await import("../stores/verify-state.js");
+const { updateVerifyState, readVerifyState } = await import("../stores/verify-state.js");
 const { buildInvocation, runTurn } = await import("../autopilot/agent.js");
 
 type Handler = (a: any) => Promise<{ content: { text: string }[]; isError?: boolean }>;
@@ -151,6 +151,48 @@ test("worker long poll: a short wait reports still_waiting, then done after the 
   assert.equal(requestHandover(id, key, "log in with MFA").handover, handover);
   signalHandoverDone(id, "developer", "ok");
   assert.deepEqual(await awaitHandover(id, key, handover, 100), { state: "done", note: "ok" });
+  cancelDispatch(id);
+});
+
+test("F2 a re-poll with the handover number keeps waiting on the same handover after the developer is done", async () => {
+  const id = "d_b0000003";
+  liveVerifyMeta(id);
+  const key = "k".repeat(16);
+  const { createHash } = await import("node:crypto");
+  const { mkdtempSync: mk } = await import("node:fs");
+  updateVerifyState(id, (s) => { s.key_sha256 = createHash("sha256").update(key).digest("hex"); });
+  const session = { id, key };
+  const first = await pollHandover(session, { reason: "log in with MFA" }, 100) as any;
+  assert.equal(first.still_waiting, true);
+  assert.equal(first.handover, 1);
+  signalHandoverDone(id, "developer", "ok");
+  const again = await pollHandover(session, { reason: "log in with MFA", handover: first.handover }, 100) as any;
+  assert.equal(again.state, "done");
+  assert.equal(again.handover, 1);
+  const again2 = await pollHandover(session, { reason: "log in with MFA", handover: 1 }, 100) as any;
+  assert.equal(again2.state, "done");
+  const s = readVerifyState(id)!;
+  assert.equal(s.handovers.length, 1);
+  assert.equal(readDispatchMeta(id).status, "in-flight");
+  const { checkVerification } = await import("../dispatch/verification-doc.js");
+  const ev = mk(join(tmpdir(), "sdlc-vt-ev-"));
+  const png = join(ev, "a.png");
+  writeFileSync(png, "x");
+  const doc = `# Verification: x
+
+## Summary
+
+## Criteria
+- **AC1** — met — ok — evidence: \`${png}\`
+
+## Manual steps
+
+## Defects found
+- none
+`;
+  const check = checkVerification(doc, ["AC1: a"], ev, s.handovers);
+  assert.ok(check.ok, check.problems?.join("; "));
+  assert.equal((check.rebuilt!.match(/H1 — log in with MFA/g) ?? []).length, 1);
   cancelDispatch(id);
 });
 

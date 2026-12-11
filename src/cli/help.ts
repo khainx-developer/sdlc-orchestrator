@@ -55,7 +55,7 @@ sdlc-orchestrator hooks add <name> --event <e> --command "<cmd>" [--repo <path>]
                                                                      task_done, needs_attention, stage_approved, post_dispatch (observe only). Without --repo: every repo
 sdlc-orchestrator hooks remove <name> [--repo <path>]
 sdlc-orchestrator hooks log [--tail N]                              the last hook runs and their exit codes
-sdlc-orchestrator verify status [<dispatch-id>]                    state of a verify session and what it waits for (works without a terminal)
+sdlc-orchestrator verify status [<dispatch-id>]                    running verify sessions, or one session and what it waits for (works without a terminal)
 sdlc-orchestrator verify done <dispatch-id> [--note "<text>"]      you did the manual step a verify session asked for (a login, MFA); it continues. Interactive terminal only
 sdlc-orchestrator verify pause|resume <dispatch-id>                pause a verify session at its next checkpoint, or resume it. Interactive terminal only
 sdlc-orchestrator verify profile clear --repo <path>               delete the saved browser profile of a repo (refused while a verify session of it runs). Interactive terminal only

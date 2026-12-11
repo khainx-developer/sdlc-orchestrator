@@ -97,3 +97,20 @@ test("profile clear: needs --repo, refused while a session of the repo runs, rem
   assert.equal(ok.result, 0, ok.err);
   assert.ok(!existsSync(profileDir(repo)));
 });
+
+test("F5 status with no id lists the running verify sessions and says so when none run", () => {
+  const none = capture(() => verifyCommand(["status"], false));
+  assert.equal(none.result, 0, none.err);
+  assert.match(none.out, /no running verify sessions/);
+  const id = "d_c0000005";
+  const secretText = "sk-" + "y".repeat(30);
+  session(id);
+  updateVerifyState(id, (s) => { s.handovers[0].reason = `log in with ${secretText}`; });
+  const r = capture(() => verifyCommand(["status"], false));
+  assert.equal(r.result, 0, r.err);
+  assert.match(r.out, new RegExp(id));
+  assert.match(r.out, /T-cli/);
+  assert.match(r.out, /waiting_for_developer/);
+  assert.match(r.out, /REDACTED/);
+  assert.ok(!r.out.includes(secretText));
+});

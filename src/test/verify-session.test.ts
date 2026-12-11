@@ -36,7 +36,7 @@ writeFileSync(join(marks, "env.json"), JSON.stringify({ env: Object.keys(env), k
 function evidence(n) { const f = join(out, "ac" + n + ".png"); writeFileSync(f, "png"); return f; }
 function doc(skip, note) {
   const lines = ["# Verification: demo", "", "## Summary", "", "## Criteria"];
-  for (const n of [1, 2, 3]) {
+  for (const n of (env.SDLC_TEST_IDS ?? "1,2,3").split(",").map(Number)) {
     if (n === skip) continue;
     lines.push("- **AC" + n + "** — met — " + (note ?? "observed ok") + " — evidence: " + BT + evidence(n) + BT);
   }
@@ -112,6 +112,7 @@ git("branch", "story/v1");
 const { startVerify, requestHandover, awaitHandover, checkpoint, signalHandoverDone, pauseVerify, resumeVerify, clearProfile } = await import("../dispatch/verify-session.js");
 const { getDispatch, cancelDispatch } = await import("../dispatch/runner.js");
 const { isRunning, readDispatchMeta, metaFile, dispatchDir } = await import("../stores/dispatch-store.js");
+const { extractAcceptanceCriteria } = await import("../shared/criteria.js");
 const { evidenceDir, profileDir, readVerifyState, verifyFile } = await import("../stores/verify-state.js");
 
 const reader = { verifyContext: () => ({ criteria: ["AC1: first thing works", "AC2: second thing works", "AC3: third thing works"], requirement_version: 1, autonomous: false }) };
@@ -490,4 +491,37 @@ test("worker long poll and clearProfile", async () => {
   assert.equal(cleared.path, profileDir(repo));
   assert.equal(existsSync(profileDir(repo)), false);
   assert.equal(clearProfile(repo).cleared, false);
+});
+
+const ACS = (...items: string[]) => extractAcceptanceCriteria(["## Acceptance Criteria", ...items.map((t) => `- ${t}`), ""].join("\n"));
+const readerOf = (criteria: string[]) => ({ verifyContext: () => ({ criteria, requirement_version: 1, autonomous: false }) });
+const promptOf = (marks: string) => JSON.parse(readFileSync(join(marks, "env.json"), "utf8")).prompt as string;
+
+test("F1 criteria keep the requirement's own labels in the prompt and the document check", async () => {
+  const r = await begin("ok", { SDLC_TEST_IDS: "1,2,4" }, { reader: readerOf(ACS("AC1: first thing works", "AC2: second thing works", "AC4: fourth thing works")) });
+  const done = await settle(r.dispatch_id);
+  assert.equal(done.status, "completed", done.error);
+  const prompt = promptOf(r.marks);
+  assert.match(prompt, /^AC4: fourth thing works$/m);
+  assert.match(prompt, /^AC2: second thing works\nAC4: fourth thing works$/m);
+  assert.doesNotMatch(prompt, /^AC3: /m);
+  assert.doesNotMatch(prompt, /AC\d+: AC\d+/);
+  const p = await begin("ok", {}, { reader: readerOf(ACS("first thing works", "second thing works", "third thing works")) });
+  const pd = await settle(p.dispatch_id);
+  assert.equal(pd.status, "completed", pd.error);
+  const pp = promptOf(p.marks);
+  assert.match(pp, /^AC1: first thing works$/m);
+  assert.match(pp, /^AC3: third thing works$/m);
+});
+
+test("F8 criteria and the app url are redacted in the stored record and the result", async () => {
+  const s = secret();
+  writeCfg({ verify_url: `http://127.0.0.1:${new URL(url).port}/?api_key=${s}&sig=${s}` });
+  const r = await begin("ok", {}, { reader: readerOf([`AC1: first works with ${s}`, "AC2: second thing works", "AC3: third thing works"]) });
+  const done = await settle(r.dispatch_id);
+  assert.equal(done.status, "completed", done.error);
+  assert.ok(!readFileSync(metaFile(r.dispatch_id), "utf8").includes(s));
+  assert.ok(!JSON.stringify(getDispatch(r.dispatch_id)).includes(s));
+  assert.match(done.verify?.criteria[0] ?? "", /REDACTED/);
+  writeCfg();
 });

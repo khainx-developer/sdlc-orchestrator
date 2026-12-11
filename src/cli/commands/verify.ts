@@ -1,6 +1,6 @@
 import { readVerifyState, openHandover } from "../../stores/verify-state.js";
 import { redactSecrets } from "../../config/redact.js";
-import { clearProfile, pauseVerify, resumeVerify, signalHandoverDone } from "../../dispatch/verify-session.js";
+import { clearProfile, pauseVerify, resumeVerify, runningVerifySessions, signalHandoverDone } from "../../dispatch/verify-session.js";
 import { getDispatch } from "../../dispatch/runner.js";
 import { optionOf } from "../args.js";
 
@@ -15,8 +15,20 @@ const ID = /^d_[0-9a-f]{8}$/;
 
 export const isInteractive = (): boolean => !!process.stdin.isTTY && !!process.stdout.isTTY;
 
+function listRunning(): number {
+  const running = runningVerifySessions();
+  if (!running.length) { console.log("no running verify sessions"); return 0; }
+  for (const m of running) {
+    const s = readVerifyState(m.dispatch_id);
+    const open = s ? openHandover(s) : null;
+    console.log(`${m.dispatch_id}  ${m.task_id}  ${m.status}${s?.paused ? " (paused)" : ""}${open ? `  waiting: ${redactSecrets(open.reason).text}` : ""}`);
+  }
+  return 0;
+}
+
 function status(id: string | undefined): number {
-  if (!id || !ID.test(id)) { console.error(USAGE); return 1; }
+  if (!id) return listRunning();
+  if (!ID.test(id)) { console.error(USAGE); return 1; }
   const m = getDispatch(id);
   if (m.kind !== "verify") { console.error(`dispatch ${id} is not a verify session`); return 1; }
   const s = readVerifyState(id);

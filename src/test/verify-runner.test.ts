@@ -284,7 +284,7 @@ test("platforms: verify mode on claude is restricted; mcp_client is claude-only 
 });
 
 test("verifyPrompt carries the criteria, url, evidence folder and profile label, and no key or path to the profile", () => {
-  const p = verifyPrompt({ projectRoot: repo, branch: "story/x", url: "https://app.example.test", headed: false, criteria: ["first", "second"], evidenceDir: join(dir, "ev"), profileLabel: "my-api" });
+  const p = verifyPrompt({ projectRoot: repo, branch: "story/x", url: "https://app.example.test", headed: false, criteria: ["AC1: first", "AC2: second"], evidenceDir: join(dir, "ev"), profileLabel: "my-api" });
   assert.match(p, /AC1: first/);
   assert.match(p, /AC2: second/);
   assert.match(p, /https:\/\/app\.example\.test/);

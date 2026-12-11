@@ -180,6 +180,31 @@ function waitedMs(s: VerifyState | null, endIso: string): number {
   return handovers + s.waited_ms + pausing;
 }
 
+function safeUrl(raw: string): string {
+  try {
+    const u = new URL(raw);
+    u.username = "";
+    u.password = "";
+    u.search = "";
+    u.hash = "";
+    return redactSecrets(u.toString()).text;
+  } catch { return redactSecrets(raw).text; }
+}
+
+export function runningVerifySessions(): DispatchMeta[] {
+  const dir = join(dataDir(), "dispatches");
+  if (!existsSync(dir)) return [];
+  const out: DispatchMeta[] = [];
+  for (const id of readdirSync(dir)) {
+    if (!/^d_[0-9a-f]{8}$/.test(id)) continue;
+    try {
+      const m = getDispatch(id);
+      if (m.kind === "verify" && isRunning(m.status)) out.push(m);
+    } catch { /* not a readable dispatch */ }
+  }
+  return out;
+}
+
 function skillBody(): string | undefined {
   try { return loadSkill("verification", loadConfig().skills_dir ?? bundledSkillsDir).body; } catch { return undefined; }
 }
@@ -212,7 +237,6 @@ export async function startVerify(a: StartVerifyArgs) {
   const key = randomBytes(24).toString("hex");
   const label = basename(normRoot(a.project_root));
   const skill = skillBody();
-  const plain = ctx.criteria.map((c) => c.replace(/^AC\d+\s*[:.)]\s*/i, ""));
 
   let id = "";
   let evidence = "";
@@ -255,7 +279,7 @@ export async function startVerify(a: StartVerifyArgs) {
       id = dispatchId;
       evidence = evidenceDir(a.task_id, id);
       hooks.cwd = join(dispatchDir(id), "work");
-      return verifyPrompt({ projectRoot: workDir, branch: a.branch, url: settings.url, headed: settings.headed, criteria: plain, evidenceDir: evidence, profileLabel: label, skillBody: skill });
+      return verifyPrompt({ projectRoot: workDir, branch: a.branch, url: settings.url, headed: settings.headed, criteria: ctx.criteria, evidenceDir: evidence, profileLabel: label, skillBody: skill });
     },
     env() {
       return {
@@ -283,14 +307,14 @@ export async function startVerify(a: StartVerifyArgs) {
         while (!ready && Date.now() < end) { await sleep(200); ready = await reachable(settings.url); }
         if (!ready) {
           const tail = startLogTail(logFile);
-          throw new Error(`the app at ${settings.url} did not answer within ${Math.round(readyTimeoutMs / 1000)} s. ${settings.start_command ? `Check verify_start_command (${redactSecrets(settings.start_command).text})` : "Set verify_start_command (sdlc-orchestrator config set verify_start_command <command> --repo <path>) or start the app yourself"}.${tail ? ` Start log tail: ${tail}` : ""}`);
+          throw new Error(`the app at ${safeUrl(settings.url)} did not answer within ${Math.round(readyTimeoutMs / 1000)} s. ${settings.start_command ? `Check verify_start_command (${redactSecrets(settings.start_command).text})` : "Set verify_start_command (sdlc-orchestrator config set verify_start_command <command> --repo <path>) or start the app yourself"}.${tail ? ` Start log tail: ${tail}` : ""}`);
         }
         const dirty = await changedFiles(workDir);
         baselineHashes = hashFiles(workDir, dirty);
         baselineHead = await git(workDir, "rev-parse", "HEAD");
         updateVerifyState(id, (s) => { s.key_sha256 = sha256(key); });
         meta.verify = {
-          url: settings.url, headed: settings.headed, criteria: ctx.criteria, requirement_version: ctx.requirement_version,
+          url: safeUrl(settings.url), headed: settings.headed, criteria: ctx.criteria.map((c) => redactSecrets(c).text), requirement_version: ctx.requirement_version,
           evidence_dir: evidence, profile_label: label, handover_count: 0, handover_timeout_minutes: settings.handover_timeout_minutes,
         };
         watcher = setInterval(() => tick(meta, ctl), intervalMs);

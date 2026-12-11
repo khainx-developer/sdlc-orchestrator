@@ -11,19 +11,21 @@ export function verifyWorkerEnv(env: NodeJS.ProcessEnv): { id: string; key: stri
   return id && key ? { id, key } : null;
 }
 
+export async function pollHandover(session: { id: string; key: string }, a: { reason: string; handover?: number }, pollMs: number = POLL_MS) {
+  const handover = a.handover ?? requestHandover(session.id, session.key, a.reason).handover;
+  const r = await awaitHandover(session.id, session.key, handover, pollMs);
+  return r.state === "still_waiting" ? { still_waiting: true, handover } : { ...r, handover };
+}
+
 export function registerVerifyWorkerTools(server: McpServer): void {
   const session = verifyWorkerEnv(process.env);
   if (!session) throw new Error("verify worker tools need SDLC_VERIFY_DISPATCH_ID and SDLC_VERIFY_KEY");
 
   server.tool(
     "verify_request_handover",
-    "Ask the developer to do a manual step you cannot do (a login, an MFA code, a captcha). Give a short reason. Blocks up to 50 seconds: returns {state: done} when the developer finished, or {still_waiting: true}; then call it again with the same reason until it returns done. Do not touch the browser while waiting. Never type or guess credentials.",
-    { reason: z.string() },
-    (a) => run(async () => {
-      const { handover } = requestHandover(session.id, session.key, a.reason);
-      const r = await awaitHandover(session.id, session.key, handover, POLL_MS);
-      return r.state === "still_waiting" ? { still_waiting: true, handover } : { ...r, handover };
-    })
+    "Ask the developer to do a manual step you cannot do (a login, an MFA code, a captcha). Give a short reason. Blocks up to 50 seconds: returns {state: done} when the developer finished, or {still_waiting: true}; then call it again with the same reason and the returned handover number until it returns done. Do not touch the browser while waiting. Never type or guess credentials.",
+    { reason: z.string(), handover: z.number().int().positive().optional() },
+    (a) => run(() => pollHandover(session, a))
   );
 
   server.tool(
