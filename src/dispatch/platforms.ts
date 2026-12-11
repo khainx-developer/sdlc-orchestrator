@@ -165,3 +165,22 @@ export function resolvePlatform(id: string, cfgPlatforms: Record<string, Platfor
   if (!override.command) throw new Error(`unknown platform '${id}': built-ins are ${Object.keys(PLATFORMS).filter((p) => p !== "generic").join(", ")}; or declare it in config.json with a command`);
   return { platform: { ...generic, id, label: id, promptVia: override.prompt_via ?? "stdin" }, override };
 }
+
+const LIMIT_PATTERNS = [
+  /usage limit (reached|exceeded)/i,
+  /(rate|request|token) limit (reached|exceeded|hit)/i,
+  /exceeded (your|the) (\w+ )?(quota|limit|rate limit)/i,
+  /(out of|no more|used all) (premium )?(requests|quota|credits)/i,
+  /quota (exceeded|exhausted|reached)/i,
+  /too many requests/i,
+  /rate[_ ]limit(ed)?[_ ]?(error|exceeded)/i,
+  /(monthly|daily|weekly) limit/i,
+  /resource_exhausted/i,
+];
+const TAIL = 2000;
+
+export function detectLimit(out: string, err: string, override: PlatformOverride = {}): boolean {
+  const text = `${err.slice(-TAIL)}\n${out.slice(-TAIL)}`;
+  const extra = (override.limit_patterns ?? []).flatMap((p) => { try { return [new RegExp(p, "i")]; } catch { return []; } });
+  return [...LIMIT_PATTERNS, ...extra].some((re) => re.test(text));
+}

@@ -96,7 +96,7 @@ test("Cursor and a custom CLI say plainly what they cannot enforce instead of pr
 test("a dispatch writes the settings file and records what was enforced on the dispatch", async () => {
   const fake = join(dir, "fake-claude.mjs");
   writeFileSync(fake, `console.log(JSON.stringify({ result: "ok" }));`);
-  writeCfg({ platforms: { claude: { command: process.execPath, extra_args: [fake] } } });
+  writeCfg({ require_model: false, platforms: { claude: { command: process.execPath, extra_args: [fake] } } });
   const { startAgentDispatch, getDispatch } = await import("../dispatch/runner.js");
   const m = await startAgentDispatch({ kind: "coding", task_id: "T-r", platformId: "claude", branch: "story/r", req: { projectRoot: repo, extraReadRoots: [], prompt: "x" } });
   for (let i = 0; i < 100 && getDispatch(m.dispatch_id).status === "in-flight"; i++) await new Promise((r) => setTimeout(r, 100));

@@ -1,15 +1,15 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { loadConfig, repoSettings, e2eSettings, featureStates, ticketSource, modelFor, roleModels } from "../../config/config.js";
+import { loadConfig, repoSettings, e2eSettings, featureStates, ticketSource, modelFor, roleModels, roleGroups, rolesWithoutModel } from "../../config/config.js";
 import { frozenFilesFrom } from "../../stores/dispatch-store.js";
 import { budgetStatus } from "../../stores/budget.js";
 import { usageSummary } from "../../stores/usage.js";
 import { requireGitRepo } from "../../dispatch/target.js";
 import { analysisPrompt, codingPrompt, testAuthoringPrompt, e2ePrompt, loadSkill, bundledSkillsDir } from "../../dispatch/prompt.js";
-import { pickPlatform, sessionContext } from "../../dispatch/context.js";
+import { pickPlatform, sessionContext, memberPlan, modelSource, type PlannedMember } from "../../dispatch/context.js";
 import { startReview } from "../../dispatch/review-session.js";
 import { prepareWorkDir, existingWorktree, removeWorktree } from "../../dispatch/checkout.js";
-import { startAgentDispatch, startTestDispatch, getDispatch, cancelDispatch, detectTestCommand } from "../../dispatch/runner.js";
+import { startAgentDispatch, type StartArgs, startTestDispatch, getDispatch, cancelDispatch, detectTestCommand } from "../../dispatch/runner.js";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../../shared/paths.js";
@@ -35,12 +35,16 @@ export function registerSessionTools(server: McpServer): void {
       const cfg = loadConfig();
       const skill = loadSkill(a.skill, cfg.skills_dir ?? bundledSkillsDir);
       const roots = a.additional_read_roots ?? [];
-      const platformId = pickPlatform("analysis", a.project_root, a.platform ?? undefined, a.skill === "triage-analysis" ? "triage" : "analysis");
-      const ctx = sessionContext({ projectRoot: a.project_root, platformId, extraReadRoots: roots, withRepoInstructions: true }); // a workspace's analysis runs at its root and may read every child
-      const m = await startAgentDispatch({
-        kind: "analysis", overrideBudget: a.override_budget, task_id: a.task_id, platformId, skill_version: skill.version, repos: ctx.repos, repoInstructions: ctx.repoInstructionsMode,
-        req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: modelFor(a.project_root, a.skill === "triage-analysis" ? "triage" : "analysis", a.model), prompt: analysisPrompt({ skill: a.skill, skillBody: skill.body, instructions: a.instructions, projectRoot: a.project_root, readRoots: roots, learnings: ctx.learnings, knowledge: ctx.knowledge, repoInstructions: ctx.repoInstructions }) },
-      });
+      const role = a.skill === "triage-analysis" ? "triage" : "analysis";
+      const plan = memberPlan(a.project_root, role, a, () => ({ platform: pickPlatform("analysis", a.project_root, a.platform ?? undefined, role), model: modelFor(a.project_root, role, a.model), source: modelSource(a.project_root, role, a.model) }));
+      const build = (mem: PlannedMember): StartArgs => {
+        const ctx = sessionContext({ projectRoot: a.project_root, platformId: mem.platform, extraReadRoots: roots, withRepoInstructions: true }); // a workspace's analysis runs at its root and may read every child
+        return {
+          kind: "analysis", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, skill_version: skill.version, repos: ctx.repos, repoInstructions: ctx.repoInstructionsMode,
+          req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: analysisPrompt({ skill: a.skill, skillBody: skill.body, instructions: a.instructions, projectRoot: a.project_root, readRoots: roots, learnings: ctx.learnings, knowledge: ctx.knowledge, repoInstructions: ctx.repoInstructions }) },
+        };
+      };
+      const m = await startAgentDispatch({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
       return { dispatch_id: m.dispatch_id, platform: m.platform, skill_version: skill.version, status: m.status };
     })
   );
@@ -62,9 +66,9 @@ export function registerSessionTools(server: McpServer): void {
   
   server.tool(
     "get_repo_settings",
-    "Per-repo switches for the write sessions: e2e_ready (true when e2e_command and e2e_paths are both set, so dispatch_e2e_task can be used), tests_first (write failing tests in a separate session and freeze them), scope_check (off | warn | fail: what happens when a coding session touches files outside the plan's scope), scope_allow (extra always-allowed paths), shape_check (off | warn | fail: forbidden C# shapes in added lines, checked before the AI review) and the test command. Also `ticket_source` (jira | github): where the repo's tickets live; fetch a ticket from that tracker only. Also `models`: the model each agent role (triage, analysis, coding, test, review) would use and where that comes from (null = the platform's own default). Also `features`: which optional lifecycle options (confluence_pull, confluence_push, jira_write, ci_gate, pr_feedback, test_levels) are on for the repo, where the value came from and what is still missing; never offer a step whose option is off. Read once before the implementation stage.",
+    "Per-repo switches for the write sessions: e2e_ready (true when e2e_command and e2e_paths are both set, so dispatch_e2e_task can be used), tests_first (write failing tests in a separate session and freeze them), scope_check (off | warn | fail: what happens when a coding session touches files outside the plan's scope), scope_allow (extra always-allowed paths), shape_check (off | warn | fail: forbidden C# shapes in added lines, checked before the AI review) and the test command. Also `ticket_source` (jira | github): where the repo's tickets live; fetch a ticket from that tracker only. Also `models`: the model each agent role (triage, analysis, coding, test, review) would use and where that comes from (null = the platform's own default). Also `roles_without_model`: roles that have no model group, no model and no platform model, so their sessions run on the AI CLI's own default model (and are refused unless require_model is false): tell the human before dispatching for such a role. Also `model_groups`: roles that use a model group instead of a fixed platform and model (members tried in order; the next one is used when one hits a usage limit). Also `features`: which optional lifecycle options (confluence_pull, confluence_push, jira_write, ci_gate, pr_feedback, test_levels) are on for the repo, where the value came from and what is still missing; never offer a step whose option is off. Read once before the implementation stage.",
     { project_root: z.string() },
-    (a) => run(() => ({ ...repoSettings(a.project_root), models: roleModels(a.project_root), features: featureStates(a.project_root), ticket_source: ticketSource(a.project_root), e2e_ready: !!e2eSettings(a.project_root).command && e2eSettings(a.project_root).paths.length > 0 }))
+    (a) => run(() => ({ ...repoSettings(a.project_root), models: roleModels(a.project_root), model_groups: roleGroups(a.project_root), roles_without_model: rolesWithoutModel(a.project_root), features: featureStates(a.project_root), ticket_source: ticketSource(a.project_root), e2e_ready: !!e2eSettings(a.project_root).command && e2eSettings(a.project_root).paths.length > 0 }))
   );
   
   server.tool(
@@ -82,11 +86,15 @@ export function registerSessionTools(server: McpServer): void {
       requireGitRepo(a.project_root);
       const workDir = await prepareWorkDir(a.project_root, a.branch, a.task_id, a.base_branch, a.test_paths);
       const roots = a.additional_read_roots ?? [];
-      const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots });
-      const m = await startAgentDispatch({
-        workDir: workDir === a.project_root ? undefined : workDir, kind: "test-authoring", overrideBudget: a.override_budget, task_id: a.task_id, platformId: pickPlatform("coding", a.project_root, a.platform ?? undefined, "test"), branch: a.branch, testPaths: a.test_paths,
-        req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: modelFor(a.project_root, "test", a.model), prompt: testAuthoringPrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, testPaths: a.test_paths, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
-      });
+      const plan = memberPlan(a.project_root, "test", a, () => ({ platform: pickPlatform("coding", a.project_root, a.platform ?? undefined, "test"), model: modelFor(a.project_root, "test", a.model), source: modelSource(a.project_root, "test", a.model) }));
+      const build = (mem: PlannedMember): StartArgs => {
+        const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots });
+        return {
+          workDir: workDir === a.project_root ? undefined : workDir, kind: "test-authoring", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, branch: a.branch, testPaths: a.test_paths,
+          req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: testAuthoringPrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, testPaths: a.test_paths, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
+        };
+      };
+      const m = await startAgentDispatch({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
       return { dispatch_id: m.dispatch_id, platform: m.platform, branch: a.branch, status: m.status, worktree: m.worktree };
     })
   );
@@ -107,11 +115,15 @@ export function registerSessionTools(server: McpServer): void {
       if (!e2e.command || !e2e.paths.length) throw new Error(`e2e is not set up for ${a.project_root}: set both e2e_command and e2e_paths (sdlc-orchestrator config set e2e_command "<cmd>" --repo <path>; config set e2e_paths "e2e" --repo <path>).`);
       const workDir = await prepareWorkDir(a.project_root, a.branch, a.task_id, a.base_branch, e2e.paths);
       const roots = a.additional_read_roots ?? [];
-      const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots });
-      const m = await startAgentDispatch({
-        workDir: workDir === a.project_root ? undefined : workDir, kind: "e2e", overrideBudget: a.override_budget, task_id: a.task_id, platformId: pickPlatform("coding", a.project_root, a.platform ?? undefined, "test"), branch: a.branch, e2ePaths: e2e.paths, e2eCommand: e2e.command,
-        req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: modelFor(a.project_root, "test", a.model), prompt: e2ePrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, e2ePaths: e2e.paths, e2eCommand: e2e.command, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
-      });
+      const plan = memberPlan(a.project_root, "test", a, () => ({ platform: pickPlatform("coding", a.project_root, a.platform ?? undefined, "test"), model: modelFor(a.project_root, "test", a.model), source: modelSource(a.project_root, "test", a.model) }));
+      const build = (mem: PlannedMember): StartArgs => {
+        const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots });
+        return {
+          workDir: workDir === a.project_root ? undefined : workDir, kind: "e2e", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, branch: a.branch, e2ePaths: e2e.paths, e2eCommand: e2e.command!,
+          req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: e2ePrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, e2ePaths: e2e.paths, e2eCommand: e2e.command!, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
+        };
+      };
+      const m = await startAgentDispatch({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
       return { dispatch_id: m.dispatch_id, platform: m.platform, branch: a.branch, status: m.status, worktree: m.worktree, e2e_paths: e2e.paths };
     })
   );
@@ -141,11 +153,15 @@ ${a.instructions}` : a.instructions;
       const frozenFiles = frozenId ? frozenFilesFrom(a.task_id, frozenId) : undefined;
       const workDir = await prepareWorkDir(a.project_root, a.branch, a.task_id, a.base_branch, a.target_files);
       const roots = a.additional_read_roots ?? [];
-      const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots, taskFiles: a.target_files });
-      const m = await startAgentDispatch({
-        workDir: workDir === a.project_root ? undefined : workDir, kind: "coding", overrideBudget: a.override_budget, task_id: a.task_id, platformId: pickPlatform("coding", a.project_root, a.platform ?? undefined), branch: a.branch, targetFiles: a.target_files, frozenFiles, scopeCheck: bug?.scope_check,
-        req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: modelFor(a.project_root, "coding", a.model, { retry: retrying }), prompt: codingPrompt({ instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, targetFiles: a.target_files, frozenFiles, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
-      });
+      const plan = memberPlan(a.project_root, "coding", a, () => ({ platform: pickPlatform("coding", a.project_root, a.platform ?? undefined), model: modelFor(a.project_root, "coding", a.model, { retry: retrying }), source: modelSource(a.project_root, "coding", a.model, retrying) }));
+      const build = (mem: PlannedMember): StartArgs => {
+        const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots, taskFiles: a.target_files });
+        return {
+          workDir: workDir === a.project_root ? undefined : workDir, kind: "coding", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, branch: a.branch, targetFiles: a.target_files, frozenFiles, scopeCheck: bug?.scope_check,
+          req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: codingPrompt({ instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, targetFiles: a.target_files, frozenFiles, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
+        };
+      };
+      const m = await startAgentDispatch({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
       return { dispatch_id: m.dispatch_id, platform: m.platform, branch: a.branch, status: m.status, worktree: m.worktree, frozen_files: frozenFiles ?? [] };
     })
   );
@@ -163,7 +179,7 @@ ${a.instructions}` : a.instructions;
   );
   
   server.tool(
-    "get_dispatch_result", "Status and outcome of a dispatch. Pass wait_seconds (max 55) to block until it finishes instead of returning immediately; use it when polling. status in-flight | completed | failed. Coding results include files_changed (everything dirty) and files_touched (what this session changed), success, needs_clarification/question, pr_number, spec_wrong/spec_issue, scope_violation and frozen_test_violation; test-authoring results include frozen_files; analysis results include `artifact` (the clean stage document) and read_only_violation if the session touched files. To keep your context small the raw `output` is left out when an artifact was extracted; pass include_raw=true to get it. To store the artifact, call record_stage_artifact with this dispatch_id; do not copy the text. If `budget_warning` is present the task is at or over its spending limit: tell the human and ask before dispatching more. If `secrets_in_output` or `secrets_in_files` is present, a secret-looking string (kind, count, never the value) appeared in what the session printed or in a file it wrote: tell the human before anything is committed, pushed or recorded, and name the files; it may be a fake test value, so say it is a warning, not proof. If `restrictions` is present, `applied` lists the secret-file, command and sandbox rules the platform enforced for the session and `not_enforced` what it could not (tell the human about anything under `not_enforced`). If `redacted` is present, secret-looking strings (kind -> count) were removed from the prompt before it was sent: tell the human, and suggest keeping secrets out of tickets and repo files.",
+    "get_dispatch_result", "Status and outcome of a dispatch. Pass wait_seconds (max 55) to block until it finishes instead of returning immediately; use it when polling. status in-flight | completed | failed. `model` is the model the session ran with and `model_source` says where it came from (named on the call, model group, role, repo model, platforms.<id>.model, or CLI default = none was set and the AI CLI chose). When a role uses a model group and a member hits a usage limit, the server starts the next member as a new dispatch and this call follows to it: the result is the newest one (its dispatch_id may differ from the one you passed) and `rotated_from` lists the members that hit a limit. A session that hit a limit after changing files is not rotated: it fails with rate_limited and `rotation_skipped`; tell the human, do not retry on your own. rate_limited with no rotated_from and no rotation_skipped means no member was left. Coding results include files_changed (everything dirty) and files_touched (what this session changed), success, needs_clarification/question, pr_number, spec_wrong/spec_issue, scope_violation and frozen_test_violation; test-authoring results include frozen_files; analysis results include `artifact` (the clean stage document) and read_only_violation if the session touched files. To keep your context small the raw `output` is left out when an artifact was extracted; pass include_raw=true to get it. To store the artifact, call record_stage_artifact with this dispatch_id; do not copy the text. If `budget_warning` is present the task is at or over its spending limit: tell the human and ask before dispatching more. If `secrets_in_output` or `secrets_in_files` is present, a secret-looking string (kind, count, never the value) appeared in what the session printed or in a file it wrote: tell the human before anything is committed, pushed or recorded, and name the files; it may be a fake test value, so say it is a warning, not proof. If `restrictions` is present, `applied` lists the secret-file, command and sandbox rules the platform enforced for the session and `not_enforced` what it could not (tell the human about anything under `not_enforced`). If `redacted` is present, secret-looking strings (kind -> count) were removed from the prompt before it was sent: tell the human, and suggest keeping secrets out of tickets and repo files.",
     { dispatch_id: z.string(), include_raw: z.boolean().optional(), wait_seconds: z.number().int().min(0).max(55).optional() },
     (a) => run(async () => {
       const until = Date.now() + (a.wait_seconds ?? 0) * 1000;

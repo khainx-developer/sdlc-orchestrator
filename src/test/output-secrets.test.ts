@@ -20,7 +20,7 @@ for (const [p, body] of Object.entries(files)) { mkdirSync(dirname(p), { recursi
 console.log(readFileSync(${JSON.stringify(say)}, "utf8"));
 `);
 const cfgPath = join(dir, "config.json");
-const writeCfg = (o: object = {}) => writeFileSync(cfgPath, JSON.stringify({ default_platform: "fake", platforms: { fake: { command: process.execPath, args: [fake], prompt_via: "file" } }, ...o }));
+const writeCfg = (o: object = {}) => writeFileSync(cfgPath, JSON.stringify({ default_platform: "fake", require_model: false, platforms: { fake: { command: process.execPath, args: [fake], prompt_via: "file" } }, ...o }));
 writeCfg();
 process.env.SDLC_CONFIG = cfgPath;
 

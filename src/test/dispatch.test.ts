@@ -31,7 +31,7 @@ if (prompt.includes("READ-ONLY")) {
 const cfgPath = join(dir, "config.json");
 const writeCfg = (behaviour: string) =>
   writeFileSync(cfgPath, JSON.stringify({
-    default_platform: "fake",
+    default_platform: "fake", require_model: false,
     platforms: { fake: { command: process.execPath, args: [fake, "{prompt_file}", behaviour], prompt_via: "file" } },
   }));
 process.env.SDLC_CONFIG = cfgPath;
@@ -151,7 +151,7 @@ test("extractArtifact: markers, fences and raw text", async () => {
 
 test("projectConfig matches a repo regardless of slash and drive-letter spelling", async () => {
   const { projectConfig } = await import("../config/config.js");
-  writeFileSync(cfgPath, JSON.stringify({ default_platform: "fake", platforms: {}, projects: { "D:/work/Spell": { model: "m1" } } }));
+  writeFileSync(cfgPath, JSON.stringify({ default_platform: "fake", require_model: false, platforms: {}, projects: { "D:/work/Spell": { model: "m1" } } }));
   assert.equal(projectConfig("d:/work/Spell/")?.model, "m1");
   assert.equal(projectConfig("D:" + String.fromCharCode(92) + "work" + String.fromCharCode(92) + "Spell")?.model, "m1");
   assert.equal(projectConfig("D:/work/Other"), undefined);
@@ -159,7 +159,7 @@ test("projectConfig matches a repo regardless of slash and drive-letter spelling
 
 function writeCfgWorkspace(ws: string, behaviour: string) {
   writeFileSync(cfgPath, JSON.stringify({
-    default_platform: "fake",
+    default_platform: "fake", require_model: false,
     platforms: { fake: { command: process.execPath, args: [fake, "{prompt_file}", behaviour], prompt_via: "file" } },
     projects: { [ws]: { child_repos: ["api", "web", "missing"], test_command: "npm run t", branch_pattern: "wk/{key}", model: "m-ws", slug: "ws-slug" } },
   }));
@@ -244,7 +244,7 @@ test("completedArtifact hands a finished analysis document to the workflow serve
 
 const writeGuardCfg = (behaviour: string, extra: Record<string, unknown> = {}) =>
   writeFileSync(cfgPath, JSON.stringify({
-    default_platform: "fake",
+    default_platform: "fake", require_model: false,
     platforms: { fake: { command: process.execPath, args: [fake, "{prompt_file}", behaviour], prompt_via: "file" } },
     ...extra,
   }));

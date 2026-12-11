@@ -20,6 +20,7 @@ switch (cmd) {
   case "ui": await (await import("./commands/ui.js")).uiCommand(argv.slice(1)); break;
   case "repos": (await import("./commands/settings.js")).reposCommand(argv.slice(1)); break;
   case "model": (await import("./commands/settings.js")).modelCommand(argv.slice(1)); break;
+  case "groups": (await import("./commands/settings.js")).groupsCommand(argv.slice(1)); break;
   case "branch": (await import("./commands/settings.js")).branchCommand(argv.slice(1)); break;
   case "tickets": (await import("./commands/settings.js")).ticketsCommand(argv.slice(1)); break;
   case "config": (await import("./commands/settings.js")).configCommand(argv.slice(1)); break;

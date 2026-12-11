@@ -2,19 +2,34 @@ import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { addProject, updateSetting, setFeatures, PROJECT_SETTINGS } from "../../config/config-edit.js";
+import { addProject, updateSetting, setFeatures, setModelGroup, checkModelGroup, PROJECT_SETTINGS } from "../../config/config-edit.js";
 import { loadConfig, projectConfig, featureState, ticketSource, MODEL_ROLES, type ModelRole } from "../../config/config.js";
 import { BUILTIN_PLATFORM_IDS } from "../../config/builtin-platforms.js";
 import { detectTestCommand } from "../../dispatch/runner.js";
+import { resolveExe } from "../../dispatch/process.js";
 import { detectAuditCommand } from "../../dispatch/security.js";
 import { detectCiChecks, type GhRunner } from "../../workflow/ci-detect.js";
 import { terminalPrompter, type Prompter } from "../prompt.js";
 import { fwd, optionOf } from "../args.js";
 
 interface Change { label: string; from: string; to: string; apply: () => void }
-export interface SetupDeps { prompt: Prompter; gh?: GhRunner; log?: (s: string) => void; cwd?: string; runCli?: (args: string[]) => number }
+export interface SetupDeps { prompt: Prompter; detect?: (platformId: string) => boolean; gh?: GhRunner; log?: (s: string) => void; cwd?: string; runCli?: (args: string[]) => number }
 
 const show = (v: unknown) => (v === undefined || v === null || v === "" ? "(not set)" : Array.isArray(v) ? v.join(", ") || "(not set)" : String(v));
+
+const PLATFORM_COMMANDS: Record<string, string> = { claude: "claude", cursor: "cursor-agent", copilot: "copilot" };
+const DEFAULT_GROUP_MODELS: Record<ModelRole, string> = { triage: "claude-haiku-5-5", analysis: "claude-sonnet-5-5", coding: "claude-sonnet-5-5", test: "claude-sonnet-5-5", review: "claude-sonnet-5-5" };
+const SUGGESTED_PLATFORMS = ["claude", "cursor"];
+
+function platformInstalled(id: string): boolean {
+  const cmd = PLATFORM_COMMANDS[id];
+  if (!cmd) return false;
+  const exe = resolveExe(cmd);
+  const r = spawnSync(exe, ["--version"], { timeout: 15_000, shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(exe), stdio: "ignore" });
+  return r.status === 0;
+}
+
+const hasGlobalDefaults = (cfg: ReturnType<typeof loadConfig>) => Object.keys(cfg.model_groups ?? {}).length > 0 || MODEL_ROLES.some((r) => (cfg as any)[r]?.model_group || (cfg as any)[r]?.platform || (cfg as any)[r]?.model);
 
 export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied: number; cancelled: boolean }> {
   const { prompt: p } = deps;
@@ -38,14 +53,46 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
     changes.push({ label, from: show(from), to: show(to), apply: () => { updateSetting(root, key, Array.isArray(to) ? to.join(",") : to); } });
   };
 
+  let usesGroups = Object.keys(cfg.model_groups ?? {}).length > 0;
+  if (!hasGlobalDefaults(cfg)) {
+    log("\nFirst, the default models (once per machine, for every repo)");
+    log("  A model group lists the same kind of model on several platforms. A session tries the first member; if it hits a usage limit, the next one takes over. Each kind of work (triage, analysis, coding, test, review) gets a group of its own name.");
+    if (await p.confirm("Set up default model groups now?", true)) {
+      const installed = SUGGESTED_PLATFORMS.filter((id) => (deps.detect ?? platformInstalled)(id));
+      log(installed.length ? `  Found on this machine: ${installed.join(", ")}.` : "  Neither claude nor cursor-agent was found on this machine; type the members yourself.");
+      const chosen: string[] = [];
+      for (const role of MODEL_ROLES) {
+        const suggestion = installed.map((id) => `${id}:${DEFAULT_GROUP_MODELS[role]}`).join(",");
+        let members: string[] = [];
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const typed = await p.ask(`Group for ${role}: platform:model members in the order to try, comma separated (type none to skip)`, suggestion);
+          if (!typed || typed === "none") break;
+          const specs = typed.split(",").map((s) => s.trim()).filter(Boolean);
+          try { checkModelGroup(role, specs, cfg); members = specs; break; } catch (e: any) { log(`  ${e.message}`); }
+        }
+        if (!members.length) continue;
+        chosen.push(role);
+        changes.push({ label: `model group ${role}`, from: "(none)", to: members.join(" -> "), apply: () => { setModelGroup(role, members); } });
+        changes.push({ label: `${role}.model_group`, from: "(none)", to: role, apply: () => { updateSetting(undefined, `${role}.model_group`, role); } });
+      }
+      if (chosen.length) {
+        usesGroups = true;
+        log("  Every worker session needs a model: one with none is refused (require_model, on by default), so nothing runs on an unexpected CLI default.");
+      }
+    }
+  }
+
   log("\nStep 1 of 5: the AI that does the work");
   const builtin: string[] = [...BUILTIN_PLATFORM_IDS];
   const ids = [...builtin, ...Object.keys(cfg.platforms ?? {}).filter((k) => !builtin.includes(k))];
   const dp = cfg.default_platform;
   log(`  Every kind of work runs on the default platform (${dp}, model ${cfg.platforms?.[dp]?.model ?? "its CLI default"}) unless you customize it. Customize only what needs another platform or a stronger model.`);
   const platformNow = own()?.platform;
-  const repoPlatform = await p.choose("Which AI platform should do the work on this repo?", ids.map((v) => ({ value: v, label: v, help: v === dp ? "the default" : undefined })), platformNow ?? dp);
-  if (repoPlatform !== (platformNow ?? dp)) set("platform", "platform", platformNow ?? `${dp} (default)`, repoPlatform);
+  if (usesGroups) log("  Model groups are set, so each kind of work already knows its platforms. A platform chosen for the whole repo would override them, so it is not asked; override one kind of work below instead.");
+  else {
+    const repoPlatform = await p.choose("Which AI platform should do the work on this repo?", ids.map((v) => ({ value: v, label: v, help: v === dp ? "the default" : undefined })), platformNow ?? dp);
+    if (repoPlatform !== (platformNow ?? dp)) set("platform", "platform", platformNow ?? `${dp} (default)`, repoPlatform);
+  }
   const ROLE_HELP: Record<ModelRole, string> = {
     triage: "triage (measures a ticket against the repo; a small model is fine)",
     analysis: "analysis (requirement, design, plan, bug analysis; a strong model pays off here)",

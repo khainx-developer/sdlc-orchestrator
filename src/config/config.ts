@@ -43,6 +43,24 @@ export interface HookDef {
 export interface RoleConfig {
   platform?: string | null;
   model?: string | null;
+  model_group?: string | null;
+}
+
+export interface GroupMember {
+  platform: string;
+  model?: string;
+}
+
+export const GROUP_STRATEGIES = ["sequence", "rotate"] as const;
+export type GroupStrategy = (typeof GROUP_STRATEGIES)[number];
+export type GroupDef = GroupMember[] | { strategy?: GroupStrategy; members: GroupMember[] };
+export interface ResolvedGroup { name: string; members: GroupMember[]; strategy: GroupStrategy }
+
+export function normalizeGroup(name: string, def: GroupDef | undefined): ResolvedGroup | undefined {
+  if (!def) return undefined;
+  const members = Array.isArray(def) ? def : def.members;
+  if (!members?.length) return undefined;
+  return { name, members, strategy: !Array.isArray(def) && def.strategy === "rotate" ? "rotate" : "sequence" };
 }
 
 export interface PlatformOverride {
@@ -52,6 +70,7 @@ export interface PlatformOverride {
   prompt_via?: "stdin" | "arg" | "file";
   model?: string;
   loads_repo_instructions?: boolean;
+  limit_patterns?: string[];
 }
 
 export interface AutopilotConfig {
@@ -80,6 +99,7 @@ export interface OrchestratorConfig {
     redact_secrets?: boolean;
     budget?: BudgetConfig;
     restrictions?: RestrictionsConfig;
+    require_model?: boolean;
     repo_instructions_max_chars?: number;
     knowledge_in_prompts?: boolean;
     worktree?: boolean;
@@ -122,6 +142,7 @@ export interface OrchestratorConfig {
   redact_extra?: string[];
   budget?: BudgetConfig;
   restrictions?: RestrictionsConfig;
+  require_model?: boolean;
   hooks?: HookDef[];
   features?: FeaturesConfig;
   triage?: RoleConfig;
@@ -139,6 +160,7 @@ export interface OrchestratorConfig {
   autopilot?: AutopilotConfig;
   shared_dir?: string;
   platforms: Record<string, PlatformOverride>;
+  model_groups?: Record<string, GroupDef>;
   dispatch_timeout_minutes: number;
   dispatch_retention_days?: number;
   skills_dir?: string;
@@ -190,8 +212,10 @@ export function childRepos(root: string): string[] {
 
 export const MODEL_ROLES = ["triage", "analysis", "coding", "test", "review"] as const;
 export type ModelRole = (typeof MODEL_ROLES)[number];
+export const GROUP_ROLES = ["triage", "analysis", "coding", "test", "review"] as const;
+export type GroupRole = (typeof GROUP_ROLES)[number];
 
-function layerValue(e: any, role: ModelRole, field: "platform" | "model"): string | null | undefined {
+function layerValue(e: any, role: ModelRole, field: "platform" | "model" | "model_group"): string | null | undefined {
   const nested = e?.[role]?.[field];
   if (nested !== undefined) return nested;
   const flat = e?.[`${role}_${field}`];
@@ -214,6 +238,38 @@ export function roleModel(root: string, role: ModelRole): string | undefined {
   const own = layerValue(projectConfig(root), role, "model");
   if (own !== undefined) return own || undefined;
   return layerValue(loadConfig(), role, "model") || undefined;
+}
+
+export function roleGroup(root: string, role: ModelRole): ResolvedGroup | undefined {
+  const cfg = loadConfig();
+  const repo = projectConfig(root);
+  const repoGroup = layerValue(repo, role, "model_group");
+  const repoOwnsRole = layerValue(repo, role, "platform") !== undefined || layerValue(repo, role, "model") !== undefined || (role !== "review" && !!repo?.platform);
+  const name = repoGroup !== undefined ? repoGroup : repoOwnsRole ? undefined : layerValue(cfg, role, "model_group");
+  if (!name) return undefined;
+  const group = normalizeGroup(name, cfg.model_groups?.[name]);
+  if (!group) throw new Error(`${role} uses model group '${name}', which is not defined (sdlc-orchestrator groups list)`);
+  return group;
+}
+
+export function roleGroups(root: string): Partial<Record<GroupRole, ResolvedGroup>> {
+  const out: Partial<Record<GroupRole, ResolvedGroup>> = {};
+  for (const r of GROUP_ROLES) { const g = roleGroup(root, r); if (g) out[r] = g; }
+  return out;
+}
+
+export function rolesWithoutModel(root: string): ModelRole[] {
+  const cfg = loadConfig();
+  const models = roleModels(root);
+  return MODEL_ROLES.filter((r) => {
+    try { if (roleGroup(root, r)) return false; } catch { return false; }
+    if (models[r].model) return false;
+    return !cfg.platforms?.[rolePlatform(root, r) ?? cfg.default_platform]?.model;
+  });
+}
+
+export function requireModel(root: string): boolean {
+  return (projectConfig(root)?.require_model ?? loadConfig().require_model) !== false;
 }
 
 export function modelFor(root: string, role: ModelRole, explicit?: string | null, opts: { retry?: boolean } = {}): string | undefined {

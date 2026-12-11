@@ -14,7 +14,7 @@ writeFileSync(slow, `import { writeFileSync } from "node:fs"; writeFileSync("mad
 const repo = join(dir, "repo");
 mkdirSync(repo);
 const cfgPath = join(dir, "config.json");
-const setCfg = (project: object) => writeFileSync(cfgPath, JSON.stringify({ default_platform: "slow", platforms: { slow: { command: process.execPath, args: [slow], prompt_via: "file" } }, projects: { [repo]: project } }));
+const setCfg = (project: object) => writeFileSync(cfgPath, JSON.stringify({ default_platform: "slow", require_model: false, platforms: { slow: { command: process.execPath, args: [slow], prompt_via: "file" } }, projects: { [repo]: project } }));
 process.env.SDLC_CONFIG = cfgPath;
 setCfg({});
 
@@ -142,7 +142,7 @@ test("sparse worktree checks out only the allowlist and the plan's folders; a fu
 test("a session that writes outside the sparse set widens the checkout instead of failing, even with scope_check=fail", async () => {
   const coder = join(dir, "sparse-coder.mjs");
   writeFileSync(coder, `import { writeFileSync, mkdirSync } from "node:fs"; mkdirSync("delta", { recursive: true }); writeFileSync("delta/new.txt", "n"); writeFileSync("beta/ok.txt", "o"); console.log("done");`);
-  writeFileSync(cfgPath, JSON.stringify({ default_platform: "sc", platforms: { sc: { command: process.execPath, args: [coder], prompt_via: "file" } }, projects: { [repo]: { worktree: true, worktree_sparse: true, scope_check: "fail" } } }));
+  writeFileSync(cfgPath, JSON.stringify({ default_platform: "sc", require_model: false, platforms: { sc: { command: process.execPath, args: [coder], prompt_via: "file" } }, projects: { [repo]: { worktree: true, worktree_sparse: true, scope_check: "fail" } } }));
   const d = await prepareWorkDir(repo, "story/sp2", "T-sp2", null, ["beta/"]);
   assert.equal(existsSync(join(d, "delta", "f0.txt")), false);
   const m = await wait((await startAgentDispatch({ kind: "coding", task_id: "T-sp2", platformId: "sc", branch: "story/sp2", workDir: d, targetFiles: ["beta/"], req: { projectRoot: repo, extraReadRoots: [], prompt: "x" } })).dispatch_id);

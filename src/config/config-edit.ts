@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { dataDir, normRoot } from "../shared/paths.js";
 import { BUILTIN_PLATFORM_IDS } from "./builtin-platforms.js";
-import { TICKET_SOURCES, HOOK_EVENTS, FEATURE_OPTIONS, FEATURE_NEEDS, MODEL_ROLES, type HookDef, type HookEvent, type FeatureOption } from "./config.js";
+import { TICKET_SOURCES, HOOK_EVENTS, FEATURE_OPTIONS, FEATURE_NEEDS, MODEL_ROLES, GROUP_ROLES, GROUP_STRATEGIES, normalizeGroup, type GroupMember, type GroupDef, type GroupStrategy, type ResolvedGroup, type HookDef, type HookEvent, type FeatureOption } from "./config.js";
 
 
 type Kind = "ticket_source" | "string" | "boolean" | "number" | "string[]" | "platform" | "scope_check" | "branch_pattern";
@@ -27,6 +27,7 @@ export const PROJECT_SETTINGS: Record<string, Spec & { global?: boolean }> = {
   typecheck_command: { kind: "string", help: "typecheck command run before the AI code review (none = skip; default: detected)" },
   dependency_audit_command: { kind: "string", help: "dependency audit run before the AI review (none = skip; default: detected from the lock file: npm audit, pnpm audit, pip-audit, dotnet list package --vulnerable, govulncheck)" },
   static_analysis_command: { kind: "string", help: "static analysis run before the AI review, e.g. semgrep --config auto --error or bandit -r . (default: none; a non-zero exit fails the pre-review)" },
+  require_model: { kind: "boolean", global: true, help: "refuse a worker session that has no model set (no role model_group, role model, repo model or platform model) instead of letting the AI CLI pick its own default (default true; false allows the CLI default)" },
   tests_first: { kind: "boolean", global: true, help: "write failing tests in a separate session first and freeze them" },
   scope_check: { kind: "scope_check", global: true, help: "off | warn | fail: files touched outside the plan's scope" },
   shape_check: { kind: "scope_check", global: true, help: "off | warn | fail: built-in scan of added C# lines for forbidden shapes (throw ex;, async void, .Result, empty catch, string-built SQL), run before the AI review (default fail)" },
@@ -61,6 +62,7 @@ export const AUTOPILOT_SETTINGS: Record<string, Spec> = {
 export const ROLE_SETTINGS: Record<string, string> = Object.fromEntries(MODEL_ROLES.flatMap((r) => [
   [`${r}.platform`, `platform for ${r} sessions (default: default_platform); 'default' = default_platform`],
   [`${r}.model`, `model for ${r} sessions, as that platform's CLI expects it; 'default' = no ${r} model (the repo's model, then the platform's)`],
+  ...((GROUP_ROLES as readonly string[]).includes(r) ? [[`${r}.model_group`, `model group for ${r} sessions: its members are tried in order, moving to the next when one hits a usage limit (define groups with: sdlc-orchestrator groups add); 'default' = no group`]] : []),
 ]));
 
 function clearNested(holder: any, key: string) {
@@ -131,6 +133,62 @@ function coerce(key: string, spec: Spec, raw: unknown, cfg: any): unknown {
   }
 }
 
+const GROUP_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
+
+function parseMember(spec: string, cfg: any): GroupMember {
+  const i = spec.indexOf(":");
+  const platform = (i < 0 ? spec : spec.slice(0, i)).trim();
+  const model = i < 0 ? "" : spec.slice(i + 1).trim();
+  coerce("member", { kind: "platform", help: "" }, platform, cfg);
+  return model ? { platform, model } : { platform };
+}
+
+export function checkModelGroup(name: string, memberSpecs: string[], cfg: any = readRawConfig()): GroupMember[] {
+  if (!GROUP_NAME.test(name ?? "")) throw new Error("group name: 1-40 letters, digits, . _ or -, starting with a letter or digit");
+  const known = new Set<string>([...BUILTIN_PLATFORM_IDS, ...Object.keys(cfg.platforms ?? {})]);
+  if (known.has(name)) throw new Error(`'${name}' is a platform id; a group needs a different name`);
+  if (!memberSpecs.length) throw new Error("a group needs at least one member: <platform>[:<model>]");
+  const members = memberSpecs.map((m) => parseMember(m, cfg));
+  const seen = new Set<string>();
+  for (const m of members) {
+    const k = `${m.platform}:${m.model ?? ""}`;
+    if (seen.has(k)) throw new Error(`member '${k}' appears twice`);
+    seen.add(k);
+  }
+  return members;
+}
+
+export function setModelGroup(name: string, memberSpecs: string[], strategy: GroupStrategy = "sequence"): { name: string; members: GroupMember[]; strategy: GroupStrategy; replaced: boolean } {
+  if (!(GROUP_STRATEGIES as readonly string[]).includes(strategy)) throw new Error(`strategy '${strategy}' unknown (${GROUP_STRATEGIES.join(" or ")})`);
+  const cfg = readRawConfig();
+  const members = checkModelGroup(name, memberSpecs, cfg);
+  const replaced = !!cfg.model_groups?.[name];
+  const def: GroupDef = strategy === "rotate" ? { strategy, members } : members;
+  cfg.model_groups = { ...(cfg.model_groups ?? {}), [name]: def };
+  writeRawConfig(cfg);
+  return { name, members, strategy, replaced };
+}
+
+function usesGroup(holder: any, name: string): string[] {
+  return GROUP_ROLES.filter((r) => holder?.[r]?.model_group === name);
+}
+
+export function removeModelGroup(name: string): { name: string; removed: boolean } {
+  const cfg = readRawConfig();
+  if (!cfg.model_groups?.[name]) return { name, removed: false };
+  const users = [...usesGroup(cfg, name).map((r) => `global ${r}`), ...Object.entries<any>(cfg.projects ?? {}).flatMap(([k, v]) => usesGroup(v, name).map((r) => `${k} ${r}`))];
+  if (users.length) throw new Error(`group '${name}' is still used by: ${users.join(", ")}. Unset those first (config unset <role>.model_group)`);
+  delete cfg.model_groups[name];
+  if (!Object.keys(cfg.model_groups).length) delete cfg.model_groups;
+  writeRawConfig(cfg);
+  return { name, removed: true };
+}
+
+export function listModelGroups(): Record<string, ResolvedGroup> {
+  const raw: Record<string, GroupDef> = readRawConfig().model_groups ?? {};
+  return Object.fromEntries(Object.entries(raw).flatMap(([n, d]) => { const g = normalizeGroup(n, d); return g ? [[n, g]] : []; }));
+}
+
 export function addProject(root: string, opts: { requireExists?: boolean } = {}): { project_root: string; added: boolean } {
   const abs = resolve(root);
   if (opts.requireExists !== false && !existsSync(abs)) throw new Error(`not found: ${normRoot(abs)}`);
@@ -179,9 +237,10 @@ export function updateSetting(root: string | undefined, key: string, value: unkn
     writeRawConfig(cfg);
     return { scope: "global", key, value: cfg.autopilot?.[ap[1]] ?? null, unset };
   }
-  const rs = /^(triage|analysis|coding|test|review)\.(platform|model)$/.exec(key);
+  const rs = /^(triage|analysis|coding|test|review)\.(platform|model|model_group)$/.exec(key);
   if (rs) {
     const [, role, field] = rs;
+    if (field === "model_group" && !(GROUP_ROLES as readonly string[]).includes(role)) throw new Error(`${key}: model groups are not supported for the ${role} role (supported: ${GROUP_ROLES.join(", ")})`);
     let holder: any = cfg;
     let scope = "global";
     if (root) {
@@ -194,6 +253,7 @@ export function updateSetting(root: string | undefined, key: string, value: unkn
     } else {
       const text = typeof value === "string" ? value.trim() : value;
       const reset = text === "default" || text === "null";
+      if (field === "model_group" && !reset && !cfg.model_groups?.[String(text)]) throw new Error(`${key}: no model group named '${text}' (define it first: sdlc-orchestrator groups add ${text} <platform>[:<model>]...; defined: ${Object.keys(cfg.model_groups ?? {}).join(", ") || "none"})`);
       const v = reset ? null : coerce(key, { kind: field === "platform" ? "platform" : "string", help: "" }, value, cfg);
       holder[role] = { ...(holder[role] ?? {}), [field]: v };
     }
@@ -339,6 +399,7 @@ export function describeConfig(root?: string) {
   const want = root ? projectKey(cfg, root) : undefined;
   const projects = Object.fromEntries(Object.entries<any>(cfg.projects ?? {}).filter(([k]) => !want || k === want));
   if (cfg.autopilot) global.autopilot = cfg.autopilot;
+  if (cfg.model_groups && Object.keys(cfg.model_groups).length) global.model_groups = cfg.model_groups;
   if (cfg.hooks?.length) global.hooks = cfg.hooks;
   if (cfg.features && Object.keys(cfg.features).length) global.features = cfg.features;
   return { global, platforms, projects, autopilot_settings: Object.fromEntries(Object.entries(AUTOPILOT_SETTINGS).map(([k, v]) => [`autopilot.${k}`, v.help])), project_settings: { ...Object.fromEntries(Object.entries(PROJECT_SETTINGS).map(([k, v]) => [k, v.help])), ...ROLE_SETTINGS } };

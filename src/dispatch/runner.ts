@@ -3,8 +3,8 @@ import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import { join, extname, dirname, relative } from "node:path";
-import { dispatchDir, metaFile, readDispatchMeta, type DispatchMeta } from "../stores/dispatch-store.js";
-import { loadConfig, projectConfig, repoSettings, redactSettings } from "../config/config.js";
+import { dispatchDir, metaFile, readDispatchMeta, type DispatchMeta, type RotationAttempt } from "../stores/dispatch-store.js";
+import { loadConfig, projectConfig, repoSettings, redactSettings, requireModel } from "../config/config.js";
 import { budgetStatus } from "../stores/budget.js";
 import { redactForRepo, scanFilesForSecrets } from "../config/redact.js";
 import { restrictionsFor } from "../config/restrictions.js";
@@ -13,7 +13,7 @@ import { trustCopilotFolder } from "./copilot-trust.js";
 import { resolveExe, killTree, checkProcess, processStartTimeAsync } from "./process.js";
 import { runE2eCommand } from "./e2e-run.js";
 import { checkHooks, fireHooks } from "../workflow/hooks.js";
-import { promptAccessRequest, resolvePlatform, type DispatchRequest } from "./platforms.js";
+import { promptAccessRequest, resolvePlatform, detectLimit, type DispatchRequest } from "./platforms.js";
 import { verifyAnalysis, codingResult, verifyCoding, verifyTestAuthoring, verifyE2e } from "./verify.js";
 import { porcelainPath, fingerprintFile, hashFiles, touchedSince, snapshotFrozen, classifyTestRun } from "./guards.js";
 
@@ -71,7 +71,7 @@ export async function ensureBranch(cwd: string, branch: string, base?: string | 
   else await git(cwd, "checkout", "-b", branch);
 }
 
-interface StartArgs {
+export interface StartArgs {
   kind: "analysis" | "coding" | "test-authoring" | "e2e";
   task_id: string;
   platformId: string;
@@ -88,6 +88,30 @@ interface StartArgs {
   workDir?: string;
   overrideBudget?: boolean;
   repoInstructions?: DispatchMeta["repo_instructions"];
+  modelSource?: string;
+  alternates?: (() => StartArgs)[];
+  rotatedFrom?: RotationAttempt[];
+}
+
+async function rotateOnLimit(a: StartArgs, meta: DispatchMeta, code: number | null): Promise<void> {
+  if (meta.status !== "failed" || code === 0 || meta.error?.startsWith("timed out")) return;
+  const { override } = resolvePlatform(a.platformId, loadConfig().platforms);
+  if (!detectLimit(meta.output ?? "", meta.stderr_tail ?? "", override)) return;
+  meta.rate_limited = true;
+  const next = a.alternates?.[0];
+  if (!next) return;
+  const touched = meta.files_touched ?? [];
+  if (a.kind !== "analysis" && touched.length) {
+    meta.rotation_skipped = `the session hit a limit after changing ${touched.length} file(s); not rotating automatically, so the next member does not build on partial work (${touched.slice(0, 5).join(", ")})`;
+    return;
+  }
+  try {
+    const attempt: RotationAttempt = { dispatch_id: meta.dispatch_id, platform: meta.platform, model: meta.model, reason: "usage or rate limit" };
+    const started = await startAgentDispatch({ ...next(), alternates: a.alternates!.slice(1), rotatedFrom: [...(a.rotatedFrom ?? []), attempt] });
+    meta.superseded_by = started.dispatch_id;
+  } catch (e: any) {
+    meta.rotation_error = `could not start the next group member: ${e.message}`;
+  }
 }
 
 export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
@@ -95,6 +119,10 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   if (!a.overrideBudget) {
     const b = budgetStatus(a.task_id, a.req.projectRoot);
     if (b?.exceeded && b.action === "block") throw new Error(`${b.message} Ask the human whether to continue; to go ahead pass override_budget=true, or raise the budget in config.json.`);
+  }
+  const { override: platformOverride } = resolvePlatform(a.platformId, cfg.platforms);
+  if (requireModel(a.req.projectRoot) && !(a.req.model ?? platformOverride.model)) {
+    throw new Error(`no model is set for this ${a.kind} session on ${a.platformId}, and require_model is on, so the CLI default is not allowed. Set one: config set <role>.model_group <group> (groups add ...) or config set <role>.model <name> [--repo <path>], or name a model on the call. To allow the CLI default, turn require_model off.`);
   }
   checkHooks("pre_dispatch", { project_root: a.req.projectRoot, task_id: a.task_id, stage: a.kind, platform: a.platformId });
   const redaction = redactForRepo(a.req.projectRoot, a.req.prompt);
@@ -130,8 +158,9 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   const meta: DispatchMeta = {
     dispatch_id: id, kind: a.kind, task_id: a.task_id, platform: platform.id, project_root: cfgRoot,
     status: "in-flight", started_at: new Date().toISOString(), skill_version: a.skill_version, branch: a.branch,
-    worktree: a.workDir, prompt_chars: a.req.prompt.length, repo_instructions: a.repoInstructions, model: a.req.model ?? override.model,
+    worktree: a.workDir, prompt_chars: a.req.prompt.length, repo_instructions: a.repoInstructions, model: a.req.model ?? override.model, model_source: a.req.model ? (a.modelSource ?? "set") : override.model ? `platforms.${platform.id}.model` : "CLI default",
   };
+  if (a.rotatedFrom?.length) meta.rotated_from = a.rotatedFrom;
   if (redaction && Object.keys(redaction.counts).length) meta.redacted = redaction.counts;
   if (inv.restrictions && (inv.restrictions.applied.length || inv.restrictions.not_enforced.length)) meta.restrictions = inv.restrictions;
   if (frozenSnapshot) { meta.frozen_files = a.frozenFiles; meta.frozen_backup = join(dispatchDir(id), "frozen"); }
@@ -195,6 +224,7 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
       Object.assign(meta, { e2e_command: a.e2eCommand, e2e_passed: r.passed, e2e_exit_code: r.exit_code, e2e_output: r.output });
     }
     meta.status = code === 0 && !meta.error && !meta.read_only_violation && !meta.frozen_test_violation && meta.scope_check !== "fail" ? "completed" : "failed";
+    await rotateOnLimit(a, meta, code);
     save(meta);
     void fireHooks("post_dispatch", { project_root: cfgRoot, task_id: a.task_id, stage: a.kind, dispatch_id: id, platform: platform.id, status: meta.status, exit_code: code });
     running.delete(id); // only now: until the final status is saved, a poll must not mistake this live record for a lost process
@@ -247,19 +277,21 @@ export function startTestDispatch(task_id: string, root: string, command: string
 
 const running = new Map<string, { meta: DispatchMeta; pid?: number }>();
 
-export function cancelDispatch(id: string, reason = "cancelled by user"): DispatchMeta {
-  const m = readDispatchMeta(id);
+export function cancelDispatch(requested: string, reason = "cancelled by user"): DispatchMeta {
+  const m = readDispatchMeta(requested);
+  const id = m.dispatch_id;
   if (m.status !== "in-flight") return m;
   const live = running.get(id);
-  if (live) { live.meta.error = reason; killTree(live.pid); return getDispatch(id); } // the close handler finishes the record
+  if (live) { live.meta.error = reason; killTree(live.pid); return getDispatch(m.dispatch_id); } // the close handler finishes the record
   const who = m.pid ? checkProcess(m.pid, m.pid_started_at) : "dead";
   if (who === "alive") killTree(m.pid);
   m.status = "failed"; m.error = reason; m.finished_at = new Date().toISOString(); save(m);
   return m;
 }
 
-export function getDispatch(id: string): DispatchMeta {
-  const m = readDispatchMeta(id);
+export function getDispatch(requested: string): DispatchMeta {
+  const m = readDispatchMeta(requested);
+  const id = m.dispatch_id;
   if (m.status === "in-flight" && m.pid && !running.has(id)) { // sessions this process started finish via their own close handler
     const who = checkProcess(m.pid, m.pid_started_at);
     if (who !== "alive") { // owning process is gone and never wrote a result (e.g. the server restarted mid-run), or its pid now belongs to another process

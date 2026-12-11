@@ -1,7 +1,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fwd, readRawConfig } from "../args.js";
-import { branchName, DEFAULT_BRANCH_PATTERN, roleModels, rolePlatform, MODEL_ROLES } from "../../config/config.js";
+import { branchName, DEFAULT_BRANCH_PATTERN, roleModels, rolePlatform, roleGroup, MODEL_ROLES } from "../../config/config.js";
 import * as ce from "../../config/config-edit.js";
 
 export function reposCommand(a: string[]): void {
@@ -39,9 +39,16 @@ export function modelCommand(a: string[]): void {
       console.log(`${k}: ${v?.model ?? `(platform default, ${platformOf(v)}: ${cfg.platforms?.[platformOf(v)]?.model ?? "CLI default"})`}`);
       const roles = roleModels(k);
       for (const r of MODEL_ROLES) {
+        const group = roleGroup(k, r);
+        if (group) { console.log(`  ${r.padEnd(9)} group ${group.name}${group.strategy === "rotate" ? " (rotate)" : ""}: ${group.members.map((m) => `${m.platform}${m.model ? `:${m.model}` : ""}`).join(group.strategy === "rotate" ? " | " : " -> ")}`); continue; }
         const plat = rolePlatform(k, r) ?? cfg.default_platform;
-        console.log(`  ${r.padEnd(9)} ${plat}: ${roles[r].model ?? `${cfg.platforms?.[plat]?.model ?? "CLI default"} (platform model)`}  [${roles[r].from}]`);
+        console.log(`  ${r.padEnd(9)} ${plat}: ${roles[r].model ?? (cfg.platforms?.[plat]?.model ? `${cfg.platforms[plat].model} (platform model)` : "NO MODEL SET: the CLI picks its own default")}  [${roles[r].from}]`);
       }
+    }
+    const groups = ce.listModelGroups();
+    if (Object.keys(groups).length) {
+      console.log("model groups (groups list):");
+      for (const [n, ms] of Object.entries(groups)) console.log(`  ${n}: ${ms.members.map((m) => `${m.platform}${m.model ? `:${m.model}` : ""}`).join(ms.strategy === "rotate" ? " | " : " -> ")}${ms.strategy === "rotate" ? " (rotate)" : ""}`);
     }
     console.log("Set a role with: config set <role>.platform <id> --repo <path>  and  config set <role>.model <name> --repo <path>   (roles: " + MODEL_ROLES.join(", ") + "; 'default' resets one; a role left unset uses the repo model, then the platform's). retry_model, when set, is used by a coding session that retries after failed tests.");
     return;
@@ -147,4 +154,23 @@ export function configCommand(a: string[]): void {
     else if (sub === "unset" && pos.length === 1) { const r = ce.updateSetting(repo, pos[0], null); console.log(`${r.scope}: ${r.key} unset`); }
     else { console.error("usage: config show [--repo <path>] | add-project <path> | remove-project <path> | set <key> <value> [--repo <path>] | unset <key> [--repo <path>]"); process.exit(1); }
   } catch (e: any) { console.error(`error: ${e.message}`); process.exit(1); }
+}
+
+export function groupsCommand(a: string[]): void {
+  const [sub, ...rest] = a;
+  const fail = (m: string): never => { console.error(m); process.exit(1); };
+  try {
+    if (sub === "list") {
+      const groups = ce.listModelGroups();
+      const names = Object.keys(groups);
+      if (!names.length) console.log("(no model groups; add one: groups add <name> <platform>[:<model>]...)");
+      for (const n of names) console.log(`${n}: ${groups[n].members.map((m) => `${m.platform}${m.model ? `:${m.model}` : ""}`).join(groups[n].strategy === "rotate" ? " | " : " -> ")}${groups[n].strategy === "rotate" ? "   (rotate: each dispatch starts at the next member)" : ""}`);
+    } else if (sub === "add" && rest.filter((x) => x !== "--rotate").length >= 2) {
+      const r = ce.setModelGroup(rest[0], rest.slice(1).filter((x) => x !== "--rotate"), rest.includes("--rotate") ? "rotate" : "sequence");
+      console.log(`${r.replaced ? "replaced" : "added"} group ${r.name}${r.strategy === "rotate" ? " (rotate)" : ""}: ${r.members.map((m) => `${m.platform}${m.model ? `:${m.model}` : ""}`).join(r.strategy === "rotate" ? " | " : " -> ")}. Use it with: config set <role>.model_group ${r.name} [--repo <path>]. Reload your tool so the servers reread config.json.`);
+    } else if (sub === "remove" && rest.length === 1) {
+      const r = ce.removeModelGroup(rest[0]);
+      console.log(r.removed ? `removed group ${r.name}` : `no group named ${r.name}`);
+    } else fail("usage: groups list | add <name> <platform>[:<model>]... [--rotate] | remove <name>");
+  } catch (e: any) { fail(`error: ${e.message}`); }
 }

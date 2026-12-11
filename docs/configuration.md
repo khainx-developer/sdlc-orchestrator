@@ -86,6 +86,31 @@ Here ProjectA codes and writes tests on Cursor (`default_platform`), and analyse
 
 Set one for a repo with `config set coding_model <name> --repo <path>`, or for every repo without `--repo`; a repo's own value wins. The model that a session starts with is the first of: the `model` named on the dispatch call, the role's model (repo, then global), the repo's `model`, the platform's model (`platforms.<id>.model`), then the AI CLI's own default. A role with nothing set therefore behaves as before. Model names are the ones the platform's CLI expects, and a role's model is used on whichever platform that role is routed to (`analysis_platform`, `coding_platform`, `review_platform`), so set the platform and the model together. `model show --repo <path>` lists what each role uses and where that comes from. The review's independence check counts a different `review_model` as a different reviewer.
 
+**Model groups: one name for the same model on several platforms.** If the same model is reachable through more than one CLI (for example Claude Code, Cursor and Copilot), define a group once and point roles at it. The members are tried in order:
+
+```json
+"model_groups": {
+  "claude-haiku": [
+    { "platform": "claude",  "model": "haiku" },
+    { "platform": "cursor",  "model": "claude-4.5-haiku" },
+    { "platform": "copilot", "model": "claude-haiku-4.5" }
+  ]
+},
+"triage": { "model_group": "claude-haiku" }
+```
+
+- Define with `groups add <name> <platform>[:<model>]...` (a member without a model uses the platform's own). A group name cannot be a platform id. List and remove with `groups list` and `groups remove`; a group still used by a role cannot be removed.
+- **Order.** By default a group is a `sequence`: every dispatch starts at the first member and moves on only when a member hits a limit. With `groups add <name> ... --rotate` the group is written as `{ "strategy": "rotate", "members": [...] }` and each new dispatch starts at the next member (first, second, third, first again...), then falls through the rest in order on a limit. That spreads load across platforms, but the same task can run on a different platform each time. The position is kept in `group-cursors.json` in the data folder; a call that names its own `platform` or `model` does not move it, and a group of one keeps no state. For the review role the independence order still comes first.
+- Use with `config set <role>.model_group <name>` (per repo with `--repo`, or global) for `triage`, `analysis`, `coding`, `test` and `review`. A repo's own role group beats the global one; a platform or model set on the repo's role, or the repo's `platform`, beats a global group; `default` turns a group off. A `platform` or `model` named on a single dispatch call also skips the group. With a group, `retry_model` is not used.
+- Nothing is checked before a session starts: the first member runs. If it fails with a usage or rate-limit message (nonzero exit and a limit phrase in its last output; extend the phrases per platform with `platforms.<id>.limit_patterns`, a list of regular expressions), the server starts a new dispatch on the next member with the same request. `get_dispatch_result` on the original id follows to the newest one and lists the members that hit a limit in `rotated_from`. Each member is tried once; if all hit a limit the last dispatch fails with `rate_limited`.
+- Review: the reviewer is the first member that is independent of the coder (a different platform, or a different model on the same platform); a member that is not independent is used only when no member is. A limit rotates only among members of the same independence, so what the review reports about independence stays true.
+- Analysis sessions are always rotated. A coding, test-authoring or e2e session is rotated only when it changed no file before the limit; otherwise it fails with `rate_limited` and `rotation_skipped`, so the next member never builds on partial work, and the human decides.
+- A rotated dispatch runs under the next member's platform rules: for example Cursor does not enforce read-only analysis or deny rules (the dispatch result's `restrictions.not_enforced` says so). Keep such a member out of a group when that matters. No cooldown is remembered: each new dispatch starts again from the first member.
+
+**Knowing which model ran.** Every dispatch result has `model` and `model_source`: where the model came from (`named on the call`, `model group '<name>'`, `role (repo)`, `role (global)`, `repo model`, `retry_model`, `platforms.<id>.model`) or `CLI default`, which means none was set and the AI CLI chose its own. `get_repo_settings` lists `roles_without_model`, the roles that would run that way, and `model show` marks them `NO MODEL SET`. A CLI default can change with the user's own CLI settings, so the agent tells the human before dispatching for such a role.
+
+**`require_model`.** On by default: a worker session that resolves to no model is refused, with a message saying how to set one, so nothing ever runs on the AI CLI's own default model. `config set require_model false` (global, or per repo with `--repo`; a repo's value wins) allows the CLI default again. A group member written without a model (`cursor` alone) counts as no model. A custom platform with its own `platforms.<id>.model` counts as having one.
+
 **Independent review.** After the tests pass, the orchestrator can offer one extra read-only session that reviews the task branch's diff against `main` (or `base_branch`) and judges it against the requirement and plan: see [workflow.md](workflow.md). Like every other role it runs on `default_platform` unless you set `review.platform` (nested or flat `review_platform`); nothing is picked automatically. It says whether it really was independent of the coder (a different platform or model), so set a different `review.platform` or `review.model` when you want a real second opinion. To choose the reviewer yourself:
 ```json
 { "review_platform": "claude", "projects": { "D:/work/ProjectA": { "review_platform": "cursor" } } }
@@ -145,6 +170,7 @@ Existing databases are upgraded when the workflow server next opens them, with n
 | Step | Asks about |
 |---|---|
 | Repo | The path (default: this folder). Warns if it has no `.git`. Registers it if it is new |
+| First run only | When the machine has no `model_groups` and no global role settings, it offers default model groups: one per kind of work, named after it, with `claude` and `cursor` members (only those found on the machine; the models are suggestions you can edit, `none` skips a role). It writes each group and sets the role's `model_group` to it. Once groups exist the repo-wide platform question is skipped, because a repo `platform` beats a global role group. Not asked again on a machine that already has groups or roles |
 | 1. The AI | Shows the default platform and model, then optionally a platform and a model per kind of work (the agent roles above: triage, analysis, coding, test, review). A role left alone uses `default_platform` and that platform's model; answering `default` clears a role you set earlier. It writes the nested `<role>.platform` and `<role>.model`, never a repo-wide platform or model |
 | 2. Tests | The test command: shows the detected one and asks you to confirm or type another |
 | 3. Coding checks | `tests_first`, `scope_check`, `worktree` (and its setup command) |

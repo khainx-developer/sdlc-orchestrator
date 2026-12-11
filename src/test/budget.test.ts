@@ -12,7 +12,7 @@ const fake = join(dir, "fake-ai.mjs");
 writeFileSync(fake, `console.log("<<<ARTIFACT\\n# Requirement: x\\nARTIFACT>>>");`);
 const cfgPath = join(dir, "config.json");
 const repo = join(dir, "repo");
-const writeCfg = (extra: object = {}) => writeFileSync(cfgPath, JSON.stringify({ default_platform: "fake", platforms: { fake: { command: process.execPath, args: [fake], prompt_via: "stdin" } }, ...extra }));
+const writeCfg = (extra: object = {}) => writeFileSync(cfgPath, JSON.stringify({ default_platform: "fake", require_model: false, platforms: { fake: { command: process.execPath, args: [fake], prompt_via: "stdin" } }, ...extra }));
 process.env.SDLC_CONFIG = cfgPath;
 writeCfg();
 mkdirSync(repo);

@@ -161,12 +161,12 @@ export interface ReviewChoice {
   coded_by: { platform: string; model?: string } | null;
 }
 
-export function chooseReviewer(a: { taskId: string; projectRoot: string; explicit?: string; model?: string; fallback: string }): ReviewChoice {
+export function chooseReviewer(a: { taskId: string; projectRoot: string; explicit?: string; model?: string; fallback: string; via?: string }): ReviewChoice {
   const coded = latestDispatch(a.taskId, "coding");
   const coded_by = coded ? { platform: coded.platform, model: coded.model } : null;
   const configured = rolePlatform(a.projectRoot, "review");
   const platform = a.explicit ?? configured ?? a.fallback;
-  const via = a.explicit ? "named on the call" : configured ? "the review role in config.json" : "the default platform";
+  const via = a.via ?? (a.explicit ? "named on the call" : configured ? "the review role in config.json" : "the default platform");
   if (!coded) return { platform, independent: false, coded_by, reason: `No finished coding dispatch is recorded for this task, so independence cannot be checked. Reviewing on ${platform} (${via}).` };
   const otherPlatform = platform !== coded.platform;
   const otherModel = !!a.model && !!coded.model && a.model !== coded.model;

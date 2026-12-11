@@ -18,7 +18,7 @@ const repo = join(dir, "repo");
 mkdirSync(repo);
 const cfgPath = join(dir, "config.json");
 const setCfg = (project: object, extra: object = {}) => writeFileSync(cfgPath, JSON.stringify({
-  default_platform: "good", ...extra,
+  default_platform: "good", require_model: false, ...extra,
   platforms: { good: { command: process.execPath, args: [goodSession], prompt_via: "file" }, bad: { command: process.execPath, args: [badSession], prompt_via: "file" } },
   projects: { [repo]: project },
 }));

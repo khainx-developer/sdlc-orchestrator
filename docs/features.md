@@ -11,6 +11,7 @@
 - **Tests first (optional)** with the tests frozen, a **scope check** against the plan, and **wrong-spec handling** that sends a task back instead of patching around it.
 - **Test, retry, review** with capped retries, then flagged for a human.
 - **Any AI platform** (Copilot CLI, Claude Code, Cursor, or a custom command) for the chat and for the workers, chosen independently, with the model settable per platform or per repo.
+- **Model groups:** one name for the same model on several platforms; a role set to a group moves to the next member when one hits a usage limit, and an analysis session (or a write session that changed nothing yet) is restarted there automatically ([configuration.md](configuration.md#model-groups-one-name-for-the-same-model-on-several-platforms)).
 - **Read-only enforced twice** for analysis: by the platform CLI where possible and by a git check afterwards.
 - **Memory:** durable team notes (learnings), the repo's own instruction files, and full-text search over past decisions.
 - **Resilience:** double-dispatch guard, lost-process detection (also when the pid was reused), cancel, timeout, live elapsed time and last output, daily backups, automatic pruning of old session folders.

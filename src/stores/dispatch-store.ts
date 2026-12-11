@@ -18,6 +18,7 @@ export interface DispatchMeta {
   task_id: string;
   platform: string;
   model?: string;
+  model_source?: string;
   project_root: string;
   status: "in-flight" | "completed" | "failed";
   pid?: number;
@@ -68,6 +69,18 @@ export interface DispatchMeta {
   e2e_exit_code?: number | null;
   e2e_output?: string;
   verdict?: "red" | "vacuous" | "broken";
+  rate_limited?: boolean;
+  superseded_by?: string;
+  rotated_from?: RotationAttempt[];
+  rotation_skipped?: string;
+  rotation_error?: string;
+}
+
+export interface RotationAttempt {
+  dispatch_id: string;
+  platform: string;
+  model?: string;
+  reason: string;
 }
 
 export function frozenFilesFrom(task_id: string, dispatch_id: string): string[] {
@@ -79,6 +92,12 @@ export function frozenFilesFrom(task_id: string, dispatch_id: string): string[] 
   return m.frozen_files;
 }
 
+export function readDispatchRecord(id: string): DispatchMeta {
+  if (!/^d_[0-9a-f]{8}$/.test(id)) throw new Error("invalid dispatch_id");
+  if (!existsSync(metaFile(id))) throw new Error(`unknown dispatch_id '${id}'`);
+  return JSON.parse(readFileSync(metaFile(id), "utf8"));
+}
+
 export function dispatchesSince(since: string, taskIds: string[]): DispatchMeta[] {
   const root = join(dataDir(), "dispatches");
   if (!existsSync(root) || !taskIds.length) return [];
@@ -86,7 +105,7 @@ export function dispatchesSince(since: string, taskIds: string[]): DispatchMeta[
   const out: DispatchMeta[] = [];
   for (const id of readdirSync(root)) {
     try {
-      const m = readDispatchMeta(id);
+      const m = readDispatchRecord(id);
       if (want.has(m.task_id) && m.started_at >= since) out.push(m);
     } catch { /* unreadable folder */ }
   }
@@ -99,7 +118,7 @@ export function latestDispatch(task_id: string, kind: DispatchMeta["kind"]): Dis
   let best: DispatchMeta | null = null;
   for (const id of readdirSync(root)) {
     try {
-      const m = readDispatchMeta(id);
+      const m = readDispatchRecord(id);
       if (m.task_id !== task_id || m.kind !== kind || m.status === "in-flight") continue;
       if (!best || (m.finished_at ?? "") > (best.finished_at ?? "")) best = m;
     } catch { /* unreadable folder */ }
@@ -107,10 +126,12 @@ export function latestDispatch(task_id: string, kind: DispatchMeta["kind"]): Dis
   return best;
 }
 
+const MAX_ROTATIONS = 10;
+
 export function readDispatchMeta(id: string): DispatchMeta {
-  if (!/^d_[0-9a-f]{8}$/.test(id)) throw new Error("invalid dispatch_id");
-  if (!existsSync(metaFile(id))) throw new Error(`unknown dispatch_id '${id}'`);
-  return JSON.parse(readFileSync(metaFile(id), "utf8"));
+  let m = readDispatchRecord(id);
+  for (let i = 0; i < MAX_ROTATIONS && m.superseded_by && existsSync(metaFile(m.superseded_by)); i++) m = readDispatchRecord(m.superseded_by);
+  return m;
 }
 
 export function completedArtifact(task_id: string, dispatch_id: string): { content: string; skill_version?: string; platform: string } {
@@ -130,7 +151,7 @@ export function pruneDispatches(days: number, dryRun = false): { removed: string
   const cutoff = Date.now() - days * 86_400_000;
   for (const id of readdirSync(root)) {
     try {
-      const m = readDispatchMeta(id);
+      const m = readDispatchRecord(id);
       const t = Date.parse(m.finished_at ?? "") || 0;
       if (m.status === "in-flight" || !t || t > cutoff) { kept++; continue; }
       if (!dryRun) rmSync(dispatchDir(id), { recursive: true, force: true });

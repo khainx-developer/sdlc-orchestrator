@@ -12,7 +12,7 @@ mkdirSync(process.env.SDLC_DATA_DIR);
 const slow = join(dir, "slow-coder.mjs");
 writeFileSync(slow, `await new Promise((r) => setTimeout(r, 1500)); console.log("done");`);
 const cfgPath = join(dir, "config.json");
-writeFileSync(cfgPath, JSON.stringify({ default_platform: "slow", platforms: { slow: { command: process.execPath, args: [slow], prompt_via: "file" } } }));
+writeFileSync(cfgPath, JSON.stringify({ default_platform: "slow", require_model: false, platforms: { slow: { command: process.execPath, args: [slow], prompt_via: "file" } } }));
 process.env.SDLC_CONFIG = cfgPath;
 
 const repo = join(dir, "repo");

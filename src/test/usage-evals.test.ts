@@ -16,7 +16,7 @@ console.log("<<<ARTIFACT\\n" + answer + "\\nARTIFACT>>>");
 `);
 const answerFile = join(dir, "answer.md");
 const cfgPath = join(dir, "config.json");
-writeFileSync(cfgPath, JSON.stringify({ default_platform: "fake", platforms: { fake: { command: process.execPath, args: [fake, answerFile], prompt_via: "file" } } }));
+writeFileSync(cfgPath, JSON.stringify({ default_platform: "fake", require_model: false, platforms: { fake: { command: process.execPath, args: [fake, answerFile], prompt_via: "file" } } }));
 process.env.SDLC_CONFIG = cfgPath;
 
 const repo = join(dir, "repo");
@@ -175,7 +175,7 @@ console.log("<<<ARTIFACT\\n" + answer + "\\nARTIFACT>>>");
 `);
   writeFileSync(join(dir, "good.md"), good);
   writeFileSync(join(dir, "bad.md"), "# Requirement: x\n");
-  writeFileSync(cfgPath, JSON.stringify({ default_platform: "fake", platforms: { fake: { command: process.execPath, args: [flip], prompt_via: "file" } } }));
+  writeFileSync(cfgPath, JSON.stringify({ default_platform: "fake", require_model: false, platforms: { fake: { command: process.execPath, args: [flip], prompt_via: "file" } } }));
   const run = await runEvals([REQ], { platform: "fake", pollMs: 50, repeat: 4 });
   assert.equal(run.results.length, 4);
   assert.deepEqual(run.flaky, [{ case: "requirement-retry", passed: 2, runs: 4 }]);

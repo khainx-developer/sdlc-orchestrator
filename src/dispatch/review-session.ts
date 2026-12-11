@@ -1,14 +1,14 @@
 import { dependencyChanges } from "./security.js";
 import { coverageLines } from "../workflow/test-levels.js";
-import { projectConfig, repoSettings, roleModel, featureState } from "../config/config.js";
+import { projectConfig, repoSettings, roleModel, roleGroup, featureState, } from "../config/config.js";
 import { recordReviewStarted } from "../stores/review-outcomes.js";
-import { branchDiff, chooseReviewer, reviewInstructions, relatedFiles, extractAcceptanceCriteria } from "./review.js";
+import { branchDiff, chooseReviewer, type ReviewChoice, reviewInstructions, relatedFiles, extractAcceptanceCriteria } from "./review.js";
 import { runPrecheck } from "./precheck.js";
 import { analysisPrompt, loadSkill, bundledSkillsDir } from "./prompt.js";
 import { loadConfig } from "../config/config.js";
 import { existingWorktree } from "./checkout.js";
-import { startAgentDispatch } from "./runner.js";
-import { pickPlatform, sessionContext } from "./context.js";
+import { startAgentDispatch, type StartArgs } from "./runner.js";
+import { pickPlatform, sessionContext, modelSource, orderedMembers, type PlannedMember } from "./context.js";
 import { requireGitRepo } from "./target.js";
 
 export interface StartReviewArgs {
@@ -46,17 +46,29 @@ ${pre.report}`,
   const testLevels = featureState(a.project_root, "test_levels").on ? coverageLines(a.context, criteria) : [];
   const dependencies = await dependencyChanges(workDir ?? a.project_root, diff.base, a.branch);
   const reviewModel = a.model ?? roleModel(a.project_root, "review");
-  const choice = chooseReviewer({ taskId: a.task_id, projectRoot: a.project_root, explicit: a.platform, model: reviewModel, fallback: pickPlatform("analysis", a.project_root, undefined, "review") });
+  const fallback = pickPlatform("analysis", a.project_root, undefined, "review");
+  const group = a.platform || a.model ? undefined : roleGroup(a.project_root, "review");
+  const candidates: { mem: PlannedMember; choice: ReviewChoice }[] = group
+    ? orderedMembers(group).map((m) => ({ mem: { ...m, source: `model group '${group.name}'` } as PlannedMember, choice: chooseReviewer({ taskId: a.task_id, projectRoot: a.project_root, explicit: m.platform, model: m.model, fallback, via: `the review model group '${group.name}'` }) }))
+    : (() => { const choice = chooseReviewer({ taskId: a.task_id, projectRoot: a.project_root, explicit: a.platform, model: reviewModel, fallback }); return [{ mem: { platform: choice.platform, model: reviewModel }, choice }]; })();
+  const ordered = [...candidates.filter((c) => c.choice.independent), ...candidates.filter((c) => !c.choice.independent)];
+  const plan = ordered.filter((c) => c.choice.independent === ordered[0].choice.independent);
   const roots = a.additional_read_roots ?? [];
-  const ctx = sessionContext({ projectRoot: a.project_root, platformId: choice.platform, extraReadRoots: roots, withRepoInstructions: true });
-  const model = reviewModel ?? (choice.platform === choice.coded_by?.platform ? projectConfig(a.project_root)?.model : undefined);
-  const m = await startAgentDispatch({
-    kind: "analysis", overrideBudget: a.override_budget, task_id: a.task_id, platformId: choice.platform, skill_version: skill.version, repos: ctx.repos, repoInstructions: ctx.repoInstructionsMode,
-    req: {
-      projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model,
-      prompt: analysisPrompt({ skill: "code-review", skillBody: skill.body, instructions: reviewInstructions({ context: a.context, branch: a.branch, diff, criteria, related, precheck: pre?.report, dependencies, testLevels }), projectRoot: a.project_root, readRoots: roots, learnings: ctx.learnings, knowledge: ctx.knowledge, repoInstructions: ctx.repoInstructions }),
-    },
-  });
+  const build = ({ mem, choice }: { mem: PlannedMember; choice: ReviewChoice }): StartArgs => {
+    const ctx = sessionContext({ projectRoot: a.project_root, platformId: mem.platform, extraReadRoots: roots, withRepoInstructions: true });
+    const model = mem.model ?? (mem.platform === choice.coded_by?.platform ? projectConfig(a.project_root)?.model : undefined);
+    return {
+      kind: "analysis", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, skill_version: skill.version, repos: ctx.repos, repoInstructions: ctx.repoInstructionsMode,
+      req: {
+        projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model,
+        prompt: analysisPrompt({ skill: "code-review", skillBody: skill.body, instructions: reviewInstructions({ context: a.context, branch: a.branch, diff, criteria, related, precheck: pre?.report, dependencies, testLevels }), projectRoot: a.project_root, readRoots: roots, learnings: ctx.learnings, knowledge: ctx.knowledge, repoInstructions: ctx.repoInstructions }),
+      },
+    };
+  };
+  const choice = plan[0].choice;
+  const first = build(plan[0]);
+  const model = first.req.model;
+  const m = await startAgentDispatch({ ...first, alternates: plan.slice(1).map((c) => () => build(c)) });
   recordReviewStarted({ task_id: a.task_id, dispatch_id: m.dispatch_id, project_root: a.project_root, platform: m.platform, model, independent: choice.independent });
   return {
     dispatch_id: m.dispatch_id, platform: m.platform, skill_version: skill.version, status: m.status,

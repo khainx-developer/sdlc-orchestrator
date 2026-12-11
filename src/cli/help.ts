@@ -27,6 +27,7 @@ sdlc-orchestrator repos list | add <path>... | remove <path>...   manage registe
 sdlc-orchestrator model show [--repo <path>]                        AI model per repo and per role (a role's model beats the repo's, which beats the platform's; a one-off model on a dispatch beats all)
 sdlc-orchestrator model set <name> --repo <path>                   model name as the repo's AI CLI expects it
 sdlc-orchestrator model reset --repo <path>
+sdlc-orchestrator groups list | add <name> <platform>[:<model>]... [--rotate] | remove <name>   model groups: one name for the same model on several platforms; a role set with config set <role>.model_group <name> tries the members in order and moves to the next when one hits a usage limit; with --rotate each new dispatch starts at the next member instead of the first
 sdlc-orchestrator branch show [--repo <path>]                      branch naming pattern in effect (default story/{key})
 sdlc-orchestrator branch set <pattern> [--repo <path>]             e.g. feature/{key}; without --repo sets the global pattern
 sdlc-orchestrator branch reset [--repo <path>]                     back to the default (or the global pattern, for a repo)
@@ -37,7 +38,7 @@ sdlc-orchestrator config show [--repo <path>]                      everything co
 sdlc-orchestrator config add-project <path>                        register a repo
 sdlc-orchestrator config remove-project <path>
 sdlc-orchestrator config set <key> <value> [--repo <path>]         without --repo: a global setting. Keys: platform, analysis_platform, coding_platform,
-                                                                   review_platform, model, <role>.platform, <role>.model (role = triage|analysis|coding|test|review; 'default' resets one), triage_model, analysis_model, coding_model, test_model, review_model, retry_model, branch_pattern, test_command, lint_command, typecheck_command, dependency_audit_command, static_analysis_command, tests_first, scope_check, shape_check,
+                                                                   review_platform, model, <role>.platform, <role>.model, <role>.model_group (role = triage|analysis|coding|test|review; 'default' resets one), triage_model, analysis_model, coding_model, test_model, review_model, retry_model, branch_pattern, test_command, lint_command, typecheck_command, dependency_audit_command, static_analysis_command, tests_first, scope_check, shape_check,
                                                                    scope_allow, redact_secrets, e2e_command, e2e_paths, ci_required_checks, pr_feedback_authors, worktree, worktree_setup (repo); default_platform,
                                                                    dispatch_timeout_minutes (global); platforms.<id>.model (global);
                                                                    autopilot.platform|agent|command|interval_seconds|tick_timeout_minutes|max_concurrent_turns (global)

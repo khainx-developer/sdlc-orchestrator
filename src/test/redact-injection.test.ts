@@ -16,7 +16,7 @@ writeFileSync(${JSON.stringify(seen)}, readFileSync(process.argv[2], "utf8"));
 console.log("<<<ARTIFACT\\n# Requirement: x\\nARTIFACT>>>");
 `);
 const cfgPath = join(dir, "config.json");
-const writeCfg = (extra: object = {}) => writeFileSync(cfgPath, JSON.stringify({ default_platform: "fake", platforms: { fake: { command: process.execPath, args: [fake, "{prompt_file}"], prompt_via: "file" } }, ...extra }));
+const writeCfg = (extra: object = {}) => writeFileSync(cfgPath, JSON.stringify({ default_platform: "fake", require_model: false, platforms: { fake: { command: process.execPath, args: [fake, "{prompt_file}"], prompt_via: "file" } }, ...extra }));
 writeCfg();
 process.env.SDLC_CONFIG = cfgPath;
 

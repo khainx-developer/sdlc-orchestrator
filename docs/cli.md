@@ -8,6 +8,7 @@ Every `sdlc-orchestrator` command and setting. `sdlc-orchestrator --help` prints
 
 | Step | What it asks |
 |---|---|
+| First run only | On a machine with no model groups or global roles, the wizard offers default model groups, one per kind of work and named after it (members: claude and cursor-agent when found on the machine, e.g. `claude:claude-haiku-5-5`, `cursor:claude-haiku-5-5`), and points each global role at its group. It then skips the per-repo platform question, since a repo-wide platform would override the groups |
 | 1. AI and model | Optionally, a platform and a model per kind of work (triage, analysis, coding, test, review). A role left alone uses `default_platform` and that platform's model; `default` clears a role you set earlier |
 | 2. Tests | The test command (it offers the one it detected) |
 | 3. Coding checks | Tests first, what to do about files outside the plan, a git worktree per task, a static analysis command (the dependency audit is detected from the lock file) |
@@ -38,6 +39,10 @@ sdlc-orchestrator config set coding_model <cheaper-model> --repo D:/work/Project
 sdlc-orchestrator config set analysis.platform claude --repo D:/work/ProjectA          # nested form: a platform and model per role (triage, analysis, coding, test, review)
 sdlc-orchestrator config set analysis.model claude-sonnet-5-5 --repo D:/work/ProjectA  # 'default' instead of a value means: use the default platform / no role model
 sdlc-orchestrator model show --repo D:/work/ProjectA                  # what each role uses, and where it comes from
+sdlc-orchestrator groups add claude-haiku claude:haiku cursor:claude-4.5-haiku copilot:claude-haiku-4.5   # one model, three platforms
+sdlc-orchestrator config set triage.model_group claude-haiku --repo D:/work/ProjectA   # triage runs the members in order, moving on at a usage limit
+sdlc-orchestrator groups add spread claude:claude-haiku-5-5 cursor:claude-haiku-5-5 --rotate   # each dispatch starts at the next member
+sdlc-orchestrator groups list | groups remove <name>
 
 # how tests run
 sdlc-orchestrator config set test_command "dotnet test App.sln" --repo D:/work/ProjectA
@@ -85,7 +90,7 @@ evals     check | run [--case name] [--platform p] [--model m] [--repeat N]
 knowledge claims | repair | check-module | freshness      (checks of knowledge pages against the code they cite)
 ```
 
-`sdlc-orchestrator --help` has the full text. Settings keys for `config set`: `<role>.platform` and `<role>.model` (role: `triage`, `analysis`, `coding`, `test`, `review`; `default` resets one; per repo, or global without `--repo`), `platform`, `analysis_platform`, `coding_platform`, `review_platform`, `model`, `triage_model`, `analysis_model`, `coding_model`, `test_model`, `review_model`, `retry_model`, `branch_pattern`, `ticket_source` (also `tickets set`), `test_command`, `dependency_audit_command`, `static_analysis_command`, `tests_first`, `scope_check`, `scope_allow`, `redact_secrets`, `e2e_command`, `e2e_paths`, `worktree`, `worktree_setup` (per repo, or global without `--repo`); `ci_required_checks`, `pr_feedback_authors` (per repo only); `default_platform`, `dispatch_timeout_minutes`, `dispatch_retention_days`, `platforms.<id>.model`, `autopilot.platform`, `autopilot.agent`, `autopilot.command`, `autopilot.interval_seconds`, `autopilot.tick_timeout_minutes` (global only).
+`sdlc-orchestrator --help` has the full text. Settings keys for `config set`: `<role>.platform` and `<role>.model` (role: `triage`, `analysis`, `coding`, `test`, `review`; `<role>.model_group`, see [configuration.md](configuration.md#model-groups-one-name-for-the-same-model-on-several-platforms); `default` resets one; per repo, or global without `--repo`), `platform`, `analysis_platform`, `coding_platform`, `review_platform`, `model`, `triage_model`, `analysis_model`, `coding_model`, `test_model`, `review_model`, `retry_model`, `branch_pattern`, `ticket_source` (also `tickets set`), `test_command`, `dependency_audit_command`, `static_analysis_command`, `tests_first`, `scope_check`, `scope_allow`, `redact_secrets`, `require_model`, `e2e_command`, `e2e_paths`, `worktree`, `worktree_setup` (per repo, or global without `--repo`); `ci_required_checks`, `pr_feedback_authors` (per repo only); `default_platform`, `dispatch_timeout_minutes`, `dispatch_retention_days`, `platforms.<id>.model`, `autopilot.platform`, `autopilot.agent`, `autopilot.command`, `autopilot.interval_seconds`, `autopilot.tick_timeout_minutes` (global only).
 
 What `install` writes (copilot-cli and cursor never modify the repo; `--repo` only updates the orchestrator's config):
 
