@@ -525,3 +525,118 @@ test("F8 criteria and the app url are redacted in the stored record and the resu
   assert.match(done.verify?.criteria[0] ?? "", /REDACTED/);
   writeCfg();
 });
+
+async function freePort() {
+  const probe = createServer();
+  await new Promise<void>((r) => probe.listen(0, "127.0.0.1", r));
+  const port = (probe.address() as AddressInfo).port;
+  await new Promise((r) => probe.close(r));
+  return port;
+}
+
+const appScript = join(dir, "app-late.mjs");
+writeFileSync(appScript, `
+import { createServer } from "node:http";
+import { writeFileSync } from "node:fs";
+writeFileSync(process.argv[3], JSON.stringify({ pid: process.pid }));
+createServer((q, r) => r.end("ok")).listen(Number(process.argv[2]), "127.0.0.1");
+if (process.argv[4]) setTimeout(() => writeFileSync(process.argv[4], "late"), 600);
+setInterval(() => {}, 1000);
+`);
+
+async function withApp(tag: string, lateFile?: string) {
+  const port = await freePort();
+  const info = join(dir, `app-${tag}.json`);
+  const late = lateFile ? ` "${lateFile}"` : "";
+  writeCfg({ verify_url: `http://127.0.0.1:${port}`, verify_start_command: `"${process.execPath}" "${appScript}" ${port} "${info}"${late}` });
+  return { port, info, pid: () => JSON.parse(readFileSync(info, "utf8")).pid as number };
+}
+
+test("F4 start command writes after readiness: compared before the stop, so a repo file it writes fails the session and an ignored one does not", async () => {
+  mkdirSync(join(repo, ".git", "info"), { recursive: true });
+  writeFileSync(join(repo, ".git", "info", "exclude"), "ignored.log\n");
+  const ignored = join(repo, "ignored.log");
+  const app = await withApp("ignored", ignored);
+  const ok = await begin("sleep", { SDLC_TEST_SLEEP: "1500" }, { readyTimeoutMs: 15_000 });
+  const done = await settle(ok.dispatch_id);
+  assert.equal(done.status, "completed", done.error);
+  assert.equal(await gone(app.pid()), true);
+  rmFile(ignored);
+  const tracked = join(repo, "late.txt");
+  const app2 = await withApp("late", tracked);
+  const bad = await begin("sleep", { SDLC_TEST_SLEEP: "1500" }, { readyTimeoutMs: 15_000 });
+  const failed = await settle(bad.dispatch_id);
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.scope_check, "fail");
+  assert.ok(failed.scope_violation?.some((p) => p.endsWith("late.txt")));
+  assert.equal(await gone(app2.pid()), true);
+  rmFile(tracked);
+  writeCfg();
+});
+
+function rmFile(f: string) {
+  execFileSync(process.execPath, ["-e", `require("fs").rmSync(${JSON.stringify(f)}, { force: true })`]);
+}
+
+test("F6 cancelDispatch stops the start command", async () => {
+  const app = await withApp("cancel");
+  const r = await begin("handover", {}, { readyTimeoutMs: 15_000 });
+  await until(r.dispatch_id, "waiting_for_developer");
+  const pid = app.pid();
+  assert.equal(alive(pid), true);
+  cancelDispatch(r.dispatch_id);
+  assert.equal(await gone(pid), true, "the start command is gone after cancel");
+  await settle(r.dispatch_id);
+  writeCfg();
+});
+
+test("F6 a failed prepare stops the start command", async () => {
+  const app = await withApp("prep");
+  const port = await freePort();
+  writeCfg({ verify_url: `http://127.0.0.1:${port}`, verify_start_command: `"${process.execPath}" "${appScript}" ${app.port} "${app.info}"` });
+  await assert.rejects(begin("ok", {}, { readyTimeoutMs: 1500 }), /did not answer/);
+  assert.equal(await gone(app.pid()), true);
+  writeCfg();
+});
+
+test("F6 a deadline enforced on read by another process stops the start command", async () => {
+  const app = await withApp("deadline");
+  const r = await begin("handover", {}, { readyTimeoutMs: 15_000, intervalMs: 600_000 });
+  await until(r.dispatch_id, "waiting_for_developer");
+  const pid = app.pid();
+  assert.equal(typeof readVerifyState(r.dispatch_id)?.start_pid, "number", "the record names the start command");
+  const { updateVerifyState } = await import("../stores/verify-state.js");
+  updateVerifyState(r.dispatch_id, (s) => { s.handovers[0].requested_at = new Date(Date.now() - 3 * 3600_000).toISOString(); });
+  const script = `const r = await import(${JSON.stringify(new URL("../dispatch/runner.js", import.meta.url).href)}); const m = r.getDispatch(${JSON.stringify(r.dispatch_id)}); console.log(m.status);`;
+  const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, SDLC_DATA_DIR: data }, encoding: "utf8" }).trim();
+  assert.equal(out, "failed");
+  assert.equal(readVerifyState(r.dispatch_id)?.start_pid, undefined, "the record no longer names the stopped process");
+  assert.equal(await gone(pid), true);
+  await settle(r.dispatch_id);
+  writeCfg();
+});
+
+test("F2 handover re-call without a number: a same-reason request just after done returns that handover, a later one opens a new handover", async () => {
+  const { pollHandover } = await import("../mcp/dispatch/verify-worker-tools.js");
+  const r = await begin("sleep", { SDLC_TEST_SLEEP: "6000" });
+  await untilFile(join(r.marks, "env.json"));
+  const key = readKeyFromMarks(r.marks);
+  const session = { id: r.dispatch_id, key };
+  const first = await pollHandover(session, { reason: "log in" }, 150);
+  assert.deepEqual(first, { still_waiting: true, handover: 1 });
+  signalHandoverDone(r.dispatch_id, "developer");
+  const again = await pollHandover(session, { reason: "log in" }, 150);
+  assert.equal((again as { state?: string }).state, "done");
+  assert.equal(again.handover, 1);
+  assert.equal(readVerifyState(r.dispatch_id)?.handovers.length, 1);
+  const other = await pollHandover(session, { reason: "enter the code" }, 100);
+  assert.deepEqual(other, { still_waiting: true, handover: 2 });
+  assert.throws(() => requestHandover(r.dispatch_id, key, "a third thing"), /already open/);
+  signalHandoverDone(r.dispatch_id, "developer");
+  const { updateVerifyState } = await import("../stores/verify-state.js");
+  updateVerifyState(r.dispatch_id, (s) => { s.handovers[1].done_at = new Date(Date.now() - 10 * 60_000).toISOString(); });
+  assert.equal(requestHandover(r.dispatch_id, key, "enter the code").handover, 3);
+  assert.equal(readVerifyState(r.dispatch_id)?.handovers.length, 3);
+  cancelDispatch(r.dispatch_id);
+  await settle(r.dispatch_id);
+});

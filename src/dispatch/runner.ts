@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import { join, extname, dirname, relative } from "node:path";
 import { dispatchDir, metaFile, readDispatchMeta, isRunning, type DispatchMeta } from "../stores/dispatch-store.js";
-import { readVerifyState, effectiveStatus, expiredDeadline, openHandover } from "../stores/verify-state.js";
+import { readVerifyState, updateVerifyState, effectiveStatus, expiredDeadline, openHandover } from "../stores/verify-state.js";
 import { workClock, type WorkClock } from "./work-clock.js";
 import { loadConfig, projectConfig, repoSettings, redactSettings } from "../config/config.js";
 import { budgetStatus } from "../stores/budget.js";
@@ -290,6 +290,16 @@ export function startTestDispatch(task_id: string, root: string, command: string
 
 const running = new Map<string, { meta: DispatchMeta; pid?: number }>();
 
+export function stopStartCommand(id: string) {
+  let state = null;
+  try { state = readVerifyState(id); } catch { return; }
+  const pid = state?.start_pid;
+  if (!pid) return;
+  try { updateVerifyState(id, (s) => { delete s.start_pid; delete s.start_pid_started_at; }); } catch { /* the kill below still runs */ }
+  if (process.platform === "win32") { if (checkProcess(pid, state?.start_pid_started_at) === "alive") killTree(pid); return; }
+  try { process.kill(-pid, "SIGKILL"); } catch { killTree(pid); }
+}
+
 export function cancelDispatch(id: string, reason = "cancelled by user"): DispatchMeta {
   const m = readDispatchMeta(id);
   if (!isRunning(m.status)) return m;
@@ -298,6 +308,7 @@ export function cancelDispatch(id: string, reason = "cancelled by user"): Dispat
   const who = m.pid ? checkProcess(m.pid, m.pid_started_at) : "dead";
   if (who === "alive") killTree(m.pid);
   m.status = "failed"; m.error = reason; m.finished_at = new Date().toISOString(); save(m);
+  if (m.kind === "verify") stopStartCommand(id);
   return m;
 }
 
@@ -309,6 +320,7 @@ export function getDispatch(id: string): DispatchMeta {
       m.status = "failed";
       m.error = who === "reused" ? `process lost: pid ${m.pid} now belongs to a different process (the pid was reused), so the session is gone` : "process lost: dispatch server restarted or child died before reporting";
       m.finished_at = new Date().toISOString(); save(m);
+      if (m.kind === "verify") stopStartCommand(id);
     }
   }
   if (m.kind === "verify" && isRunning(m.status)) overlayVerify(m, id);
@@ -333,6 +345,7 @@ function overlayVerify(m: DispatchMeta, id: string) {
     if (live) { live.meta.error = m.error; return; }
     m.finished_at = new Date().toISOString();
     save(m);
+    stopStartCommand(id);
     return;
   }
   m.status = effectiveStatus(m, state);

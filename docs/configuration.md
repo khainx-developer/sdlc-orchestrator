@@ -124,7 +124,7 @@ Three checks on the implementation stage. They are enforced by the dispatch serv
 | Key | Meaning | Default |
 |---|---|---|
 | `verify_url` | The address the session opens. Required | none |
-| `verify_start_command` | Optional command that starts the app. It runs in the task's checkout and is stopped when the session ends | none |
+| `verify_start_command` | Optional command that starts the app. It runs in the task's checkout and is stopped on every way a session ends. It should write only to gitignored paths or the data dir: a repo file it changes after the app is ready fails the scope check ([security](security.md)) | none |
 | `verify_headed` | `true` opens a visible browser window, so you can finish a login yourself. `false` is headless | `true` |
 | `verify_handover_timeout` | Minutes an open handover or pause may last before the session ends as failed. Any number above 0 | `30` |
 

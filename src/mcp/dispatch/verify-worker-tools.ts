@@ -23,7 +23,7 @@ export function registerVerifyWorkerTools(server: McpServer): void {
 
   server.tool(
     "verify_request_handover",
-    "Ask the developer to do a manual step you cannot do (a login, an MFA code, a captcha). Give a short reason. Blocks up to 50 seconds: returns {state: done} when the developer finished, or {still_waiting: true}; then call it again with the same reason and the returned handover number until it returns done. Do not touch the browser while waiting. Never type or guess credentials.",
+    "Ask the developer to do a manual step you cannot do (a login, an MFA code, a captcha). Give a short reason. Blocks up to 50 seconds: returns {state: done} when the developer finished, or {still_waiting: true}; then call it again with the same reason and the returned handover number until it returns done. If you call again without the number and with the same reason within 2 minutes after the developer finished that handover, it returns done for it; any other call opens a new handover. Do not touch the browser while waiting. Never type or guess credentials.",
     { reason: z.string(), handover: z.number().int().positive().optional() },
     (a) => run(() => pollHandover(session, a))
   );

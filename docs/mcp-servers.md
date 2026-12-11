@@ -66,7 +66,7 @@ Starts worker sessions on any configured AI platform and reports results. Dispat
 
 | Tool | Use |
 |---|---|
-| `verify_request_handover` | The worker asks the developer for a manual step (a login, an MFA code, a captcha) and gives a short reason. It waits up to 50 seconds and returns `done`, or `still_waiting` with a `handover` number. The worker calls it again with the same reason and that `handover` number, so it keeps waiting on the same handover even if the developer finished between the calls. A different reason while a handover is open is refused |
+| `verify_request_handover` | The worker asks the developer for a manual step (a login, an MFA code, a captcha) and gives a short reason. It waits up to 50 seconds and returns `done`, or `still_waiting` with a `handover` number. The worker calls it again with the same reason and that `handover` number, so it keeps waiting on the same handover even if the developer finished between the calls. Without the number, a call with the same reason as the last finished handover, less than 2 minutes after the developer finished it, is a re-poll and returns `done` for it; any other call opens a new handover. A different reason while a handover is open is refused |
 | `verify_checkpoint` | The worker calls it before each batch of browser actions. It returns `go`, `still_paused` (the developer paused the session) or `stop` (the session ended) |
 
 Statuses of a verify dispatch:

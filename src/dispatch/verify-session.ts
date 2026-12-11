@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { dataDir, normRoot } from "../shared/paths.js";
@@ -8,11 +8,11 @@ import { redactSecrets } from "../config/redact.js";
 import { dispatchDir, isRunning, readDispatchMeta, type DispatchMeta } from "../stores/dispatch-store.js";
 import { ensureProfileDir, evidenceDir, expiredDeadline, openHandover, profileDir, readVerifyState, updateVerifyState, verifyFile, type VerifyState } from "../stores/verify-state.js";
 import { hashFiles, touchedSince } from "./guards.js";
-import { killTree } from "./process.js";
+import { processStartTimeAsync } from "./process.js";
 import { mcpClientPlatforms, resolvePlatform } from "./platforms.js";
 import { bundledSkillsDir, extractArtifact, loadSkill, verifyPrompt } from "./prompt.js";
 import { prepareWorkDir } from "./checkout.js";
-import { changedFiles, getDispatch, git, startAgentDispatch, type SessionControl, type SessionHooks } from "./runner.js";
+import { changedFiles, getDispatch, git, startAgentDispatch, stopStartCommand, type SessionControl, type SessionHooks } from "./runner.js";
 import { requireGitRepo } from "./target.js";
 import { checkVerification } from "./verification-doc.js";
 
@@ -60,6 +60,8 @@ function requireKey(id: string, key: string): VerifyState {
   return s;
 }
 
+export const HANDOVER_REPOLL_MS = 120_000;
+
 export function requestHandover(id: string, key: string, reason: string): { handover: number } {
   requireKey(id, key);
   liveSession(id);
@@ -70,6 +72,8 @@ export function requestHandover(id: string, key: string, reason: string): { hand
     const open = openHandover(s);
     if (open && open.reason === text) { n = open.n; return; }
     if (open) throw new Error("a handover is already open: wait for the developer to finish it");
+    const last = s.handovers[s.handovers.length - 1];
+    if (last && last.outcome === "done" && last.reason === text && Date.now() - Date.parse(last.done_at ?? "") < HANDOVER_REPOLL_MS) { n = last.n; return; }
     n = s.handovers.length + 1;
     s.handovers.push({ n, reason: text, requested_at: new Date().toISOString(), outcome: "open" });
   });
@@ -162,12 +166,6 @@ async function reachable(url: string): Promise<boolean> {
   try { await fetch(url, { signal: AbortSignal.timeout(2000), redirect: "manual" }); return true; } catch { return false; }
 }
 
-function stopProcess(child: ChildProcess | null) {
-  if (!child?.pid) return;
-  if (process.platform === "win32") { killTree(child.pid); return; }
-  try { process.kill(-child.pid, "SIGKILL"); } catch { killTree(child.pid); }
-}
-
 function startLogTail(file: string): string {
   try { return redactSecrets(readFileSync(file, "utf8")).text.slice(-500).trim(); } catch { return ""; }
 }
@@ -241,7 +239,6 @@ export async function startVerify(a: StartVerifyArgs) {
   let id = "";
   let evidence = "";
   let profile = "";
-  let startChild: ChildProcess | null = null;
   let watcher: NodeJS.Timeout | null = null;
   let baselineHead = "";
   let baselineHashes: Record<string, string> = {};
@@ -250,8 +247,7 @@ export async function startVerify(a: StartVerifyArgs) {
   const stopAll = () => {
     if (watcher) clearInterval(watcher);
     watcher = null;
-    stopProcess(startChild);
-    startChild = null;
+    if (id) stopStartCommand(id);
   };
 
   const tick = (meta: DispatchMeta, ctl: SessionControl) => {
@@ -297,10 +293,14 @@ export async function startVerify(a: StartVerifyArgs) {
         const logFile = join(dispatchDir(id), "start.log");
         if (settings.start_command) {
           const fd = openSync(logFile, "a");
+          let child;
           try {
-            startChild = spawn(settings.start_command, { cwd: workDir, shell: true, windowsHide: true, detached: process.platform !== "win32", stdio: ["ignore", fd, fd] });
+            child = spawn(settings.start_command, { cwd: workDir, shell: true, windowsHide: true, detached: process.platform !== "win32", stdio: ["ignore", fd, fd] });
           } finally { closeSync(fd); }
-          startChild.on("error", () => { /* readiness below reports it */ });
+          child.on("error", () => { /* readiness below reports it */ });
+          const pid = child.pid;
+          const startedAt = pid ? await processStartTimeAsync(pid) : null;
+          updateVerifyState(id, (s) => { s.start_pid = pid; if (startedAt) s.start_pid_started_at = startedAt; });
         }
         const end = Date.now() + readyTimeoutMs;
         let ready = await reachable(settings.url);
@@ -324,7 +324,8 @@ export async function startVerify(a: StartVerifyArgs) {
       }
     },
     async onFinish(meta, r) {
-      stopAll();
+      if (watcher) clearInterval(watcher);
+      watcher = null;
       try {
         const touched = touchedSince(workDir, baselineHashes, await changedFiles(workDir));
         const head = await git(workDir, "rev-parse", "HEAD");
@@ -338,6 +339,8 @@ export async function startVerify(a: StartVerifyArgs) {
         }
       } catch (e: any) {
         meta.error ??= `verify scope check failed: ${redactSecrets(String(e?.message ?? e)).text}`;
+      } finally {
+        stopAll();
       }
       let state: VerifyState | null = null;
       try { state = readVerifyState(id); } catch { /* the document check below reports what it can */ }

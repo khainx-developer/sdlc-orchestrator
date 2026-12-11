@@ -21,6 +21,8 @@ export interface VerifyState {
   paused: boolean;
   paused_at?: string;
   waited_ms: number;
+  start_pid?: number;
+  start_pid_started_at?: string;
 }
 
 export const verifyFile = (dispatchId: string) => join(dispatchDir(dispatchId), "verify.json");
