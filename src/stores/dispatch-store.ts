@@ -12,14 +12,30 @@ export interface DispatchUsage {
   cost_usd?: number;
 }
 
+export type DispatchStatus = "in-flight" | "waiting_for_developer" | "paused" | "completed" | "failed";
+
+export const isRunning = (s: DispatchStatus): boolean =>
+  s === "in-flight" || s === "waiting_for_developer" || s === "paused";
+
+export interface VerifyMeta {
+  url: string;
+  headed: boolean;
+  criteria: string[];
+  requirement_version: number;
+  evidence_dir: string;
+  profile_label: string;
+  handover_count: number;
+  handover_timeout_minutes: number;
+}
+
 export interface DispatchMeta {
   dispatch_id: string;
-  kind: "analysis" | "coding" | "test-authoring" | "e2e" | "test";
+  kind: "analysis" | "coding" | "test-authoring" | "e2e" | "test" | "verify";
   task_id: string;
   platform: string;
   model?: string;
   project_root: string;
-  status: "in-flight" | "completed" | "failed";
+  status: DispatchStatus;
   pid?: number;
   pid_started_at?: string;
   started_at: string;
@@ -68,6 +84,10 @@ export interface DispatchMeta {
   e2e_exit_code?: number | null;
   e2e_output?: string;
   verdict?: "red" | "vacuous" | "broken";
+  waiting_reason?: string;
+  waiting_since?: string;
+  waited_ms?: number;
+  verify?: VerifyMeta;
 }
 
 export function frozenFilesFrom(task_id: string, dispatch_id: string): string[] {
@@ -100,7 +120,7 @@ export function latestDispatch(task_id: string, kind: DispatchMeta["kind"]): Dis
   for (const id of readdirSync(root)) {
     try {
       const m = readDispatchMeta(id);
-      if (m.task_id !== task_id || m.kind !== kind || m.status === "in-flight") continue;
+      if (m.task_id !== task_id || m.kind !== kind || isRunning(m.status)) continue;
       if (!best || (m.finished_at ?? "") > (best.finished_at ?? "")) best = m;
     } catch { /* unreadable folder */ }
   }
@@ -113,9 +133,11 @@ export function readDispatchMeta(id: string): DispatchMeta {
   return JSON.parse(readFileSync(metaFile(id), "utf8"));
 }
 
-export function completedArtifact(task_id: string, dispatch_id: string): { content: string; skill_version?: string; platform: string } {
+export function completedArtifact(task_id: string, dispatch_id: string, stage: string): { content: string; skill_version?: string; platform: string } {
   const m = readDispatchMeta(dispatch_id);
-  if (m.kind !== "analysis") throw new Error(`dispatch ${dispatch_id} is a ${m.kind} dispatch; only analysis dispatches produce artifacts`);
+  if (stage === "verification") {
+    if (m.kind !== "verify") throw new Error(`dispatch ${dispatch_id} is a ${m.kind} dispatch; the verification stage takes only a verify dispatch`);
+  } else if (m.kind !== "analysis") throw new Error(`dispatch ${dispatch_id} is a ${m.kind} dispatch; only analysis dispatches produce artifacts`);
   if (m.task_id !== task_id) throw new Error(`dispatch ${dispatch_id} belongs to task ${m.task_id}, not ${task_id}`);
   if (m.status !== "completed") throw new Error(`dispatch ${dispatch_id} is ${m.status}${m.error ? `: ${m.error}` : ""}; nothing to store`);
   if (!m.artifact?.trim()) throw new Error(`dispatch ${dispatch_id} produced no artifact`);
@@ -132,7 +154,7 @@ export function pruneDispatches(days: number, dryRun = false): { removed: string
     try {
       const m = readDispatchMeta(id);
       const t = Date.parse(m.finished_at ?? "") || 0;
-      if (m.status === "in-flight" || !t || t > cutoff) { kept++; continue; }
+      if (isRunning(m.status) || !t || t > cutoff) { kept++; continue; }
       if (!dryRun) rmSync(dispatchDir(id), { recursive: true, force: true });
       removed.push(id);
     } catch { kept++; }

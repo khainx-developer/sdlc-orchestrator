@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { normRoot } from "../shared/paths.js";
-import { dispatchesSince, readDispatchMeta } from "../stores/dispatch-store.js";
+import { dispatchesSince, readDispatchMeta, isRunning, type DispatchStatus } from "../stores/dispatch-store.js";
 import { WorkflowError } from "./errors.js";
 import { parseOpenQuestions } from "./questions.js";
 import type { AutonomyPolicy } from "./policy.js";
@@ -176,6 +176,7 @@ export class Autonomy {
   }
 
   guardApproval(task_id: string, stage: string) {
+    if (stage === "verification") throw new WorkflowError("a run never approves the verification stage: the developer approves it in the local UI; park the task instead");
     const { t, run } = this.requireLive(task_id);
     const rules = this.rules;
     const mode = stage === "breakdown" ? rules.breakdown : rules.plan_gate;
@@ -250,9 +251,9 @@ export class Autonomy {
       if (pol.terminal_stages.includes(t.stage) || t.children.length) continue; // a split parent is an overview: its children are worked
       let why = "ready for its next step";
       if (t.dispatch_status === "in-flight") {
-        let status = "in-flight";
+        let status: DispatchStatus = "in-flight";
         try { status = readDispatchMeta(t.dispatch_id!).status; } catch { status = "failed"; }
-        if (status === "in-flight") continue; // still running: the runner checks again later
+        if (isRunning(status)) continue; // still running: the runner checks again later
         why = `dispatch ${t.dispatch_id} has ${status}`;
       }
       const used = this.ticksWithoutProgress(task_id);

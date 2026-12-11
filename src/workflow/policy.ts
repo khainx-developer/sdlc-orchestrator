@@ -7,6 +7,8 @@ import { writeFileAtomic, withFileLock } from "../shared/fs-safe.js";
 import { teamDir } from "../config/config.js";
 import { DEFAULT_TRIAGE } from "./triage.js";
 
+const VERIFICATION = "verification";
+
 const Gate = z.object({
   stage: z.string(),
   when: z.enum(["always", "risky"]).default("risky"),
@@ -73,6 +75,12 @@ export const PolicySchema = z
       if (!known.has(s)) bad(`unknown stage '${s}' referenced`);
     for (const g of p.requires_human_approval) if (!known.has(g.stage)) bad(`gate: unknown stage '${g.stage}'`);
     for (const s of p.spec_wrong_return_to) if (!known.has(s)) bad(`spec_wrong_return_to: unknown stage '${s}'`);
+    if (known.has(VERIFICATION)) {
+      const g = p.requires_human_approval.find((x) => x.stage === VERIFICATION);
+      if (!g) bad("the verification stage needs a human approval gate");
+      else if (g.when !== "always") bad("the verification gate must be 'always'");
+      else if (g.auto_approve_after_hours != null) bad("the verification gate cannot auto-approve");
+    }
   });
 export type Policy = z.infer<typeof PolicySchema>;
 
@@ -83,10 +91,36 @@ export function policyPath(): string {
   return join(teamDir(), "policy.json");
 }
 
+function addUnique(list: unknown, item: string, before?: string): void {
+  if (!Array.isArray(list) || list.includes(item)) return;
+  const at = before ? list.indexOf(before) : -1;
+  if (at >= 0) list.splice(at, 0, item);
+  else list.push(item);
+}
+
+function migrate(raw: any): any {
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.stages)) return raw;
+  if (!raw.stages.includes(VERIFICATION)) {
+    const terminal = Array.isArray(raw.terminal_stages) ? raw.stages.findIndex((s: string) => raw.terminal_stages.includes(s)) : -1;
+    const at = raw.stages.includes("review") ? raw.stages.indexOf("review") : terminal >= 0 ? terminal : raw.stages.length;
+    raw.stages.splice(at, 0, VERIFICATION);
+  }
+  if (raw.transitions && typeof raw.transitions === "object") {
+    addUnique(raw.transitions.test, VERIFICATION, "review");
+    if (!(VERIFICATION in raw.transitions)) {
+      const next = ["implementation", "review", "cancelled"].filter((s) => raw.stages.includes(s));
+      raw.transitions[VERIFICATION] = next;
+    }
+  }
+  if (Array.isArray(raw.requires_human_approval) && !raw.requires_human_approval.some((g: any) => g?.stage === VERIFICATION))
+    raw.requires_human_approval.push({ stage: VERIFICATION, when: "always", auto_approve_after_hours: null });
+  return raw;
+}
+
 export function loadPolicy(): Policy {
   const p = policyPath();
   if (!existsSync(p)) { mkdirSync(dirname(p), { recursive: true }); const t = `${p}.${process.pid}.tmp`; copyFileSync(defaultPolicyPath, t); renameSync(t, p); }
-  return PolicySchema.parse(JSON.parse(readFileSync(p, "utf8")));
+  return PolicySchema.parse(migrate(JSON.parse(readFileSync(p, "utf8"))));
 }
 
 export function policyVersion(p: Policy): string {

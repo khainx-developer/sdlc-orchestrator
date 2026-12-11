@@ -2,11 +2,12 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { requireFeature } from "../../workflow/features.js";
 import { completedArtifact, readDispatchMeta } from "../../stores/dispatch-store.js";
+import { WorkflowError } from "../../workflow/errors.js";
 import { wf, run, tid } from "./shared.js";
 
 export function registerDocumentTools(server: McpServer): void {
   server.tool(
-    "record_stage_artifact", "Store a new version of a stage artifact as a Markdown file. After an analysis dispatch completes, pass its dispatch_id and omit content: the server copies the artifact (and skill_version/platform) from the dispatch itself, so do NOT paste the document back. Use content only for text you wrote yourself. input_refs names the prior artifacts it was built from.",
+    "record_stage_artifact", "Store a new version of a stage artifact as a Markdown file. After an analysis dispatch completes, pass its dispatch_id and omit content: the server copies the artifact (and skill_version/platform) from the dispatch itself, so do NOT paste the document back. Use content only for text you wrote yourself. The verification stage takes only the dispatch_id of a completed verify dispatch (never content): the server re-checks the document against the requirement's acceptance criteria and rebuilds it. input_refs names the prior artifacts it was built from.",
     {
       task_id: tid, stage: z.string(),
       dispatch_id: z.string().optional().describe("a completed analysis dispatch of this task; its artifact is stored"),
@@ -17,7 +18,11 @@ export function registerDocumentTools(server: McpServer): void {
     },
     (a) => run(() => {
       if ((a.content === undefined) === (a.dispatch_id === undefined)) throw new Error("give exactly one of content or dispatch_id");
-      const src = a.dispatch_id ? completedArtifact(a.task_id, a.dispatch_id) : { content: a.content!, skill_version: undefined, platform: undefined };
+      if (a.stage === "verification") {
+        if (!a.dispatch_id) throw new WorkflowError("the verification stage is recorded from a completed verify dispatch: pass dispatch_id and omit content");
+        return wf.recordVerification(a.task_id, a.dispatch_id);
+      }
+      const src = a.dispatch_id ? completedArtifact(a.task_id, a.dispatch_id, a.stage) : { content: a.content!, skill_version: undefined, platform: undefined };
       return wf.recordArtifact(a.task_id, a.stage, src.content, a.input_refs, a.skill_version ?? src.skill_version, a.platform ?? src.platform);
     })
   );

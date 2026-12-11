@@ -5,7 +5,7 @@ import { BUILTIN_PLATFORM_IDS } from "./builtin-platforms.js";
 import { TICKET_SOURCES, HOOK_EVENTS, FEATURE_OPTIONS, FEATURE_NEEDS, MODEL_ROLES, type HookDef, type HookEvent, type FeatureOption } from "./config.js";
 
 
-type Kind = "ticket_source" | "string" | "boolean" | "number" | "string[]" | "platform" | "scope_check" | "branch_pattern";
+type Kind = "ticket_source" | "string" | "boolean" | "number" | "string[]" | "platform" | "scope_check" | "branch_pattern" | "url" | "positive_number";
 interface Spec { kind: Kind; help: string }
 
 export const PROJECT_SETTINGS: Record<string, Spec & { global?: boolean }> = {
@@ -42,6 +42,10 @@ export const PROJECT_SETTINGS: Record<string, Spec & { global?: boolean }> = {
   worktree_setup: { kind: "string", help: "command run once in each new worktree, e.g. npm ci" },
   worktree_sparse: { kind: "boolean", help: "with worktree on: check out only worktree_sparse_paths and the plan's target files, not the whole repo (default false)" },
   worktree_sparse_paths: { kind: "string[]", help: "folders always checked out in a sparse worktree, e.g. libs/shared,config" },
+  verify_url: { kind: "url", help: "URL the verify session opens in the browser, e.g. https://app.example.test" },
+  verify_start_command: { kind: "string", help: "optional command to start the app before verification (runs in the worktree)" },
+  verify_headed: { kind: "boolean", help: "headed browser for verify (default true)" },
+  verify_handover_timeout: { kind: "positive_number", help: "minutes before an open handover or pause ends the session (default 30)" },
 };
 export const GLOBAL_ONLY_SETTINGS: Record<string, Spec> = {
   default_platform: { kind: "platform", help: "platform used when nothing else is configured" },
@@ -100,6 +104,19 @@ function coerce(key: string, spec: Spec, raw: unknown, cfg: any): unknown {
       const n = Number(raw);
       if (raw === "" || !Number.isFinite(n) || n < 0) throw bad("expected a number >= 0");
       return n;
+    }
+    case "positive_number": {
+      const n = Number(raw);
+      if (raw === "" || !Number.isFinite(n) || n <= 0) throw bad("expected a number > 0");
+      return n;
+    }
+    case "url": {
+      if (typeof text !== "string" || !text) throw bad("expected http or https URL");
+      let u: URL;
+      try { u = new URL(text); } catch { throw bad("expected http or https URL"); }
+      if (u.protocol !== "http:" && u.protocol !== "https:") throw bad("expected http or https URL");
+      if (u.username || u.password) throw bad("URL must not contain userinfo");
+      return text;
     }
     case "string[]": {
       const list = Array.isArray(raw) ? raw : typeof text === "string" ? text.split(",").map((s) => s.trim()).filter(Boolean) : null;
