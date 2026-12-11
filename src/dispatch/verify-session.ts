@@ -67,7 +67,9 @@ export function requestHandover(id: string, key: string, reason: string): { hand
   if (!text) throw new Error("a handover needs a reason");
   let n = 0;
   updateVerifyState(id, (s) => {
-    if (openHandover(s)) throw new Error("a handover is already open: wait for the developer to finish it");
+    const open = openHandover(s);
+    if (open && open.reason === text) { n = open.n; return; }
+    if (open) throw new Error("a handover is already open: wait for the developer to finish it");
     n = s.handovers.length + 1;
     s.handovers.push({ n, reason: text, requested_at: new Date().toISOString(), outcome: "open" });
   });
