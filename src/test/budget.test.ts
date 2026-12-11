@@ -92,3 +92,16 @@ test("a cost limit counts only costs the CLI reported", () => {
   assert.ok(Math.abs(s.used_cost_usd - 1.1) < 1e-9);
   assert.match(s.message, /\$1\.10 of \$1\.00/);
 });
+
+test("a completed verify dispatch counts toward the task budget", () => {
+  writeCfg({ budget: { task_tokens: 10_000 } });
+  mkdirSync(dispatchDir("d_a0000001"), { recursive: true });
+  writeFileSync(metaFile("d_a0000001"), JSON.stringify({
+    dispatch_id: "d_a0000001", kind: "verify", task_id: "T-verify-bu", platform: "claude", project_root: repo,
+    status: "completed", started_at: new Date().toISOString(), finished_at: new Date().toISOString(), duration_ms: 1000,
+    usage: { source: "reported", input_tokens: 800, output_tokens: 200 },
+  }));
+  const s = budgetStatus("T-verify-bu", repo)!;
+  assert.equal(s.exceeded, false);
+  assert.equal(s.used_tokens, 1000);
+});

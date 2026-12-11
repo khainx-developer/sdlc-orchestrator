@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../shared/paths.js";
-import { readDispatchRecord, type DispatchMeta, type DispatchUsage } from "./dispatch-store.js";
+import { readDispatchRecord, isRunning, type DispatchMeta, type DispatchUsage } from "./dispatch-store.js";
 
 export const estimateTokens = (chars: number) => Math.ceil(Math.max(0, chars) / 4);
 
@@ -51,7 +51,7 @@ export function usageSummary(opts: { taskId?: string; days?: number } = {}): Usa
   for (const id of readdirSync(root)) {
     let m: DispatchMeta;
     try { m = readDispatchRecord(id); } catch { continue; }
-    if (m.kind === "test" || m.status === "in-flight") continue;
+    if (m.kind === "test" || isRunning(m.status)) continue;
     if (opts.taskId && m.task_id !== opts.taskId) continue;
     if (cutoff && (Date.parse(m.finished_at ?? m.started_at) || 0) < cutoff) continue;
     for (const [bucket, key] of [[s.by_kind, m.kind], [s.by_platform, m.platform], [s.by_task, m.task_id]] as const) add((bucket[key] ??= empty()), m);

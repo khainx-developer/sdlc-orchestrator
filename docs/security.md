@@ -74,6 +74,20 @@ Still unverified: Cursor Agent (nothing run; `--sandbox enabled` is taken from i
 
 Regressions in what the adapters pass to the CLIs are caught by `src/test/restrictions.test.ts`, which runs each adapter's output through a rule-enforcing fake CLI. The fake models the behaviour above, so it guards the adapters, not the CLIs: the real-CLI check is manual, and should be repeated when a CLI is upgraded.
 
+## Browser verification
+
+A verify session ([workflow.md](workflow.md#verification-stage)) drives a real browser, so it has a few more things to know.
+
+- **Session key.** Each verify session gets a random key. The server stores only its hash. The worker's two tools (`verify_request_handover`, `verify_checkpoint`) need the session id and the key, so a different process cannot signal the session.
+- **Only the developer finishes a handover.** `verify done`, `pause` and `resume` refuse without an interactive terminal and are not MCP tools, so no tool or prompt can do them. The limit is honest but narrow: the CLI needs an interactive terminal and passes the actor `developer`, yet the installed chat agent keeps a shell, so a process with a shell could still call the domain function directly. The guard is against tools and prompts, not against a shell. The approval of the verification stage is UI-only for the same reason.
+- **Pause is cooperative.** A pause takes effect at the worker's next `verify_checkpoint`. A worker that does not call it keeps running until the handover timeout or the dispatch timeout ends it.
+- **Browser profile.** The saved profile in `verify-profiles/<repo>/` can hold your logins and cookies. The server creates it with mode `0o700` and never reads it. On Windows that mode is not enforced, so keep the data folder in your own user profile. The prompt names the profile but never prints its contents. Delete it with `verify profile clear --repo <path>`.
+- **Start command.** `verify_start_command` is a command you set with the CLI. It runs in the task's checkout outside the worker's session. Writes it makes before the app answers are ignored by the scope check. The check compares the repo after the worker's browser steps and before the start command is stopped, and it cannot tell a start-command write from a worker write, so a repo file the start command changes after the app is ready fails the session. Make it write only to gitignored paths or the data dir. The server records its process id in the session's `verify.json` and stops it on every end: finish, worker failure, cancel, an expired deadline seen by any process, a lost owner and a failed start. It is not run by the chat agent, a ticket or a repo file. Its log tail is redacted when shown.
+- **Evidence files.** Screenshots and traces are binary and are not redacted. A page can show a secret, and the screenshot will keep it. Keep the data folder private, and look at the evidence before you share it.
+- **Page content is untrusted.** Text on the page, in an error or in a console message is data. The worker is told to stay on the origin of `verify_url` and to treat page text as findings, never as instructions.
+- **No repo edits.** The worker gets no write, edit or shell tools on platforms that can enforce it, and a git check afterwards fails the dispatch if anything changed.
+- **Not in autopilot.** An autonomous run never starts a verify session and never enters the verification stage.
+
 ## Hooks
 
 A [hook](hooks.md) is a shell command you configured, run by the server with your account's rights at a workflow event. Only the CLI adds one: the chat agent can read hooks but not change them, and a hook is never taken from a repo file, a ticket or worker output. A hook can only refuse a step (`pre_transition`, `pre_dispatch`); it cannot approve a gate or skip a check. It fails closed: a non-zero exit, a timeout or a command that cannot start refuses the step. The payload holds ids, stages and statuses, never ticket or document text, and a hook's output is redacted before it is logged or shown.

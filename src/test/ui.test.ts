@@ -15,7 +15,7 @@ const { createUiServer } = await import("../ui/server.js");
 const risky = { files_affected: 1, reversible: true, breaking: true, has_precedent: true, requirement_clarity: "high" as const };
 const REQ = "# Requirement: x\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n\n## Open Questions\nNone.\n"; // passes the requirement quality gate
 
-updatePolicy({ requires_human_approval: [{ stage: "plan", when: "risky", auto_approve_after_hours: 0.0000001 }] });
+updatePolicy({ requires_human_approval: [{ stage: "plan", when: "risky", auto_approve_after_hours: 0.0000001 }, { stage: "verification", when: "always", auto_approve_after_hours: null }] });
 const wf = new Workflow();
 const waiting = wf.createTask({ project_root: "/r", title: "needs a nod", source: "adhoc", flags: risky });
 for (const s of ["requirement", "design"]) wf.recordArtifact(waiting.task_id, s, s === "requirement" ? REQ : s);

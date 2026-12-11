@@ -61,7 +61,7 @@ export function runTurn(inv: AgentInvocation, opts: { cwd: string; timeoutMs: nu
     let timedOut = false;
     let child;
     try {
-      child = spawn(exe, inv.args, { cwd: opts.cwd, shell: isShim, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+      child = spawn(exe, inv.args, { cwd: opts.cwd, shell: isShim, env: { ...process.env, SDLC_AUTOPILOT: "1" }, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
     } catch (e: any) {
       resolve({ ok: false, output: "", exit_code: null, timed_out: false, error: `could not start '${exe}': ${e.message}` });
       return;

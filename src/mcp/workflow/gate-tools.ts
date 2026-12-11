@@ -11,7 +11,7 @@ export function registerGateTools(server: McpServer): void {
   );
   server.tool("get_policy", "Current policy and its version stamp.", {}, () => run(() => { const p = wf.policy(); return { version: policyVersion(p), policy: p }; }));
   server.tool(
-    "approve_stage", "Human approval for a gated stage. Never call on the user's behalf without them saying so. Exception: for a task enrolled in a live autonomous run, approved_by may be 'autonomous:<run_id>'; the server then checks policy.autonomy (plan_gate / breakdown, the never_autonomous list, open questions) and refuses with the reason, in which case park the task.",
+    "approve_stage", "Human approval for a gated stage. Never call on the user's behalf without them saying so. The verification stage cannot be approved from chat: the developer approves it in the local UI, and this tool refuses it. Exception: for a task enrolled in a live autonomous run, approved_by may be 'autonomous:<run_id>'; the server then checks policy.autonomy (plan_gate / breakdown, the never_autonomous list, open questions) and refuses with the reason, in which case park the task.",
     { task_id: tid, stage: z.string(), approved_by: z.string() },
     (a) => run(() => wf.approve(a.task_id, a.stage, a.approved_by))
   );

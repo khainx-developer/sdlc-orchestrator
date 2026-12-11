@@ -17,6 +17,7 @@ switch (cmd) {
   case "reviews": (await import("./commands/reviews.js")).reviewsCommand(argv); break;
   case "evals": await (await import("./commands/evals.js")).evalsCommand(argv); break;
   case "autopilot": await (await import("./commands/autopilot.js")).autopilotCommand(argv); break;
+  case "verify": process.exitCode = (await import("./commands/verify.js")).verifyCommand(argv.slice(1)); break;
   case "ui": await (await import("./commands/ui.js")).uiCommand(argv.slice(1)); break;
   case "repos": (await import("./commands/settings.js")).reposCommand(argv.slice(1)); break;
   case "model": (await import("./commands/settings.js")).modelCommand(argv.slice(1)); break;

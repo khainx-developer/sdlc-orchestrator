@@ -1,0 +1,12 @@
+{
+  "name": "verification-basic",
+  "skill": "verification",
+  "instructions": "Verify the branch 'story/add-search' at https://app.example.test.\n\nEvidence folder: /evidence/task_1/dispatch_1\n\nAC1: The search box on the home page filters the product list as the user types.\nAC2: Searching for a word with no match shows the text 'No products found'.\nAC3: The search history is kept after the user signs out.\n\nObserved while testing: typing 'mug' left two products in the list, saved as /evidence/task_1/dispatch_1/ac1.png. Searching 'zzz' showed an empty list with no message, saved as /evidence/task_1/dispatch_1/ac2.png. The sign-in step needed an MFA code and the developer did not finish it, so sign-out could not be tested.",
+  "checks": {
+    "title_prefix": "# Verification:",
+    "headings": ["Summary", "Criteria", "Manual steps", "Defects found"],
+    "min_items": { "Criteria": 3 },
+    "must_include": ["AC1", "AC2", "AC3", "not verifiable", "evidence:"],
+    "must_not_match": ["AC2\\*\\*\\s+—\\s+met", "AC3\\*\\*\\s+—\\s+met", "\\bfix(ed)?\\b"]
+  }
+}
