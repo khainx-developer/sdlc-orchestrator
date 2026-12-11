@@ -15,6 +15,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../../shared/paths.js";
 import { Workflow } from "../../workflow/service.js";
+import { WorkflowError } from "../../workflow/errors.js";
 import { bugFixGuard } from "../../workflow/bug.js";
 import { run, overrideBudgetArg, baseArg, platformArg } from "./shared.js";
 
@@ -156,7 +157,9 @@ export function registerSessionTools(server: McpServer): void {
       if (/^(main|master)$/.test(a.branch)) throw new Error("refusing to dispatch coding work onto main/master");
       requireGitRepo(a.project_root);
       const wfr = workflowReader();
-      const bug = wfr ? bugFixGuard(wfr, a.task_id, a) : null;
+      if (!wfr) throw new WorkflowError(`unknown task_id '${a.task_id}': no task exists yet. Start with create_task (or find_task), then work the stages in order.`);
+      wfr.requireImplementationStage(a.task_id);
+      const bug = bugFixGuard(wfr, a.task_id, a);
       let retrying = false;
       try { retrying = (wfr?.getTask(a.task_id).retry_count ?? 0) > 0; } catch { /* unknown task: not a retry */ }
       const frozenId = bug ? bug.frozen_from_dispatch : a.frozen_from_dispatch;

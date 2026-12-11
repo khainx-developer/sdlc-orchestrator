@@ -278,6 +278,15 @@ export class Workflow {
     return this.getTask(task_id);
   }
 
+  requireImplementationStage(task_id: string): void {
+    const t = this.shape(this.row(task_id));
+    const stages = this.policy().stages;
+    const at = stages.indexOf(t.stage);
+    const implementation = stages.indexOf("implementation");
+    if (at < 0 || implementation < 0 || at >= implementation) return;
+    throw new WorkflowError(`task ${task_id} is in '${t.stage}', before 'implementation', so no coding session is started. Work the stages in order: dispatch_analysis_task for '${t.stage}', record_stage_artifact, then transition_stage (list_valid_transitions shows what the policy allows). A general "approve all" or "auto approve" from the user does not skip stages.`);
+  }
+
   getTask(task_id: string) {
     const t = this.shape(this.row(task_id));
     const children = this.listChildren(task_id);
