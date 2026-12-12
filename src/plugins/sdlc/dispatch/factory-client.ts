@@ -26,6 +26,7 @@ function startArgsOf(r: ExecutionRequest, member?: { platform: string; model?: s
     platformId: member?.platform ?? r.requirements?.platform ?? loadConfig().default_platform,
     req: { projectRoot: r.workspace.root, extraReadRoots: r.workspace.readRoots ?? [], prompt: r.prompt, model: member ? member.model : r.requirements?.model, maxCostUsd: r.limits?.maxCostUsd },
     timeoutMs: r.limits?.timeoutMs,
+    queueTimeoutMs: r.limits?.queueTimeoutMs,
     ...(alternate ? {} : { idempotencyKey: r.idempotencyKey }),
     pluginId: r.pluginId,
     requestMetadata: r.metadata,

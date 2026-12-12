@@ -10,7 +10,7 @@ export interface ExecutionRequest {
   workspace: { root: string; readRoots?: string[] };
   permission: Permission;
   requirements?: { platform?: string; model?: string; group?: string };
-  limits?: { timeoutMs?: number; maxCostUsd?: number };
+  limits?: { timeoutMs?: number; maxCostUsd?: number; queueTimeoutMs?: number };
   metadata?: Record<string, unknown>;
 }
 
@@ -54,6 +54,8 @@ export { executionUsage, summarizeUsage, estimateTokens, formatRow, assertWithin
 export type { UsageEntry, UsageRow } from "./usage/usage.js";
 export { runE2eCommand } from "./e2e-run.js";
 export { startExecution } from "./execution/service.js";
+export { scheduler, Scheduler } from "./execution/scheduler.js";
+export type { Slot, Claim } from "./execution/scheduler.js";
 export { runCommand } from "./execution/run-command.js";
 export { isExecutionRecord } from "./execution/record.js";
 export { trustCopilotFolder } from "../ai-runtime-adapter/platforms/copilot-trust.js";

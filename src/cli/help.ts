@@ -39,7 +39,7 @@ sdlc-orchestrator config remove-project <path>
 sdlc-orchestrator config set <key> <value> [--repo <path>]         without --repo: a global setting. Keys: analysis_platform, coding_platform,
                                                                    review_platform, model, <role>.platform, <role>.model, <role>.model_group (role = triage|analysis|coding|test|review; 'default' resets one), triage_model, analysis_model, coding_model, test_model, review_model, retry_model, branch_pattern, test_command, lint_command, typecheck_command, dependency_audit_command, static_analysis_command, tests_first, scope_check, shape_check,
                                                                    scope_allow, redact_secrets, e2e_command, e2e_paths, ci_required_checks, pr_feedback_authors, worktree, worktree_setup, verify_url, verify_start_command, verify_headed, verify_handover_timeout (repo); default_platform,
-                                                                   dispatch_timeout_minutes (global); platforms.<id>.model (global);
+                                                                   dispatch_timeout_minutes (global); max_concurrent (global); platforms.<id>.model|max_concurrent (global);
                                                                    autopilot.platform|agent|command|interval_seconds|tick_timeout_minutes|max_concurrent_turns (global)
 sdlc-orchestrator config unset <key> [--repo <path>]               e.g. config set worktree true --repo D:/work/App
 sdlc-orchestrator features show [--repo <path>]                     lifecycle options (confluence_pull, confluence_push, jira_write, ci_gate, pr_feedback, test_levels, db_schema): on or off, and why

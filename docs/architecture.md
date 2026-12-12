@@ -169,6 +169,7 @@ These are enforced by the dispatch server, not requested from the AI:
 - **Visible while running:** `elapsed_seconds`, `quiet_seconds` and the last printed output (`progress_tail`) are reported, so slow can be told from stuck.
 - **Cancellable:** `cancel_dispatch` kills the CLI and everything it started, and records why.
 - **Lost process detection:** if the server restarts mid-run, the dispatch is marked failed ("process lost") instead of staying in-flight forever. Each dispatch also records when its process started, because the operating system reuses a pid after a process ends. A pid whose process started at a different time is treated as lost too, and `cancel_dispatch` never kills it. Where the start time cannot be read, a live pid is trusted as before.
+- **Queue per worker:** with `max_concurrent` set, a full platform queues new requests in order (`ai-factory-core/execution/scheduler.ts`). A queued dispatch has no process and no prepared checkout; it can be cancelled, can time out of the queue, and is marked failed if the server restarts.
 - **Double-dispatch guard:** a task with a dispatch in flight cannot start another.
 - **Housekeeping:** finished dispatch folders older than `dispatch_retention_days` (default 14) are pruned.
 

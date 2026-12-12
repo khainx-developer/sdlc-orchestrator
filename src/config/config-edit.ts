@@ -51,6 +51,7 @@ export const GLOBAL_ONLY_SETTINGS: Record<string, Spec> = {
   default_platform: { kind: "platform", help: "platform used when nothing else is configured" },
   dispatch_timeout_minutes: { kind: "number", help: "a session running longer than this is killed" },
   dispatch_retention_days: { kind: "number", help: "finished dispatch folders older than this are deleted at startup (0 keeps all)" },
+  max_concurrent: { kind: "positive_number", help: "sessions one AI platform runs at once; the rest wait in a queue (default: no limit; platforms.<id>.max_concurrent overrides it)" },
 };
 
 export const AUTOPILOT_SETTINGS: Record<string, Spec> = {
@@ -228,14 +229,15 @@ export function removeProject(root: string): { project_root: string; removed: bo
 export function updateSetting(root: string | undefined, key: string, value: unknown): { scope: string; key: string; value: unknown; unset: boolean } {
   const cfg = readRawConfig();
   const unset = value === null || value === undefined;
-  const pm = /^platforms\.([A-Za-z0-9_-]+)\.model$/.exec(key);
+  const pm = /^platforms\.([A-Za-z0-9_-]+)\.(model|max_concurrent)$/.exec(key);
   if (pm) {
-    if (root) throw new Error("platforms.<id>.model is global; for one repo set 'model' on the repo");
+    const field = pm[2] as "model" | "max_concurrent";
+    if (root) throw new Error(`platforms.<id>.${field} is global; ${field === "model" ? "for one repo set 'model' on the repo" : "it cannot be set per repo"}`);
     cfg.platforms = cfg.platforms ?? {};
-    if (unset) { if (cfg.platforms[pm[1]]) delete cfg.platforms[pm[1]].model; }
-    else cfg.platforms[pm[1]] = { ...(cfg.platforms[pm[1]] ?? {}), model: coerce(key, { kind: "string", help: "" }, value, cfg) };
+    if (unset) { if (cfg.platforms[pm[1]]) delete cfg.platforms[pm[1]][field]; }
+    else cfg.platforms[pm[1]] = { ...(cfg.platforms[pm[1]] ?? {}), [field]: coerce(key, { kind: field === "model" ? "string" : "positive_number", help: "" }, value, cfg) };
     writeRawConfig(cfg);
-    return { scope: "global", key, value: cfg.platforms[pm[1]]?.model ?? null, unset };
+    return { scope: "global", key, value: cfg.platforms[pm[1]]?.[field] ?? null, unset };
   }
   const ap = /^autopilot\.(.+)$/.exec(key);
   if (ap) {
@@ -289,7 +291,7 @@ export function updateSetting(root: string | undefined, key: string, value: unkn
   }
   const spec = GLOBAL_ONLY_SETTINGS[key] ?? (PROJECT_SETTINGS[key]?.global ? PROJECT_SETTINGS[key] : undefined);
   if (!spec) {
-    const ok = [...Object.keys(GLOBAL_ONLY_SETTINGS), ...Object.entries(PROJECT_SETTINGS).filter(([, v]) => v.global).map(([k]) => k), "platforms.<id>.model", ...Object.keys(ROLE_SETTINGS)];
+    const ok = [...Object.keys(GLOBAL_ONLY_SETTINGS), ...Object.entries(PROJECT_SETTINGS).filter(([, v]) => v.global).map(([k]) => k), "platforms.<id>.model", "platforms.<id>.max_concurrent", ...Object.keys(ROLE_SETTINGS)];
     throw new Error(`'${key}' cannot be set globally. Settable: ${ok.join(", ")}`);
   }
   if (key === "default_platform" && unset) throw new Error("default_platform cannot be unset");

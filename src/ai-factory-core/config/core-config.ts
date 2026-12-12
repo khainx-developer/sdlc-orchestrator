@@ -29,6 +29,7 @@ export interface CoreConfig {
   dispatch_retention_days?: number;
   restrictions?: RestrictionsConfig;
   require_model?: boolean;
+  max_concurrent?: number;
 }
 
 export interface CoreProjectConfig {
@@ -44,7 +45,7 @@ export const DEFAULT_CORE_CONFIG: CoreConfig = {
   dispatch_retention_days: 14,
 };
 
-export const CORE_CONFIG_KEYS = ["default_platform", "platforms", "model_groups", "dispatch_timeout_minutes", "dispatch_retention_days", "restrictions", "require_model"] as const;
+export const CORE_CONFIG_KEYS = ["default_platform", "platforms", "model_groups", "dispatch_timeout_minutes", "dispatch_retention_days", "restrictions", "require_model", "max_concurrent"] as const;
 
 export const configFilePath = () => process.env.SDLC_CONFIG ?? join(dataDir(), "config.json");
 
