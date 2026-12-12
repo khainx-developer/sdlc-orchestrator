@@ -8,8 +8,8 @@ import {
   writeKnowledgeDocument,
 } from "../../stores/knowledge-storage.js";
 import { checkFreshness } from "../../shared/knowledge-freshness.js";
-import { checkModule, formatModuleReport } from "../../knowledge/module-check.js";
-import { writeIndexPage, isGenerated } from "../../knowledge/index-page.js";
+import { checkModule, formatModuleReport } from "../../sdlc/knowledge/module-check.js";
+import { writeIndexPage, isGenerated } from "../../sdlc/knowledge/index-page.js";
 import { run } from "./shared.js";
 
 export function registerKnowledgeTools(server: McpServer): void {

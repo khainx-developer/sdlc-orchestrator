@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkModule, formatModuleReport } from "../knowledge/module-check.js";
+import { checkModule, formatModuleReport } from "../sdlc/knowledge/module-check.js";
 
 const repo = mkdtempSync(join(tmpdir(), "modchk-"));
 mkdirSync(join(repo, "Svc"), { recursive: true });

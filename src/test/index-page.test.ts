@@ -9,7 +9,7 @@ process.env.SDLC_DATA_DIR = dataRoot;
 process.env.SDLC_CONFIG = join(dataRoot, "config.json");
 
 const { writeKnowledgeDocument } = await import("../stores/knowledge-storage.js");
-const { buildIndexPage, writeIndexPage, INDEX_PATH } = await import("../knowledge/index-page.js");
+const { buildIndexPage, writeIndexPage, INDEX_PATH } = await import("../sdlc/knowledge/index-page.js");
 const { knowledgeIndex } = await import("../stores/knowledge-index.js");
 
 const repo = join(dataRoot, "Shop API");
