@@ -2,7 +2,7 @@
 
 Step-by-step plan to move from the current code to the target in [ai-factory-architecture-vision.md](../ai-factory-architecture-vision.md). Core is general-purpose. The SDLC logic becomes a plugin.
 
-**Status:** Phases 0 and 1 and steps 2.1 to 2.5 are done. Paths in the step table are the ones of the time; where a folder moved, the table says where it lives now.
+**Status:** Phases 0, 1 and 2 are done. Phase 3 is done: step 3.1 (a second plugin in the tests) and step 3.2 (the decision note, section 18.3 of the vision document). Task Management and the guarded state machine stay in the SDLC plugin. Paths in the step table are the ones of the time; where a folder moved, the table says where it lives now.
 
 ## Goal
 
