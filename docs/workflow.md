@@ -244,7 +244,7 @@ Then, in this order: write a test in `src/test/` (copy the nearest existing test
 
 Most gates in this repo follow one shape; the newest is the best template to read:
 
-1. A small module that **checks a stored document** and returns problems in plain words (`src/workflow/requirement-gate.ts`, `src/workflow/test-levels.ts`).
+1. A small module that **checks a stored document** and returns problems in plain words (`src/workflow/requirement-gate.ts`, `src/shared/test-levels.ts`).
 2. A call in `blockReason` that refuses the stage change with those problems, so the reason shows in `list_valid_transitions`.
 3. A **human-only waiver** with a written reason, logged, voided when the document is revised, never available in an autonomous run (`gate_waivers`).
 4. An option so a repo opts in, a tool that shows the check (`check_requirement`, `check_test_levels`), a skill line so the worker writes what the check wants, and a test for each.

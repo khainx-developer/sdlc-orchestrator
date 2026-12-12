@@ -1,4 +1,4 @@
-import { extractAcceptanceCriteria } from "../shared/criteria.js";
+import { extractAcceptanceCriteria } from "./criteria.js";
 
 export const TEST_LEVELS = ["unit", "api", "e2e", "none"] as const;
 export type TestLevel = (typeof TEST_LEVELS)[number];

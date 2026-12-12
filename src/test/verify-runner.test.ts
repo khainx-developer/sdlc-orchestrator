@@ -45,7 +45,7 @@ git("add", "-A");
 git("commit", "-q", "-m", "init");
 
 const { startAgentDispatch, getDispatch, cancelDispatch } = await import("../dispatch/runner.js");
-const { workClock } = await import("../dispatch/work-clock.js");
+const { workClock } = await import("../core/work-clock.js");
 const { prepareCheckout } = await import("../dispatch/checkout.js");
 const { PLATFORMS, resolvePlatform, mcpClientPlatforms } = await import("../dispatch/platforms.js");
 const { verifyPrompt } = await import("../dispatch/prompt.js");

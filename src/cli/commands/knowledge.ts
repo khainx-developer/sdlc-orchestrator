@@ -2,8 +2,8 @@ import { readFileSync, statSync } from "node:fs";
 import { optionOf } from "../args.js";
 import { extractClaims, formatClaims, parseVerdicts, summariseVerdicts, formatVerdictReport, repairBlock } from "../../knowledge/claims.js";
 import { checkModule, formatModuleReport } from "../../knowledge/module-check.js";
-import { checkFreshness, formatFreshness } from "../../knowledge/freshness.js";
-import { listKnowledgeDocuments, readKnowledgeDocument } from "../../knowledge/storage.js";
+import { checkFreshness, formatFreshness } from "../../shared/knowledge-freshness.js";
+import { listKnowledgeDocuments, readKnowledgeDocument } from "../../stores/knowledge-storage.js";
 
 export function knowledgeCommand(argv: string[]): void {
   const oi = (n: string) => optionOf(argv, n);

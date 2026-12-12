@@ -1,5 +1,5 @@
-import { listKnowledgeDocuments, readKnowledgeDocument, knowledgeDirectory } from "./storage.js";
-import { parseHeader } from "./freshness.js";
+import { listKnowledgeDocuments, readKnowledgeDocument, knowledgeDirectory } from "./knowledge-storage.js";
+import { parseHeader } from "../shared/knowledge-freshness.js";
 
 export const MAX_KNOWLEDGE_INDEX_CHARS = 3_000;
 

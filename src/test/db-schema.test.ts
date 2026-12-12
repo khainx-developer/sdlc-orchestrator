@@ -8,7 +8,7 @@ process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-dbs-"));
 const { Workflow } = await import("../workflow/service.js");
 const { FeatureOffError } = await import("../workflow/features.js");
 const { diffSchema } = await import("../workflow/db-schema.js");
-const { readKnowledgeDocument } = await import("../knowledge/storage.js");
+const { readKnowledgeDocument } = await import("../stores/knowledge-storage.js");
 
 const ROOT = mkdtempSync(join(tmpdir(), "dbs-repo-")).replaceAll("\\", "/");
 const cfgFile = join(process.env.SDLC_DATA_DIR!, "config.json");

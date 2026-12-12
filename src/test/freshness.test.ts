@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkFreshness, parseHeader, formatFreshness } from "../knowledge/freshness.js";
+import { checkFreshness, parseHeader, formatFreshness } from "../shared/knowledge-freshness.js";
 
 const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`).join("\n") + "\n";
 const gitIn = (dir: string, when: string | null, ...a: string[]) =>

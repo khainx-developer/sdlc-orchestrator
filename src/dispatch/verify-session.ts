@@ -8,13 +8,13 @@ import { redactSecrets } from "../config/redact.js";
 import { dispatchDir, isRunning, readDispatchMeta, type DispatchMeta } from "../stores/dispatch-store.js";
 import { ensureProfileDir, evidenceDir, expiredDeadline, openHandover, profileDir, readVerifyState, updateVerifyState, verifyFile, type VerifyState } from "../stores/verify-state.js";
 import { hashFiles, touchedSince } from "./guards.js";
-import { processStartTimeAsync } from "./process.js";
+import { processStartTimeAsync } from "../core/process.js";
 import { mcpClientPlatforms, resolvePlatform } from "./platforms.js";
 import { bundledSkillsDir, extractArtifact, loadSkill, verifyPrompt } from "./prompt.js";
 import { prepareWorkDir } from "./checkout.js";
 import { changedFiles, getDispatch, git, startAgentDispatch, stopStartCommand, type SessionControl, type SessionHooks } from "./runner.js";
 import { requireGitRepo } from "./target.js";
-import { checkVerification } from "./verification-doc.js";
+import { checkVerification } from "../stores/verification-doc.js";
 
 export type Actor = string;
 

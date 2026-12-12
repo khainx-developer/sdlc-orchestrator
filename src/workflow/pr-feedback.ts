@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { prFeedbackAuthors } from "../config/config.js";
 import { requireFeature } from "./features.js";
 import { redactCi } from "./ci-gate.js";
-import { WorkflowError } from "./errors.js";
+import { WorkflowError } from "../shared/errors.js";
 import type { Workflow } from "./service.js";
 
 const now = () => new Date().toISOString();

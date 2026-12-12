@@ -5,16 +5,16 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 
 import { join, extname, dirname, relative } from "node:path";
 import { dispatchDir, metaFile, readDispatchMeta, isRunning, type DispatchMeta, type RotationAttempt } from "../stores/dispatch-store.js";
 import { readVerifyState, updateVerifyState, effectiveStatus, expiredDeadline, openHandover } from "../stores/verify-state.js";
-import { workClock, type WorkClock } from "./work-clock.js";
+import { workClock, type WorkClock } from "../core/work-clock.js";
 import { loadConfig, projectConfig, repoSettings, redactSettings, requireModel } from "../config/config.js";
 import { budgetStatus } from "../stores/budget.js";
 import { redactForRepo, redactSecrets, scanFilesForSecrets } from "../config/redact.js";
 import { restrictionsFor } from "../config/restrictions.js";
 import { dispatchUsage } from "../stores/usage.js";
-import { trustCopilotFolder } from "./copilot-trust.js";
-import { resolveExe, killTree, checkProcess, processStartTimeAsync } from "./process.js";
-import { runE2eCommand } from "./e2e-run.js";
-import { checkHooks, fireHooks } from "../workflow/hooks.js";
+import { trustCopilotFolder } from "../core/copilot-trust.js";
+import { resolveExe, killTree, checkProcess, processStartTimeAsync } from "../core/process.js";
+import { runE2eCommand } from "../core/e2e-run.js";
+import { checkHooks, fireHooks } from "../stores/hooks.js";
 import { promptAccessRequest, resolvePlatform, detectLimit, type DispatchRequest } from "./platforms.js";
 import { verifyAnalysis, codingResult, verifyCoding, verifyTestAuthoring, verifyE2e } from "./verify.js";
 import { porcelainPath, fingerprintFile, hashFiles, touchedSince, snapshotFrozen, classifyTestRun } from "./guards.js";
@@ -263,7 +263,7 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
       else Object.assign(meta, verifyTestAuthoring({ settings, touched, testPaths: a.testPaths, prior: meta }));
     }
     if (a.kind === "e2e" && a.e2eCommand && code === 0 && !meta.error && meta.scope_check !== "fail") {
-      const r = await runE2eCommand(root, a.e2eCommand, cfgRoot, cfg.dispatch_timeout_minutes * 60_000);
+      const r = await runE2eCommand(root, a.e2eCommand, cfg.dispatch_timeout_minutes * 60_000, (text) => redactForRepo(cfgRoot, text)?.text ?? text);
       Object.assign(meta, { e2e_command: a.e2eCommand, e2e_passed: r.passed, e2e_exit_code: r.exit_code, e2e_output: r.output });
     }
     meta.status = code === 0 && !meta.error && !meta.read_only_violation && !meta.frozen_test_violation && meta.scope_check !== "fail" ? "completed" : "failed";

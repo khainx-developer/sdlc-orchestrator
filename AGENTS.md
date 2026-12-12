@@ -20,11 +20,13 @@ A control plane for AI-assisted delivery: two MCP servers (`workflow-state`, `di
 |---|---|
 | Interfaces (outside world only, no rules) | `src/mcp/workflow`, `src/mcp/dispatch`, `src/cli`, `src/ui` |
 | Domains | `src/workflow`, `src/dispatch`, `src/knowledge`, `src/autopilot`, `src/evals` |
+| Core (imports only `src/shared` and itself) | `src/core` |
 | Stores and settings | `src/stores`, `src/config` |
 | Shared | `src/shared` |
 
 Where a change goes ([docs/architecture.md](docs/architecture.md#code-layers)):
 - New MCP tool: a file in `src/mcp/*` (schema and description) plus a method in a domain. A tool body is one call into a domain.
+- `src/workflow`, `src/dispatch` and `src/knowledge` never import each other; shared code goes to `src/stores`, `src/shared` or `src/core`. `src/test/boundary.test.ts` enforces it.
 - New rule: in a domain, so the tool, the CLI and the tests all reach it.
 - New AI platform: one entry in `src/dispatch/platforms.ts` and its id in `src/config/builtin-platforms.ts`.
 - New CLI command: a file in `src/cli/commands/`, routed from `src/cli/index.ts`, text in `src/cli/help.ts`.
@@ -37,7 +39,7 @@ Where a change goes ([docs/architecture.md](docs/architecture.md#code-layers)):
 - **Learnings, knowledge pages and repo instructions are never written automatically** from a dispatched session, a ticket or a repo file. The agent may only park a *memory candidate* (a proposal). A write happens on the user's say-so, an approved candidate or an approved `edge-case-review` proposal ([docs/learnings.md](docs/learnings.md)).
 - **No real project or business names.** Docs, code, tests, prompts, skills and examples use placeholders only (`my-api`, `repo A`, `my-tools`). Never write a real repo, product, company, customer or person name, nor a real Jira key or URL, even if the user mentions one in chat. Replace it before saving.
 - **Nothing is written into a user's repo** except task branches created by coding sessions, and never on `main`.
-- **Hooks** ([docs/hooks.md](docs/hooks.md)) are user commands run by the server (`src/workflow/hooks.ts`). They are added only by the CLI, never by the chat agent, a ticket or a repo file. A hook can only refuse a step, never approve or skip one, and its output is redacted.
+- **Hooks** ([docs/hooks.md](docs/hooks.md)) are user commands run by the server (`src/stores/hooks.ts`). They are added only by the CLI, never by the chat agent, a ticket or a repo file. A hook can only refuse a step, never approve or skip one, and its output is redacted.
 - Setup (repos, platforms, models) is done by the CLI; the chat agent can read configuration but must not change it.
 - Config and state live under `~/.ai-sdlc-orchestrator/` (override `SDLC_DATA_DIR`). Tests must use a temporary data dir, never the real one.
 

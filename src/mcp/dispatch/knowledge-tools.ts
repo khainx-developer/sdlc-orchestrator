@@ -6,8 +6,8 @@ import {
   readKnowledgeDocument,
   readProjectSourceFiles,
   writeKnowledgeDocument,
-} from "../../knowledge/storage.js";
-import { checkFreshness } from "../../knowledge/freshness.js";
+} from "../../stores/knowledge-storage.js";
+import { checkFreshness } from "../../shared/knowledge-freshness.js";
 import { checkModule, formatModuleReport } from "../../knowledge/module-check.js";
 import { writeIndexPage, isGenerated } from "../../knowledge/index-page.js";
 import { run } from "./shared.js";
