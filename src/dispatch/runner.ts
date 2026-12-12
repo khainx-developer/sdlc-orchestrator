@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -14,6 +13,7 @@ import { assertWithinCostLimit } from "../core/usage/usage.js";
 import { localRuntime } from "../core/runtime/local.js";
 import type { Runtime } from "../core/runtime/runtime.js";
 import { execute, type ExecutionOutcome } from "../core/execution/execute.js";
+import { runCommand } from "../core/execution/run-command.js";
 import { snapshotBefore, runChecks } from "./pipeline.js";
 import { trustCopilotFolder } from "../core/copilot-trust.js";
 import { resolveExe, killTree, checkProcess } from "../core/process.js";
@@ -26,7 +26,6 @@ import { classifyTestRun } from "./guards.js";
 export type { DispatchMeta };
 
 const MAX_CAPTURE = 16 * 1024 * 1024;
-const keepTail = (s: string, max: number) => (s.length > max ? s.slice(-max) : s);
 
 const save = writeDispatchRecord;
 
@@ -244,25 +243,20 @@ export function startTestDispatch(task_id: string, root: string, command: string
   const id = `d_${randomUUID().slice(0, 8)}`;
   mkdirSync(dispatchDir(id), { recursive: true });
   const meta: DispatchMeta = { dispatch_id: id, kind: "test", task_id, platform: "shell", project_root: root, status: "in-flight", started_at: new Date().toISOString(), worktree: workDir };
-  const child = spawn(command, { cwd: workDir ?? root, shell: true, windowsHide: true });
-  meta.pid = child.pid;
+  const run = runCommand(localRuntime, { command, cwd: workDir ?? root });
+  meta.pid = run.pid;
   save(meta);
-  let out = "";
-  child.stdout.on("data", (d) => (out = keepTail(out + d, 64 * 1024)));
-  child.stderr.on("data", (d) => (out = keepTail(out + d, 64 * 1024)));
-  const finish = (code: number | null, e?: Error) => {
+  void run.done.then((r) => {
     meta.finished_at = new Date().toISOString();
     meta.duration_ms = Date.parse(meta.finished_at) - Date.parse(meta.started_at);
-    meta.exit_code = code;
-    meta.output = out.slice(-8000);
-    meta.passed = code === 0;
-    if (e) meta.error = e.message;
-    if (expectFail) meta.verdict = e ? "broken" : classifyTestRun(code === 0, out);
-    meta.status = code === 0 ? "completed" : "failed";
+    meta.exit_code = r.code;
+    meta.output = r.output.slice(-8000);
+    meta.passed = r.code === 0;
+    if (r.error) meta.error = r.error;
+    if (expectFail) meta.verdict = r.error ? "broken" : classifyTestRun(r.code === 0, r.output);
+    meta.status = r.code === 0 ? "completed" : "failed";
     save(meta);
-  };
-  child.on("error", (e) => finish(null, e));
-  child.on("close", (c) => finish(c));
+  });
   return meta;
 }
 

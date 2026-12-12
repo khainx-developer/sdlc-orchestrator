@@ -1,22 +1,11 @@
-import { spawn } from "node:child_process";
-import { killTree } from "./process.js";
+import { runCommand } from "./execution/run-command.js";
+import { localRuntime } from "./runtime/local.js";
 
 const TAIL = 8000;
 
-export function runE2eCommand(cwd: string, command: string, timeoutMs: number, redact: (text: string) => string): Promise<{ passed: boolean; exit_code: number | null; output: string }> {
-  return new Promise((resolve) => {
-    let out = "";
-    const keep = (d: Buffer | string) => { out = (out + d).slice(-64 * 1024); };
-    const child = spawn(command, { cwd, shell: true, windowsHide: true });
-    const timer = setTimeout(() => { out += `\n[e2e command timed out after ${Math.round(timeoutMs / 60000)} min]`; killTree(child.pid); }, timeoutMs);
-    child.stdout.on("data", keep);
-    child.stderr.on("data", keep);
-    const done = (code: number | null, err?: Error) => {
-      clearTimeout(timer);
-      const text = (err ? `${err.message}\n` : "") + out.replace(/\[[0-9;]*[A-Za-z]/g, "");
-      resolve({ passed: code === 0 && !err, exit_code: code, output: redact(text).slice(-TAIL) });
-    };
-    child.on("error", (e) => done(null, e));
-    child.on("close", (c) => done(c));
-  });
+export async function runE2eCommand(cwd: string, command: string, timeoutMs: number, redact: (text: string) => string): Promise<{ passed: boolean; exit_code: number | null; output: string }> {
+  const r = await runCommand(localRuntime, { command, cwd, timeoutMs }).done;
+  const out = r.timedOut ? `${r.output}\n[e2e command timed out after ${Math.round(timeoutMs / 60000)} min]` : r.output;
+  const text = (r.error ? `${r.error}\n` : "") + out.replace(/\[[0-9;]*[A-Za-z]/g, "");
+  return { passed: r.code === 0 && !r.error, exit_code: r.code, output: redact(text).slice(-TAIL) };
 }
