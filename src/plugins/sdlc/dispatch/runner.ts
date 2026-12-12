@@ -13,7 +13,7 @@ import { dispatchUsage, usageEntries } from "../stores/usage.js";
 import type { Runtime } from "../../../ai-runtime-adapter/runtime/runtime.js";
 import { snapshotBefore, reviewSession } from "./pipeline.js";
 import type { Slot } from "../../../ai-factory-core/client.js";
-import { promptAccessRequest, resolvePlatform, detectLimit, localRuntime, selectRuntime, resolveExe, killTree, checkProcess, assertWithinCostLimit, executionEvents, startExecution, scheduler, runCommand, trustCopilotFolder, type ExecutionEvent } from "../../../ai-factory-core/client.js";
+import { promptAccessRequest, resolvePlatform, detectLimit, localRuntime, selectRuntime, resolveExe, withGitBashOnPath, killTree, checkProcess, assertWithinCostLimit, executionEvents, startExecution, scheduler, runCommand, trustCopilotFolder, type ExecutionEvent } from "../../../ai-factory-core/client.js";
 import { installHookSubscriber } from "./hook-subscriber.js";
 import type { DispatchRequest, Permission } from "../../../ai-runtime-adapter/platforms/platforms.js";
 import { accessFor } from "./session-mode.js";
@@ -228,7 +228,9 @@ async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: ()
       const cwd = a.session?.cwd ?? root;
       if (a.session) mkdirSync(cwd, { recursive: true });
       const workspace = { root, readRoots: [...new Set([...req.extraReadRoots, dirname(promptFile)])], writable: grantsWrite };
-      return { command: exe, args: inv.args, cwd, shell: isShim, stdin: inv.stdin, workspace, ...(a.session ? { env: { ...process.env, ...a.session.env(meta) } } : {}) };
+      const base = a.session ? { ...process.env, ...a.session.env(meta) } : process.env;
+      const env = runtime.isolated ? base : withGitBashOnPath(base);
+      return { command: exe, args: inv.args, cwd, shell: isShim, stdin: inv.stdin, workspace, ...(env !== process.env ? { env } : {}) };
     },
     save: persist,
     started: () => {
