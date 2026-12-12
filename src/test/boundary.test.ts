@@ -82,6 +82,14 @@ export function spawnCallers(files: Record<string, string>): string[] {
     .sort();
 }
 
+export function childProcessImporters(files: Record<string, string>, folder: string): string[] {
+  return Object.entries(files)
+    .map(([f, t]) => [unix(f).replace(/\.ts$/, ""), t] as const)
+    .filter(([f, t]) => f.startsWith(folder) && /["'](?:node:)?child_process["']/.test(t))
+    .map(([f]) => f.slice(folder.length))
+    .sort();
+}
+
 export interface ImportStatement { spec: string; typeOnly: boolean }
 
 export function importStatements(text: string): ImportStatement[] {
@@ -117,6 +125,19 @@ function load(): Record<string, string> {
 }
 
 const KNOWN_SPAWN_CALLERS: string[] = [];
+
+const KNOWN_PLUGIN_CHILD_PROCESS_IMPORTERS: string[] = [
+  "dispatch/checkout",
+  "dispatch/git",
+  "dispatch/precheck",
+  "dispatch/review",
+  "dispatch/security",
+  "dispatch/shape-check",
+  "evals/run",
+  "stores/knowledge-storage",
+  "workflow/ci-detect",
+  "workflow/service",
+];
 
 const KNOWN_PLUGIN_BELOW_IMPORTS: string[] = [
   "autopilot/agent -> ai-runtime-adapter/runtime/process",
@@ -158,6 +179,24 @@ test("ai-runtime-adapter import only shared and themselves; ai-factory-core impo
 
 test("only ai-runtime-adapter/runtime starts worker and command processes, beyond the known list", () => {
   assert.deepEqual(spawnCallers(load()), KNOWN_SPAWN_CALLERS);
+});
+
+test("ai-factory-core does not import node:child_process", () => {
+  assert.deepEqual(childProcessImporters(load(), "ai-factory-core/"), []);
+});
+
+test("the SDLC plugin imports node:child_process only in the known list, which may only shrink", () => {
+  assert.deepEqual(childProcessImporters(load(), "plugins/sdlc/"), [...KNOWN_PLUGIN_CHILD_PROCESS_IMPORTERS].sort());
+});
+
+test("the child_process scanner reports only files under the given folder", () => {
+  const files = {
+    "ai-factory-core/a.ts": 'import { spawn } from "node:child_process";',
+    "ai-factory-core/b.ts": 'import { x } from "./a.js";',
+    "plugins/sdlc/dispatch/git.ts": 'import { execFile } from "child_process";',
+  };
+  assert.deepEqual(childProcessImporters(files, "ai-factory-core/"), ["a"]);
+  assert.deepEqual(childProcessImporters(files, "plugins/sdlc/"), ["dispatch/git"]);
 });
 
 test("ai-factory-core and ai-runtime-adapter have no workflow words", () => {
