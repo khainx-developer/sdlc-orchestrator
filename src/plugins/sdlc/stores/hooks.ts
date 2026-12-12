@@ -1,10 +1,9 @@
-import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BLOCKING_HOOK_EVENTS, loadConfig, projectConfig, type HookDef, type HookEvent } from "../../../config/config.js";
 import { redactSecrets } from "../../../config/redact.js";
 import { dataDir } from "../../../shared/paths.js";
-import { killTree } from "../../../ai-runtime-adapter/runtime/process.js";
+import { runProcess, runShellSync } from "../../../ai-runtime-adapter/runtime/spawn.js";
 import { WorkflowError } from "../../../shared/errors.js";
 
 export class HookBlockedError extends WorkflowError {}
@@ -42,7 +41,7 @@ function envOf(event: HookEvent, h: HookDef, ctx: HookContext): NodeJS.ProcessEn
   return e;
 }
 
-const cwdOf = (root: string) => (existsSync(root) ? root : undefined);
+const cwdOf = (root: string) => (existsSync(root) ? root : process.cwd());
 const timeoutMs = (h: HookDef) => Math.max(1, h.timeout_seconds ?? DEFAULT_TIMEOUT_S) * 1000;
 const payload = (event: HookEvent, ctx: HookContext) => JSON.stringify({ event, ...ctx });
 
@@ -60,10 +59,9 @@ export function checkHooks(event: HookEvent, ctx: HookContext): HookResult[] {
   const out: HookResult[] = [];
   for (const h of hooksFor(ctx.project_root, event, ctx.stage)) {
     const t = Date.now();
-    const r = spawnSync(h.command, { cwd: cwdOf(ctx.project_root), shell: true, env: envOf(event, h, ctx), input: payload(event, ctx), timeout: timeoutMs(h), windowsHide: true, encoding: "utf8", maxBuffer: 1024 * 1024 });
-    const timedOut = (r.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
-    const startError = r.error ? (timedOut ? `timed out after ${Math.round(timeoutMs(h) / 1000)} s` : `could not run: ${r.error.message}`) : undefined;
-    const res = finish(h, event, ctx, t, r.status, `${r.stdout ?? ""}${r.stderr ?? ""}`, startError);
+    const r = runShellSync(h.command, { cwd: cwdOf(ctx.project_root), env: envOf(event, h, ctx), input: payload(event, ctx), timeoutMs: timeoutMs(h) });
+    const startError = r.error ? (r.timedOut ? `timed out after ${Math.round(timeoutMs(h) / 1000)} s` : `could not run: ${r.error}`) : undefined;
+    const res = finish(h, event, ctx, t, r.code, r.output, startError);
     out.push(res);
     if (!res.ok) throw new HookBlockedError(`hook '${h.name}' (${event}) refused this step${res.exit_code !== null ? ` with exit code ${res.exit_code}` : ""}${res.output ? `: ${res.output}` : ""}. Fix the cause, or ask the user to change it with 'sdlc-orchestrator hooks'.`);
   }
@@ -73,21 +71,12 @@ export function checkHooks(event: HookEvent, ctx: HookContext): HookResult[] {
 export function fireHooks(event: HookEvent, ctx: HookContext): Promise<HookResult[]> {
   let hooks: HookDef[];
   try { hooks = hooksFor(ctx.project_root, event, ctx.stage); } catch { return Promise.resolve([]); }
-  return Promise.all(hooks.map((h) => new Promise<HookResult>((resolve) => {
+  return Promise.all(hooks.map(async (h) => {
     const t = Date.now();
-    let buf = "", done = false;
-    const end = (code: number | null, err?: string) => { if (!done) { done = true; clearTimeout(timer); resolve(finish(h, event, ctx, t, code, buf, err)); } };
-    let child;
-    try { child = spawn(h.command, { cwd: cwdOf(ctx.project_root), shell: true, env: envOf(event, h, ctx), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] }); }
-    catch (e: any) { return resolve(finish(h, event, ctx, t, null, "", `could not run: ${e.message}`)); }
-    const timer = setTimeout(() => { killTree(child.pid); end(null, `timed out after ${Math.round(timeoutMs(h) / 1000)} s`); }, timeoutMs(h));
-    const keep = (d: Buffer) => { buf = (buf + d).slice(-4096); };
-    child.stdout.on("data", keep); child.stderr.on("data", keep);
-    child.stdin.on("error", () => { /* the hook did not read its input */ });
-    child.stdin.end(payload(event, ctx));
-    child.on("error", (e) => end(null, `could not run: ${e.message}`));
-    child.on("close", (code) => end(code));
-  })));
+    const r = await runProcess({ command: h.command, args: [], cwd: cwdOf(ctx.project_root), shell: true, env: envOf(event, h, ctx), stdin: payload(event, ctx) }, { timeoutMs: timeoutMs(h), tail: 4096 });
+    if (r.timedOut) return finish(h, event, ctx, t, null, r.output, `timed out after ${Math.round(timeoutMs(h) / 1000)} s`);
+    return finish(h, event, ctx, t, r.code, r.output, r.error ? `could not run: ${r.error}` : undefined);
+  }));
 }
 
 export function hookLog(n = 20): unknown[] {

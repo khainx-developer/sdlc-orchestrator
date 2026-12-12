@@ -1,6 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { dataDir, normRoot } from "../../../shared/paths.js";
 import { loadConfig, verifySettings } from "../../../config/config.js";
@@ -9,6 +8,7 @@ import { dispatchDir, isRunning, readDispatchMeta, type DispatchMeta } from "../
 import { ensureProfileDir, evidenceDir, expiredDeadline, openHandover, profileDir, readVerifyState, updateVerifyState, verifyFile, type VerifyState } from "../stores/verify-state.js";
 import { hashFiles, touchedSince } from "./guards.js";
 import { processStartTimeAsync } from "../../../ai-runtime-adapter/runtime/process.js";
+import { startBackground } from "../../../ai-runtime-adapter/runtime/spawn.js";
 import { mcpClientPlatforms, resolvePlatform } from "../../../ai-runtime-adapter/platforms/platforms.js";
 import { bundledSkillsDir, extractArtifact, loadSkill, verifyPrompt } from "./prompt.js";
 import { prepareWorkDir } from "./checkout.js";
@@ -292,13 +292,7 @@ export async function startVerify(a: StartVerifyArgs) {
         profile = ensureProfileDir(a.project_root);
         const logFile = join(dispatchDir(id), "start.log");
         if (settings.start_command) {
-          const fd = openSync(logFile, "a");
-          let child;
-          try {
-            child = spawn(settings.start_command, { cwd: workDir, shell: true, windowsHide: true, detached: process.platform !== "win32", stdio: ["ignore", fd, fd] });
-          } finally { closeSync(fd); }
-          child.on("error", () => { /* readiness below reports it */ });
-          const pid = child.pid;
+          const { pid } = startBackground({ command: settings.start_command, args: [], shell: true, cwd: workDir, logFile, detached: process.platform !== "win32", unref: false });
           const startedAt = pid ? await processStartTimeAsync(pid) : null;
           updateVerifyState(id, (s) => { s.start_pid = pid; if (startedAt) s.start_pid_started_at = startedAt; });
         }

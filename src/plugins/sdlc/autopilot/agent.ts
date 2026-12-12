@@ -1,8 +1,8 @@
-import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { extname } from "node:path";
 import type { AutopilotConfig } from "../../../config/config.js";
-import { resolveExe, killTree } from "../../../ai-runtime-adapter/runtime/process.js";
+import { resolveExe } from "../../../ai-runtime-adapter/runtime/process.js";
+import { runProcess } from "../../../ai-runtime-adapter/runtime/spawn.js";
 
 export interface AgentInvocation {
   command: string;
@@ -49,33 +49,14 @@ export function buildInvocation(prompt: string, cfg: AutopilotConfig | undefined
   throw new Error(`autopilot has no built-in way to run '${c.platform ?? defaultPlatform}': use --platform copilot|claude, or set autopilot.command and autopilot.args in config.json`);
 }
 
-export function runTurn(inv: AgentInvocation, opts: { cwd: string; timeoutMs: number }): Promise<TurnResult> {
-  return new Promise((resolve) => {
-    if (!existsSync(opts.cwd)) {
-      resolve({ ok: false, output: "", exit_code: null, timed_out: false, error: `could not start '${inv.command}': the repo folder ${opts.cwd} does not exist` });
-      return;
-    }
-    const exe = resolveExe(inv.command);
-    const isShim = process.platform === "win32" && /\.(cmd|bat)$/i.test(extname(exe));
-    let out = "";
-    let timedOut = false;
-    let child;
-    try {
-      child = spawn(exe, inv.args, { cwd: opts.cwd, shell: isShim, env: { ...process.env, SDLC_AUTOPILOT: "1" }, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
-    } catch (e: any) {
-      resolve({ ok: false, output: "", exit_code: null, timed_out: false, error: `could not start '${exe}': ${e.message}` });
-      return;
-    }
-    const keep = (b: Buffer) => { out = (out + b.toString("utf8")).slice(-4000); };
-    child.stdout.on("data", keep);
-    child.stderr.on("data", keep);
-    child.stdin.on("error", () => { /* the CLI may exit before reading stdin */ });
-    child.stdin.end(inv.stdin ?? "");
-    const timer = setTimeout(() => { timedOut = true; killTree(child.pid); }, opts.timeoutMs);
-    child.on("error", (e) => { clearTimeout(timer); resolve({ ok: false, output: out.trim(), exit_code: null, timed_out: false, error: `could not start '${exe}': ${e.message}` }); });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      resolve({ ok: code === 0 && !timedOut, output: out.trim(), exit_code: code, timed_out: timedOut, ...(timedOut ? { error: "timed out" } : {}) });
-    });
-  });
+export async function runTurn(inv: AgentInvocation, opts: { cwd: string; timeoutMs: number }): Promise<TurnResult> {
+  if (!existsSync(opts.cwd)) {
+    return { ok: false, output: "", exit_code: null, timed_out: false, error: `could not start '${inv.command}': the repo folder ${opts.cwd} does not exist` };
+  }
+  const exe = resolveExe(inv.command);
+  const isShim = process.platform === "win32" && /\.(cmd|bat)$/i.test(extname(exe));
+  const r = await runProcess({ command: exe, args: inv.args, cwd: opts.cwd, shell: isShim, env: { ...process.env, SDLC_AUTOPILOT: "1" }, stdin: inv.stdin ?? "" }, { timeoutMs: opts.timeoutMs, tail: 4000 });
+  const output = r.output.trim();
+  if (r.error && !r.timedOut) return { ok: false, output, exit_code: null, timed_out: false, error: `could not start '${exe}': ${r.error}` };
+  return { ok: r.code === 0 && !r.timedOut, output, exit_code: r.code, timed_out: r.timedOut, ...(r.timedOut ? { error: "timed out" } : {}) };
 }

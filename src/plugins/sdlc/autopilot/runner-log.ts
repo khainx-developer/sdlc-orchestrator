@@ -1,8 +1,8 @@
-import { spawn } from "node:child_process";
-import { openSync, mkdirSync, existsSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, existsSync, readFileSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dataDir } from "../../../shared/paths.js";
+import { startBackground } from "../../../ai-runtime-adapter/runtime/spawn.js";
 
 export const runnerLogPath = (run_id: string) => join(dataDir(), "autopilot", `${run_id}.log`);
 
@@ -17,8 +17,6 @@ export function launchRunner(run_id: string): { pid: number | null; log: string 
   const cli = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "cli", "index.js");
   const log = runnerLogPath(run_id);
   mkdirSync(dirname(log), { recursive: true });
-  const fd = openSync(log, "a");
-  const child = spawn(process.execPath, [cli, "autopilot", "start", "--resume", run_id], { detached: true, stdio: ["ignore", fd, fd], windowsHide: true });
-  child.unref();
-  return { pid: child.pid ?? null, log };
+  const { pid } = startBackground({ command: process.execPath, args: [cli, "autopilot", "start", "--resume", run_id], shell: false, logFile: log, detached: true, unref: true });
+  return { pid: pid ?? null, log };
 }
