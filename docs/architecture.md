@@ -70,7 +70,7 @@ The source is organised in four layers. A module imports only from its own layer
 
 The domains and the SDLC stores are the SDLC plugin, and they live under [src/sdlc/](../src/sdlc/): `workflow/`, `dispatch/`, `knowledge/`, `autopilot/`, `evals/` and `stores/`. `core/`, `config/`, `shared/` and the interfaces (`mcp/`, `cli/`, `ui/`) stay beside it. In the diagram and the table, a folder name without a prefix means the folder of that name under `src/sdlc/`.
 
-`workflow/`, `dispatch/` and `knowledge/` do not import each other. Code two of them need lives in `stores/`, `shared/` or `core/`. `src/test/boundary.test.ts` fails on a new cross-import, on a `core/` import outside `shared/`, and on the words analysis, coding, verify, task, stage or branch in `core/`.
+`workflow/`, `dispatch/` and `knowledge/` do not import each other. Code two of them need lives in `stores/`, `shared/` or `core/`. `src/test/boundary.test.ts` fails on a new cross-import, on a `core/` import outside `shared/`, on the words analysis, coding, verify, task, stage or branch in `core/`, and on a `src/sdlc/` import of anything in `core/` other than `core/client.ts` or a type. Today 23 such imports are pinned in the test (the runner still uses the runtime, events and process helpers directly); the list may only shrink.
 
 Where a change goes: a new tool is a file in `mcp/` plus a method in a domain; a new rule is in a domain and is then reachable from the tool, the CLI and the tests alike; a new AI platform is one entry in `core/adapters/platforms.ts` (and its id in `config/builtin-platforms.ts`).
 
