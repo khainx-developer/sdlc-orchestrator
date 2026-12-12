@@ -63,6 +63,22 @@ export function layerViolations(files: Record<string, string>): string[] {
     .sort();
 }
 
+const BELOW_ENGINE = ["workflow", "dispatch", "knowledge", "stores", "evals"];
+
+export function engineImporters(files: Record<string, string>): string[] {
+  return edges(files)
+    .filter((e) => e.from.startsWith("plugins/") && BELOW_ENGINE.includes(areaOf(e.from)) && e.to.startsWith("plugins/") && areaOf(e.to) === "engine")
+    .map((e) => `${e.from} -> ${e.to}`)
+    .sort();
+}
+
+export function engineCouplings(files: Record<string, string>): string[] {
+  return edges(files)
+    .filter((e) => e.from.startsWith("plugins/") && areaOf(e.from) === "engine" && e.from !== "plugins/sdlc/engine/wire" && e.to.startsWith("plugins/") && PEERS.includes(areaOf(e.to)))
+    .map((e) => `${e.from} -> ${e.to}`)
+    .sort();
+}
+
 export function wordViolations(files: Record<string, string>): string[] {
   const out: string[] = [];
   for (const [file, text] of Object.entries(files)) {
@@ -143,6 +159,27 @@ const KNOWN_PLUGIN_BELOW_IMPORTS: string[] = [];
 
 test("workflow, dispatch and knowledge do not import each other beyond the known list", () => {
   assert.deepEqual(peerViolations(load()), KNOWN_PEER_IMPORTS);
+});
+
+test("workflow, dispatch, knowledge, stores and evals never import the engine that composes them", () => {
+  assert.deepEqual(engineImporters(load()), []);
+});
+
+test("inside the engine only wire.ts touches workflow, dispatch or knowledge; the rest uses its own ports", () => {
+  assert.deepEqual(engineCouplings(load()), []);
+});
+
+test("the engine scanners report an import from below and a coupling outside wire.ts, and nothing else", () => {
+  const files = {
+    [join("plugins", "sdlc", "workflow", "a.ts")]: `import { e } from "../engine/engine.js";`,
+    [join("plugins", "sdlc", "stores", "b.ts")]: `import { e } from "../engine/wire.js";`,
+    [join("plugins", "sdlc", "autopilot", "c.ts")]: `import { e } from "../engine/wire.js";`,
+    [join("plugins", "sdlc", "engine", "engine.ts")]: `import { w } from "../workflow/service.js";\nimport { r } from "../../../config/redact.js";\nimport { p } from "./ports.js";`,
+    [join("plugins", "sdlc", "engine", "wire.ts")]: `import { w } from "../workflow/service.js";\nimport { d } from "../dispatch/runner.js";`,
+    [join("mcp", "workflow", "d.ts")]: `import { e } from "../../plugins/sdlc/engine/wire.js";`,
+  };
+  assert.deepEqual(engineImporters(files), ["plugins/sdlc/stores/b -> plugins/sdlc/engine/wire", "plugins/sdlc/workflow/a -> plugins/sdlc/engine/engine"]);
+  assert.deepEqual(engineCouplings(files), ["plugins/sdlc/engine/engine -> plugins/sdlc/workflow/service"]);
 });
 
 test("ai-runtime-adapter import only shared and themselves; ai-factory-core imports only ai-runtime-adapter, shared and itself", () => {

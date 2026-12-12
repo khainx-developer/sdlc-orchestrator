@@ -1,0 +1,185 @@
+import { redactForRepo } from "../../../config/redact.js";
+import { nextAction, taskKind, type Action, type Artifacts, type EnginePolicy, type InputRef, type TaskState } from "./next-action.js";
+import { BUILDERS, type PriorDocument } from "./instructions.js";
+import type { ArtifactInfo, DispatchPort, DispatchView, TaskInfo, WorkflowPort } from "./ports.js";
+
+export type Outcome = "planned" | "dispatched" | "waiting" | "recorded" | "dispatch_failed" | "transitioned" | "blocked" | "none";
+
+export interface StepResult {
+  task_id: string;
+  stage_before: string;
+  stage_after: string;
+  action: Action;
+  outcome: Outcome;
+  detail: string;
+  dispatch_id?: string;
+  artifact?: { stage: string; version: number; path: string };
+  warnings: string[];
+  next: Action | null;
+}
+
+export interface StepOptions {
+  wait_seconds?: number;
+  dry_run?: boolean;
+}
+
+interface Observation {
+  info: TaskInfo;
+  state: TaskState;
+  artifacts: Artifacts;
+  policy: EnginePolicy;
+  docs: Record<string, ArtifactInfo>;
+}
+
+const MAX_WAIT_SECONDS = 55;
+const RUNNING = new Set(["in-flight", "waiting_for_developer", "paused"]);
+
+export class Engine {
+  constructor(private wf: WorkflowPort, private dx: DispatchPort) {}
+
+  async observe(task_id: string): Promise<Observation> {
+    const info = this.wf.task(task_id);
+    const pipe = this.wf.pipeline();
+    const policy: EnginePolicy = { pipeline: pipe.stages, after_pipeline: pipe.after, max_attempts: pipe.max_attempts };
+    const docs: Record<string, ArtifactInfo> = {};
+    for (const s of pipe.stages) {
+      const d = this.wf.artifact(task_id, s);
+      if (d) docs[s] = d;
+    }
+    const artifacts: Artifacts = Object.fromEntries(Object.entries(docs).map(([s, d]) => [s, { version: d.version, open_questions: d.open_questions }]));
+    const last = await this.lastDispatch(info, docs[info.stage] ?? null);
+    const state: TaskState = {
+      task_id, stage: info.stage, terminal: info.terminal, parked_reason: info.parked_reason, autonomous: info.autonomous,
+      kind: taskKind(info.kind, info.description), dispatch_id: info.dispatch_id, dispatch_status: info.dispatch_status,
+      last_dispatch: last ? { dispatch_id: last.dispatch_id, status: last.status, error: last.error, read_only_violation: last.read_only_violation } : null,
+      attempts: this.dx.attempts(task_id, info.stage, info.stage_entered_at),
+      gates: this.wf.gates(task_id),
+    };
+    return { info, state, artifacts, policy, docs };
+  }
+
+  async next(task_id: string): Promise<Action> {
+    const o = await this.observe(task_id);
+    return this.safe(o.info, nextAction(o.state, o.policy, o.artifacts));
+  }
+
+  async step(task_id: string, opts: StepOptions = {}): Promise<StepResult> {
+    const o = await this.observe(task_id);
+    const action = nextAction(o.state, o.policy, o.artifacts);
+    const done = await this.perform(o, action, opts);
+    const after = this.wf.task(task_id);
+    let next: Action | null = null;
+    try { next = await this.next(task_id); } catch { next = null; }
+    return {
+      task_id, stage_before: o.info.stage, stage_after: after.stage, action: this.safe(o.info, action),
+      outcome: done.outcome, detail: this.text(o.info, done.detail), ...(done.dispatch_id ? { dispatch_id: done.dispatch_id } : {}),
+      ...(done.artifact ? { artifact: done.artifact } : {}), warnings: (done.warnings ?? []).map((w) => this.text(o.info, w)), next,
+    };
+  }
+
+  private async perform(o: Observation, action: Action, opts: StepOptions): Promise<{ outcome: Outcome; detail: string; dispatch_id?: string; artifact?: StepResult["artifact"]; warnings?: string[] }> {
+    if (opts.dry_run) return { outcome: "planned", detail: "dry run: nothing was done" };
+    switch (action.kind) {
+      case "dispatch": return this.startStage(o, action);
+      case "wait_dispatch": return this.settle(o, action.dispatch_id, opts.wait_seconds ?? 0);
+      case "transition": return this.moveOn(o, action.target, action.reason);
+      case "await_human_approval": return { outcome: "none", detail: `the ${action.stage} needs the human's approval (approve_stage); advance never approves a gate` };
+      case "await_human_answer": return { outcome: "none", detail: `${action.questions.length} open question(s) in the ${action.stage} wait for an answer` };
+      case "run_tests": return { outcome: "none", detail: "running tests is not driven by the engine yet" };
+      case "needs_judgment": return { outcome: "none", detail: action.why };
+      case "done": return { outcome: "none", detail: action.why };
+    }
+  }
+
+  private async startStage(o: Observation, action: Extract<Action, { kind: "dispatch" }>) {
+    const { info } = o;
+    const prior: PriorDocument[] = action.inputs.map((i) => o.docs[i.stage]).map((d) => ({ stage: d.stage, version: d.version, content: d.content }));
+    const revising = action.feedback.length ? o.docs[action.stage] ?? null : null;
+    const refs: InputRef[] = [...action.inputs, ...(revising ? [{ stage: revising.stage, version: revising.version }] : [])];
+    const instructions = BUILDERS[action.stage]({
+      task: { title: info.title, description: info.description, kind: o.state.kind, flags: info.flags },
+      prior, changes: this.wf.changes(info.task_id), feedback: action.feedback,
+      previous: revising ? { stage: revising.stage, version: revising.version, content: revising.content } : null,
+      testLevels: action.stage === "plan" && this.wf.testLevelsOn(info.project_root),
+    });
+    let started: { dispatch_id: string; platform: string; skill_version: string };
+    try {
+      started = await this.dx.startAnalysis({ task_id: info.task_id, project_root: info.project_root, stage: action.stage, skill: action.skill, instructions, input_refs: refs });
+    } catch (e: any) {
+      return { outcome: "blocked" as const, detail: `the dispatch was refused: ${String(e?.message ?? e)}` };
+    }
+    try {
+      this.wf.setDispatch(info.task_id, started.dispatch_id, "in-flight");
+    } catch (e) {
+      await this.dx.cancel(started.dispatch_id, "another advance already started a dispatch for this task").catch(() => undefined);
+      throw e;
+    }
+    return { outcome: "dispatched" as const, detail: `started ${action.skill} on ${started.platform} (${action.why})`, dispatch_id: started.dispatch_id };
+  }
+
+  private async settle(o: Observation, dispatch_id: string | null, wait: number) {
+    const { info } = o;
+    if (!dispatch_id) return { outcome: "blocked" as const, detail: "the task is marked in-flight without a dispatch id; fix it with set_dispatch_status" };
+    let v: DispatchView;
+    try { v = await this.dx.view(dispatch_id, Math.min(MAX_WAIT_SECONDS, Math.max(0, Math.floor(wait)))); }
+    catch (e: any) { return { outcome: "blocked" as const, detail: `cannot read dispatch ${dispatch_id}: ${String(e?.message ?? e)}; if it is gone, fix the status with set_dispatch_status` }; }
+    if (RUNNING.has(v.status)) return { outcome: "waiting" as const, detail: `dispatch ${v.dispatch_id} is ${v.status}`, dispatch_id: v.dispatch_id };
+    const foreign = this.foreign(info, v);
+    if (foreign) return { outcome: "blocked" as const, detail: foreign, dispatch_id: v.dispatch_id };
+    const warnings = v.secrets_in_output ? [`secret-looking strings appeared in the session's output (${Object.entries(v.secrets_in_output).map(([k, n]) => `${k}: ${n}`).join(", ")}); tell the human`] : [];
+    if (v.status === "failed" || v.read_only_violation.length) {
+      this.wf.setDispatch(info.task_id, v.dispatch_id, "failed");
+      const why = v.read_only_violation.length ? `it changed files although read-only (${v.read_only_violation.slice(0, 5).join(", ")}): untrusted, nothing recorded` : v.error ?? "it failed";
+      return { outcome: "dispatch_failed" as const, detail: `dispatch ${v.dispatch_id} failed: ${why}`, dispatch_id: v.dispatch_id, warnings };
+    }
+    if (!v.artifact?.trim()) {
+      this.wf.setDispatch(info.task_id, v.dispatch_id, "failed");
+      return { outcome: "dispatch_failed" as const, detail: `dispatch ${v.dispatch_id} completed without a document`, dispatch_id: v.dispatch_id, warnings };
+    }
+    const rec = this.wf.recordArtifact(info.task_id, v.stage!, v.artifact, v.input_refs, v.skill_version ?? undefined, v.platform);
+    this.wf.setDispatch(info.task_id, v.dispatch_id, "completed");
+    return { outcome: "recorded" as const, detail: `recorded the ${v.stage} document v${rec.version} from ${v.dispatch_id}`, dispatch_id: v.dispatch_id, artifact: { stage: v.stage!, version: rec.version, path: rec.path }, warnings };
+  }
+
+  private foreign(info: TaskInfo, v: DispatchView): string | null {
+    if (v.task_id !== info.task_id || v.kind !== "analysis") return `dispatch ${v.dispatch_id} is not an analysis dispatch of this task; check it, then fix the status with set_dispatch_status`;
+    if (v.stage !== info.stage) return `dispatch ${v.dispatch_id} was not started by advance for stage '${info.stage}'; record it with record_stage_artifact or mark it with set_dispatch_status, then advance again`;
+    return null;
+  }
+
+  private moveOn(o: Observation, target: string, reason: string) {
+    const blocked = this.wf.transitionBlock(o.info.task_id, target);
+    if (blocked) return { outcome: "blocked" as const, detail: `the server refuses ${o.info.stage} -> ${target}: ${blocked}` };
+    try {
+      this.wf.transition(o.info.task_id, target, reason);
+    } catch (e: any) {
+      return { outcome: "blocked" as const, detail: `the server refuses ${o.info.stage} -> ${target}: ${String(e?.message ?? e)}` };
+    }
+    return { outcome: "transitioned" as const, detail: `${o.info.stage} -> ${target}` };
+  }
+
+  private async lastDispatch(info: TaskInfo, doc: ArtifactInfo | null): Promise<DispatchView | null> {
+    if (!info.dispatch_id) return null;
+    let v: DispatchView;
+    try { v = await this.dx.view(info.dispatch_id, 0); } catch { return null; }
+    if (v.stage !== info.stage || v.started_at < info.stage_entered_at) return null;
+    if (doc && doc.created_at > v.started_at) return null;
+    return v;
+  }
+
+  private text(info: TaskInfo, s: string): string {
+    return redactForRepo(info.project_root, s)?.text ?? s;
+  }
+
+  private safe(info: TaskInfo, a: Action): Action {
+    const t = (s: string) => this.text(info, s);
+    switch (a.kind) {
+      case "dispatch": return { ...a, feedback: a.feedback.map(t), why: t(a.why) };
+      case "await_human_answer": return { ...a, questions: a.questions.map((q) => ({ id: q.id, question: t(q.question) })) };
+      case "needs_judgment": return { ...a, why: t(a.why) };
+      case "done": return { ...a, why: t(a.why) };
+      case "transition": return { ...a, reason: t(a.reason) };
+      default: return a;
+    }
+  }
+}

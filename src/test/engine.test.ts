@@ -1,0 +1,305 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const dir = mkdtempSync(join(tmpdir(), "sdlc-engine-"));
+process.env.SDLC_DATA_DIR = dir;
+
+const fake = join(dir, "fake-ai.mjs");
+writeFileSync(fake, `
+import { readFileSync, writeFileSync } from "node:fs";
+const [,, promptFile, behaviour] = process.argv;
+const prompt = readFileSync(promptFile, "utf8");
+const skill = /=== SKILL: ([a-z-]+) ===/.exec(prompt)?.[1];
+if (behaviour === "hang") { console.log("working"); setInterval(() => {}, 1000); await new Promise(() => {}); }
+if (behaviour === "fail") { console.error("boom"); process.exit(1); }
+if (behaviour === "sneaky") writeFileSync("oops.txt", "x");
+const good = "# Requirement: retry\\n\\n## Acceptance Criteria\\n1. a failing send is retried 3 times\\n2. a permanent failure returns false\\n\\n## Open Questions\\nNone.\\n";
+const weak = "# Requirement: retry\\n\\n## Acceptance Criteria\\n1. the page is fast\\n\\n## Open Questions\\nNone.\\n";
+const asking = good.replace("None.", "- **Q1.** Which tenant?\\n  - Why it matters: scope\\n  - Suggested default: all tenants");
+const docs = {
+  "requirement-analysis": behaviour === "weak-then-good" ? (prompt.includes("=== REVISION ===") ? good : weak) : behaviour === "questions" ? asking : good,
+  "design-analysis": "# Design: retry\\n\\n## Chosen Approach\\nA queue.\\n",
+  "plan-creation": "# Plan: retry\\n\\n## Steps\\n1. src/send.ts\\n\\n## Files touched\\n- src/\\n\\n## Test Plan\\n- retries 3 times\\n",
+};
+console.log("<<<ARTIFACT\\n" + docs[skill] + "\\nARTIFACT>>>");
+`);
+const cfgPath = join(dir, "config.json");
+const writeCfg = (behaviour: string) =>
+  writeFileSync(cfgPath, JSON.stringify({
+    default_platform: "fake", require_model: false,
+    platforms: { fake: { command: process.execPath, args: [fake, "{prompt_file}", behaviour], prompt_via: "file" } },
+  }));
+process.env.SDLC_CONFIG = cfgPath;
+
+let repoCount = 0;
+function newRepo(): string {
+  const repo = join(dir, `repo${++repoCount}`);
+  mkdirSync(repo);
+  const g = (...a: string[]) => execFileSync("git", a, { cwd: repo, encoding: "utf8" });
+  g("init", "-q"); g("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init");
+  return repo;
+}
+
+const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+const { createEngine } = await import("../plugins/sdlc/engine/wire.js");
+const { getDispatch, cancelDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
+const { dispatchesSince, dispatchDir } = await import("../plugins/sdlc/stores/dispatch-store.js");
+
+const wf = new Workflow();
+const engine = createEngine(wf);
+const risky = { files_affected: 6, reversible: true, breaking: true, has_precedent: false, requirement_clarity: "high" as const };
+
+function heavyTask(repo = newRepo(), flags = risky) {
+  return wf.createTask({ project_root: repo, title: "Retry webhooks", description: "Retry a failed send 3 times", source: "adhoc", flags });
+}
+async function finish(id: string) {
+  for (let i = 0; i < 150; i++) {
+    const m = getDispatch(id);
+    if (m.status !== "in-flight") return m;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error("dispatch never finished");
+}
+const promptOf = (id: string) => readFileSync(join(dispatchDir(id), "prompt.md"), "utf8");
+const dispatchCount = (task_id: string) => dispatchesSince("", [task_id]).length;
+
+async function runStage(task_id: string) {
+  const started = await engine.step(task_id);
+  assert.equal(started.outcome, "dispatched", started.detail);
+  await finish(started.dispatch_id!);
+  const recorded = await engine.step(task_id);
+  assert.equal(recorded.outcome, "recorded", recorded.detail);
+  return { started, recorded };
+}
+
+test("advance walks a heavy task through requirement, design and plan and stops at the unapproved plan gate", async () => {
+  writeCfg("none");
+  const t = heavyTask();
+  assert.equal(t.stage, "requirement");
+
+  const req = await runStage(t.task_id);
+  assert.equal(req.started.action.kind, "dispatch");
+  assert.match(promptOf(req.started.dispatch_id!), /=== SKILL: requirement-analysis ===/);
+  assert.match(promptOf(req.started.dispatch_id!), /Title: Retry webhooks/);
+  const r1 = wf.getArtifact(t.task_id, "requirement");
+  assert.match(r1.skill_version, /^requirement-analysis@[0-9a-f]{8}$/);
+  assert.equal(r1.platform, "fake");
+  assert.deepEqual(r1.input_refs, []);
+  assert.equal(wf.getTask(t.task_id).dispatch_status, "completed");
+  assert.equal(req.recorded.next?.kind, "transition");
+
+  const toDesign = await engine.step(t.task_id);
+  assert.equal(toDesign.outcome, "transitioned");
+  assert.equal(toDesign.stage_after, "design");
+
+  const design = await runStage(t.task_id);
+  assert.match(promptOf(design.started.dispatch_id!), /=== REQUIREMENT \(v1\) ===[\s\S]*a failing send is retried 3 times/);
+  assert.deepEqual(wf.getArtifact(t.task_id, "design").input_refs, [{ stage: "requirement", version: 1 }]);
+  assert.equal((await engine.step(t.task_id)).stage_after, "plan");
+
+  const plan = await runStage(t.task_id);
+  assert.deepEqual(wf.getArtifact(t.task_id, "plan").input_refs, [{ stage: "requirement", version: 1 }, { stage: "design", version: 1 }]);
+  assert.match(promptOf(plan.started.dispatch_id!), /=== DESIGN \(v1\) ===/);
+  assert.deepEqual(plan.recorded.next, { kind: "await_human_approval", stage: "plan" });
+
+  const before = dispatchCount(t.task_id);
+  const gate = await engine.step(t.task_id);
+  assert.equal(gate.outcome, "none");
+  assert.equal(gate.action.kind, "await_human_approval");
+  assert.equal(wf.getTask(t.task_id).stage, "plan");
+  assert.equal(dispatchCount(t.task_id), before);
+  assert.throws(() => wf.transition(t.task_id, "implementation", "x"), /requires human approval/);
+  assert.equal(wf.getTask(t.task_id).history.some((h: any) => h.to_stage === "implementation"), false);
+
+  wf.approve(t.task_id, "plan", "a human");
+  const go = await engine.step(t.task_id);
+  assert.equal(go.outcome, "transitioned");
+  assert.equal(go.stage_after, "implementation");
+  const beyond = await engine.step(t.task_id);
+  assert.equal(beyond.outcome, "none");
+  assert.equal(beyond.action.kind, "needs_judgment");
+  assert.equal(wf.getTask(t.task_id).stage, "implementation");
+});
+
+test("advance on a task with an in-flight dispatch waits and starts nothing", async () => {
+  writeCfg("hang");
+  const t = heavyTask();
+  const first = await engine.step(t.task_id);
+  assert.equal(first.outcome, "dispatched");
+  assert.equal(wf.getTask(t.task_id).dispatch_status, "in-flight");
+
+  const again = await engine.step(t.task_id);
+  assert.equal(again.action.kind, "wait_dispatch");
+  assert.equal(again.outcome, "waiting");
+  assert.equal(dispatchCount(t.task_id), 1);
+  assert.throws(() => wf.transition(t.task_id, "design", "x"), /still in-flight/);
+  assert.equal(wf.getTask(t.task_id).stage, "requirement");
+
+  cancelDispatch(first.dispatch_id!, "test over");
+  await finish(first.dispatch_id!);
+});
+
+test("a dispatch the engine did not start for this stage is reported, not recorded", async () => {
+  writeCfg("none");
+  const t = heavyTask();
+  const { startAnalysisSession } = await import("../plugins/sdlc/dispatch/analysis-session.js");
+  const foreign = await startAnalysisSession({ task_id: t.task_id, project_root: t.project_root, skill: "requirement-analysis", instructions: "by hand" });
+  wf.setDispatch(t.task_id, foreign.dispatch_id, "in-flight");
+  await finish(foreign.dispatch_id);
+  const r = await engine.step(t.task_id);
+  assert.equal(r.outcome, "blocked");
+  assert.match(r.detail, /not started by advance for stage 'requirement'/);
+  assert.throws(() => wf.getArtifact(t.task_id, "requirement"), /no 'requirement' artifact/);
+});
+
+test("open questions stop the pipeline until they are answered", async () => {
+  writeCfg("questions");
+  const t = heavyTask();
+  const { recorded } = await runStage(t.task_id);
+  assert.equal(recorded.next?.kind, "await_human_answer");
+  const before = dispatchCount(t.task_id);
+  const wait = await engine.step(t.task_id);
+  assert.equal(wait.outcome, "none");
+  assert.deepEqual((wait.action as any).questions, [{ id: "Q1", question: "Which tenant?" }]);
+  assert.equal(dispatchCount(t.task_id), before);
+  assert.equal(wf.getTask(t.task_id).stage, "requirement");
+
+  wf.answerQuestions(t.task_id, "requirement", [], ["Q1"]);
+  const moved = await engine.step(t.task_id);
+  assert.equal(moved.outcome, "transitioned");
+  assert.equal(moved.stage_after, "design");
+});
+
+test("a requirement that fails its gate is revised with the problems and the previous version", async () => {
+  writeCfg("weak-then-good");
+  const t = heavyTask();
+  const { recorded } = await runStage(t.task_id);
+  assert.equal(recorded.next?.kind, "dispatch");
+  assert.match(JSON.stringify(recorded.next), /cannot be tested as written/);
+  assert.throws(() => wf.transition(t.task_id, "design", "x"), /requirement quality gate/);
+
+  const revise = await engine.step(t.task_id);
+  assert.equal(revise.outcome, "dispatched");
+  const prompt = promptOf(revise.dispatch_id!);
+  assert.match(prompt, /PREVIOUS REQUIREMENT \(v1\)[\s\S]*the page is fast/);
+  assert.match(prompt, /cannot be tested as written/);
+  await finish(revise.dispatch_id!);
+  const second = await engine.step(t.task_id);
+  assert.equal(second.outcome, "recorded");
+  assert.equal(second.artifact?.version, 2);
+  assert.deepEqual(wf.getArtifact(t.task_id, "requirement", 2).input_refs, [{ stage: "requirement", version: 1 }]);
+  assert.equal((await engine.step(t.task_id)).outcome, "transitioned");
+});
+
+test("after the retry limit advance stops with needs_judgment and starts no more sessions", async () => {
+  writeCfg("fail");
+  const t = heavyTask();
+  const limit = wf.policy().max_dispatch_retries + 1;
+  for (let i = 0; i < limit; i++) {
+    const s = await engine.step(t.task_id);
+    assert.equal(s.outcome, "dispatched", `attempt ${i + 1}: ${s.detail}`);
+    await finish(s.dispatch_id!);
+    const f = await engine.step(t.task_id);
+    assert.equal(f.outcome, "dispatch_failed");
+    assert.equal(wf.getTask(t.task_id).dispatch_status, "failed");
+  }
+  assert.equal(dispatchCount(t.task_id), limit);
+  const stop = await engine.step(t.task_id);
+  assert.equal(stop.outcome, "none");
+  assert.equal(stop.action.kind, "needs_judgment");
+  assert.match(stop.detail, new RegExp(`${limit} dispatch attempt`));
+  assert.equal(dispatchCount(t.task_id), limit);
+  assert.equal(wf.getTask(t.task_id).stage, "requirement");
+});
+
+test("a read-only violation is untrusted: nothing is recorded and advance stops at needs_judgment", async () => {
+  writeCfg("sneaky");
+  const t = heavyTask();
+  const s = await engine.step(t.task_id);
+  assert.equal(s.outcome, "dispatched");
+  const done = await finish(s.dispatch_id!);
+  assert.deepEqual(done.read_only_violation, ["oops.txt"]);
+
+  const f = await engine.step(t.task_id);
+  assert.equal(f.outcome, "dispatch_failed");
+  assert.match(f.detail, /read-only.*oops\.txt.*untrusted/);
+  assert.equal(f.next?.kind, "needs_judgment");
+  assert.throws(() => wf.getArtifact(t.task_id, "requirement"), /no 'requirement' artifact/);
+
+  const again = await engine.step(t.task_id);
+  assert.equal(again.action.kind, "needs_judgment");
+  assert.equal(again.outcome, "none");
+  assert.equal(dispatchCount(t.task_id), 1);
+});
+
+test("a parked task is left alone", async () => {
+  writeCfg("none");
+  const t = heavyTask();
+  const run = wf.autonomy.startRun({ project_root: t.project_root, task_ids: [t.task_id] });
+  wf.autonomy.park(t.task_id, "needs a human decision");
+  const r = await engine.step(t.task_id);
+  assert.equal(r.action.kind, "needs_judgment");
+  assert.match(r.detail, /parked: needs a human decision/);
+  assert.equal(dispatchCount(t.task_id), 0);
+  wf.autonomy.stopRun(run.run.run_id);
+});
+
+test("an autonomous task still waits for the plan approval and never reaches verification", async () => {
+  writeCfg("none");
+  const t = heavyTask();
+  wf.autonomy.startRun({ project_root: t.project_root, task_ids: [t.task_id] });
+  for (const stage of ["requirement", "design", "plan"]) {
+    await runStage(t.task_id);
+    if (stage !== "plan") assert.equal((await engine.step(t.task_id)).outcome, "transitioned");
+  }
+  const gate = await engine.step(t.task_id);
+  assert.equal(gate.action.kind, "await_human_approval");
+  assert.equal(wf.getTask(t.task_id).stage, "plan");
+  assert.equal(wf.validTransitions(t.task_id).find((x) => x.stage === "verification"), undefined);
+  assert.equal(wf.getTask(t.task_id).history.some((h: any) => h.to_stage === "verification"), false);
+});
+
+test("the active change log is part of the stage instructions", async () => {
+  writeCfg("none");
+  const t = heavyTask();
+  wf.recordChange(t.task_id, "rename the queue to outbox", "src/send.ts");
+  const s = await engine.step(t.task_id);
+  assert.match(promptOf(s.dispatch_id!), /CHANGE LOG[\s\S]*1\. rename the queue to outbox \(affects: src\/send\.ts\)/);
+  await finish(s.dispatch_id!);
+});
+
+test("a dry run reports the action and changes nothing", async () => {
+  writeCfg("none");
+  const t = heavyTask();
+  const r = await engine.step(t.task_id, { dry_run: true });
+  assert.equal(r.outcome, "planned");
+  assert.equal(r.action.kind, "dispatch");
+  assert.equal(dispatchCount(t.task_id), 0);
+  assert.equal(wf.getTask(t.task_id).dispatch_status, null);
+});
+
+test("secret-looking text is redacted from what advance returns", async () => {
+  writeCfg("none");
+  const t = wf.createTask({ project_root: newRepo(), title: "x", source: "adhoc", flags: risky });
+  wf.recordArtifact(t.task_id, "requirement", "# Requirement: x\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n\n## Open Questions\n- **Q1.** Use the key AKIAABCDEFGHIJKLMNOP for the sandbox?\n  - Why it matters: access\n  - Suggested default: none\n");
+  const r = await engine.step(t.task_id);
+  assert.equal(r.action.kind, "await_human_answer");
+  assert.doesNotMatch(JSON.stringify(r), /AKIAABCDEFGHIJKLMNOP/);
+});
+
+test("the CLI command prints the action as JSON for a dry run", async () => {
+  writeCfg("none");
+  const t = heavyTask();
+  const cli = join(dirname(fileURLToPath(import.meta.url)), "..", "cli", "index.js");
+  const out = execFileSync(process.execPath, [cli, "advance", t.task_id, "--dry-run", "--json"], { encoding: "utf8", env: { ...process.env } });
+  const j = JSON.parse(out);
+  assert.equal(j.outcome, "planned");
+  assert.equal(j.action.kind, "dispatch");
+  assert.equal(j.action.skill, "requirement-analysis");
+  assert.equal(dispatchCount(t.task_id), 0);
+});

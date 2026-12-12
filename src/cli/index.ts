@@ -7,6 +7,7 @@ const [cmd] = argv;
 
 switch (cmd) {
   case "tasks": (await import("./commands/tasks.js")).tasksCommand(argv.slice(1)); break;
+  case "advance": await (await import("./commands/advance.js")).advanceCommand(argv.slice(1)); break;
   case "dispatches": (await import("./commands/dispatches.js")).dispatchesCommand(argv); break;
   case "knowledge": (await import("./commands/knowledge.js")).knowledgeCommand(argv); break;
   case "hooks": (await import("./commands/hooks.js")).hooksCommand(argv.slice(1)); break;

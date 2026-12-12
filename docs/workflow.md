@@ -89,6 +89,22 @@ Each document is a Markdown file you can read in any editor (`artifacts/<task>/<
 
 The orchestrator never copies a document through the chat. It tells the server "store the result of dispatch X", and shows you a short summary.
 
+**Server-driven steps.** For these three stages the server can choose and perform the next step itself (`advance_task`, or `sdlc-orchestrator advance <task>`; code in `src/plugins/sdlc/engine/`). One call does one action, decided from the task's stage, documents, gates and dispatch status:
+
+| State | Action |
+|---|---|
+| No document for the stage | `dispatch` the stage skill (`requirement-analysis`, `design-analysis`, `plan-creation`); the server builds the instructions from the ticket, the earlier documents, the change log and the kind lines (bug, refactor) |
+| A dispatch is running | `wait_dispatch`; when it finishes the document is recorded with `input_refs`, skill version and platform |
+| The dispatch failed | `dispatch` again, until `max_dispatch_retries + 1` attempts for the stage, then `needs_judgment` |
+| The session changed files although read-only | `needs_judgment`: the output is untrusted and nothing is recorded |
+| The document has open questions | `await_human_answer` |
+| The requirement fails its quality gate, or the plan fails the test levels gate | `dispatch` a revision with the previous document and the gate's problems |
+| The plan needs approval and has none | `await_human_approval` (the engine never approves) |
+| Nothing is open | `transition` to the next stage, only if `Gates.blockReason` allows it |
+| The task is parked, in a later stage, or an investigation | `needs_judgment` |
+
+The agent still talks to you, shows and records answers to open questions, waives a gate on your say-so and decides the judgment calls. Implementation, test and review are not driven by the engine yet; the agent keeps doing those with the stage tools.
+
 ### Test levels (option `test_levels`)
 
 Off by default. When it is on for a repo, the plan's Test Plan must label every test with its level and the criterion it covers, one item per line:

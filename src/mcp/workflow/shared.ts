@@ -1,12 +1,14 @@
 import { z } from "zod";
 import { Workflow, WorkflowError } from "../../plugins/sdlc/workflow/service.js";
+import { createEngine } from "../../plugins/sdlc/engine/wire.js";
 
 export const wf = new Workflow();
+export const engine = createEngine(wf);
 
 export type Result = { content: { type: "text"; text: string }[]; isError?: boolean };
-export function run(fn: () => unknown): Result {
+export async function run(fn: () => unknown | Promise<unknown>): Promise<Result> {
   try {
-    const out = fn();
+    const out = await fn();
     return { content: [{ type: "text", text: JSON.stringify(out, null, 2) }] };
   } catch (e: any) {
     const known = e instanceof WorkflowError || e?.name === "ZodError";

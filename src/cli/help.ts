@@ -21,6 +21,8 @@ sdlc-orchestrator install [options]
   --dry-run           show what would be written, change nothing
   -h, --help
 
+sdlc-orchestrator advance <task_id|jira-key|pr#> [--follow] [--wait N] [--dry-run] [--json]
+                                                                     do the next requirement/design/plan step the server chooses (one action; --follow repeats until a human is needed; --wait N seconds for a running dispatch, max 55; --dry-run only shows the action)
 sdlc-orchestrator ui [--port N] [--open] [--read-only]              local dashboard (inbox, tasks, documents, cost, autopilot) on 127.0.0.1; approve a gate and answer open questions from it unless --read-only; Ctrl+C stops it
 sdlc-orchestrator repos list | add <path>... | remove <path>...   manage registered repos in the global config
 sdlc-orchestrator model show [--repo <path>]                        AI model per repo and per role (a role's model beats the repo's, which beats the platform's; a one-off model on a dispatch beats all)

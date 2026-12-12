@@ -1,11 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { loadConfig, repoSettings, verifySettingsView, e2eSettings, featureStates, ticketSource, modelFor, roleModels, roleGroups, rolesWithoutModel } from "../../config/config.js";
+import { repoSettings, verifySettingsView, e2eSettings, featureStates, ticketSource, modelFor, roleModels, roleGroups, rolesWithoutModel } from "../../config/config.js";
 import { frozenFilesFrom } from "../../plugins/sdlc/stores/dispatch-store.js";
 import { budgetStatus } from "../../plugins/sdlc/stores/budget.js";
 import { usageSummary } from "../../plugins/sdlc/stores/usage.js";
 import { requireGitRepo } from "../../plugins/sdlc/dispatch/target.js";
-import { analysisPrompt, codingPrompt, testAuthoringPrompt, e2ePrompt, loadSkill, bundledSkillsDir } from "../../plugins/sdlc/dispatch/prompt.js";
+import { codingPrompt, testAuthoringPrompt, e2ePrompt } from "../../plugins/sdlc/dispatch/prompt.js";
+import { startAnalysisSession } from "../../plugins/sdlc/dispatch/analysis-session.js";
 import { pickPlatform, sessionContext, memberPlan, modelSource, type PlannedMember } from "../../plugins/sdlc/dispatch/context.js";
 import { startVerify, type VerifyReader } from "../../plugins/sdlc/dispatch/verify-session.js";
 import { startReview } from "../../plugins/sdlc/dispatch/review-session.js";
@@ -37,22 +38,7 @@ export function registerSessionTools(server: McpServer): void {
       task_id: z.string(), project_root: z.string(), stage: z.string().optional().describe("informational only (the workflow stage this call belongs to); the server does not need it"), skill: z.string(), instructions: z.string(),
       additional_read_roots: z.array(z.string()).optional(), platform: platformArg, override_budget: overrideBudgetArg, model: z.string().optional().describe("one-off override of projects.<root>.model and platforms.<id>.model"),
     },
-    (a) => run(async () => {
-      const cfg = loadConfig();
-      const skill = loadSkill(a.skill, cfg.skills_dir ?? bundledSkillsDir);
-      const roots = a.additional_read_roots ?? [];
-      const role = a.skill === "triage-analysis" ? "triage" : "analysis";
-      const plan = memberPlan(a.project_root, role, a, () => ({ platform: pickPlatform("analysis", a.project_root, a.platform ?? undefined, role), model: modelFor(a.project_root, role, a.model), source: modelSource(a.project_root, role, a.model) }));
-      const build = (mem: PlannedMember): StartArgs => {
-        const ctx = sessionContext({ projectRoot: a.project_root, platformId: mem.platform, extraReadRoots: roots, withRepoInstructions: true }); // a workspace's analysis runs at its root and may read every child
-        return {
-          kind: "analysis", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, skill_version: skill.version, repos: ctx.repos, repoInstructions: ctx.repoInstructionsMode,
-          req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: analysisPrompt({ skill: a.skill, skillBody: skill.body, instructions: a.instructions, projectRoot: a.project_root, readRoots: roots, learnings: ctx.learnings, knowledge: ctx.knowledge, repoInstructions: ctx.repoInstructions }) },
-        };
-      };
-      const m = await factoryClient.submitSession({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
-      return { dispatch_id: m.dispatch_id, platform: m.platform, skill_version: skill.version, status: m.status };
-    })
+    (a) => run(() => startAnalysisSession({ ...a, platform: a.platform ?? undefined }))
   );
   
   server.tool(

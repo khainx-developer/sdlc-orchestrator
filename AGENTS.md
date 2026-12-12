@@ -19,7 +19,7 @@ A control plane for AI-assisted delivery: two MCP servers (`workflow-state`, `di
 | Layer | Folders |
 |---|---|
 | Interfaces (outside world only, no rules) | `src/mcp/workflow`, `src/mcp/dispatch`, `src/cli`, `src/ui` |
-| Domains | `src/plugins/sdlc/workflow`, `src/plugins/sdlc/dispatch`, `src/plugins/sdlc/knowledge`, `src/plugins/sdlc/autopilot`, `src/plugins/sdlc/evals` |
+| Domains | `src/plugins/sdlc/workflow`, `src/plugins/sdlc/dispatch`, `src/plugins/sdlc/knowledge`, `src/plugins/sdlc/engine`, `src/plugins/sdlc/autopilot`, `src/plugins/sdlc/evals` |
 | Stores and settings | `src/plugins/sdlc/stores`, `src/config` |
 | Shared | `src/shared` |
 
@@ -34,6 +34,7 @@ The three product layers sit beside the interfaces and `src/config`:
 Where a change goes ([docs/architecture.md](docs/architecture.md#code-layers)):
 - New MCP tool: a file in `src/mcp/*` (schema and description) plus a method in a domain. A tool body is one call into a domain.
 - `src/plugins/sdlc/workflow`, `src/plugins/sdlc/dispatch` and `src/plugins/sdlc/knowledge` never import each other; shared code goes to `src/plugins/sdlc/stores`, `src/shared` or `src/ai-factory-core`. `src/test/boundary.test.ts` enforces it.
+- `src/plugins/sdlc/engine` is the one domain that composes `workflow` and `dispatch` (it picks the next step of a task and performs it). Only `engine/wire.ts` imports them; the rest of the engine uses its own `ports.ts`. `workflow`, `dispatch`, `knowledge`, `stores` and `evals` never import the engine. `boundary.test.ts` enforces both.
 - New rule: in a domain, so the tool, the CLI and the tests all reach it.
 - New AI platform: one entry in `src/ai-runtime-adapter/platforms/platforms.ts` and its id in `src/config/builtin-platforms.ts`.
 - New CLI command: a file in `src/cli/commands/`, routed from `src/cli/index.ts`, text in `src/cli/help.ts`.
