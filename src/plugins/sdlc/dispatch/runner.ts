@@ -18,7 +18,7 @@ import { runCommand } from "../../../ai-factory-core/execution/run-command.js";
 import { snapshotBefore, reviewSession } from "./pipeline.js";
 import { trustCopilotFolder } from "../../../ai-runtime-adapter/platforms/copilot-trust.js";
 import { resolveExe, killTree, checkProcess } from "../../../ai-runtime-adapter/runtime/process.js";
-import { executionEvents, type ExecutionEvent } from "../../../ai-factory-core/events/bus.js";
+import { executionEvents, type ExecutionEvent } from "../../../ai-factory-core/client.js";
 import { installHookSubscriber } from "./hook-subscriber.js";
 import { promptAccessRequest, resolvePlatform, detectLimit, type DispatchRequest, type Permission } from "../../../ai-runtime-adapter/platforms/platforms.js";
 import { accessFor } from "./session-mode.js";

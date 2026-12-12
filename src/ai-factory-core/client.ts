@@ -48,6 +48,11 @@ export interface FactoryClient {
   subscribe(handler: (event: ExecutionEvent) => void): () => void;
 }
 
+export { executionEvents } from "./events/bus.js";
+export type { EventBus, ExecutionEvent } from "./events/bus.js";
+export { rotatedOrder } from "./groups/rotation.js";
+export { groupOrder } from "./groups/resolve.js";
+
 let registered: (() => FactoryClient) | undefined;
 
 export function registerFactoryClient(make: () => FactoryClient): void {
