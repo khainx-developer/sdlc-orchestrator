@@ -9,7 +9,7 @@ process.env.SDLC_DATA_DIR = dir;
 
 const { readDispatchRecord, writeDispatchRecord, metaFile, dispatchDir } = await import("../plugins/sdlc/stores/dispatch-store.js");
 const { toExecutionRecord, fromExecutionRecord } = await import("../plugins/sdlc/stores/dispatch-record.js");
-const { isExecutionRecord } = await import("../core/execution/record.js");
+const { isExecutionRecord } = await import("../ai-factory-core/execution/record.js");
 
 const oldShape = {
   dispatch_id: "d_00000001", kind: "coding", task_id: "t-1", platform: "claude", model: "m-1", model_source: "named on the call",

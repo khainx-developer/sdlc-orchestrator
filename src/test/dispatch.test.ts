@@ -42,7 +42,7 @@ const g = (...a: string[]) => execFileSync("git", a, { cwd: repo, encoding: "utf
 g("init", "-q"); g("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init");
 
 const { startAgentDispatch, getDispatch, cancelDispatch, ensureBranch } = await import("../plugins/sdlc/dispatch/runner.js");
-const { PLATFORMS, promptAccessRequest, resolvePlatform } = await import("../adapters/platforms/platforms.js");
+const { PLATFORMS, promptAccessRequest, resolvePlatform } = await import("../ai-runtime-adapter/platforms/platforms.js");
 const { parseCodingResult, loadSkill } = await import("../plugins/sdlc/dispatch/prompt.js");
 
 async function wait(id: string) {
@@ -431,7 +431,7 @@ test("verify: analysis, coding result and test-authoring checks work on their ow
 });
 
 test("a dispatch whose pid was reused by another process is reported lost, and cancel does not kill the stranger", async () => {
-  const { processStartTime, checkProcess } = await import("../adapters/runtime/process.js");
+  const { processStartTime, checkProcess } = await import("../ai-runtime-adapter/runtime/process.js");
   const { dispatchDir, metaFile } = await import("../plugins/sdlc/stores/dispatch-store.js");
   const { spawn } = await import("node:child_process");
   const stranger = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { stdio: "ignore" });
@@ -465,7 +465,7 @@ test("a dispatch whose pid was reused by another process is reported lost, and c
 test("a running dispatch records its process start time", async () => {
   writeCfg("hang");
   const m = await startAgentDispatch({ kind: "analysis", task_id: "pid", platformId: "fake", req: { projectRoot: repo, extraReadRoots: [], prompt: "READ-ONLY please" } });
-  const { processStartTime } = await import("../adapters/runtime/process.js");
+  const { processStartTime } = await import("../ai-runtime-adapter/runtime/process.js");
   const expected = processStartTime(m.pid!);
   if (expected !== null) {
     for (let i = 0; i < 100 && !(getDispatch(m.dispatch_id) as any).pid_started_at; i++) await new Promise((r) => setTimeout(r, 100));

@@ -8,8 +8,8 @@ const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "src");
 const PEERS = ["workflow", "dispatch", "knowledge"];
 const KNOWN_PEER_IMPORTS: string[] = [];
 const ALLOWED_BELOW: Record<string, string[]> = {
-  adapters: ["adapters", "shared"],
-  core: ["core", "adapters", "shared"],
+  "ai-runtime-adapter": ["ai-runtime-adapter", "shared"],
+  "ai-factory-core": ["ai-factory-core", "ai-runtime-adapter", "shared"],
 };
 const NO_WORKFLOW_WORDS = ["analysis", "coding", "verify", "task", "stage", "branch"];
 
@@ -35,7 +35,7 @@ function areaOf(srcRelative: string): string {
 
 function layerOf(srcRelative: string): string {
   const first = srcRelative.split(/[\\/]/)[0];
-  return ["plugins", "core", "adapters", "shared", "test"].includes(first) ? first : "outer";
+  return ["plugins", "ai-factory-core", "ai-runtime-adapter", "shared", "test"].includes(first) ? first : "outer";
 }
 
 export function edges(files: Record<string, string>): { from: string; to: string }[] {
@@ -77,7 +77,7 @@ export function wordViolations(files: Record<string, string>): string[] {
 export function spawnCallers(files: Record<string, string>): string[] {
   return Object.entries(files)
     .map(([f, t]) => [unix(f).replace(/\.ts$/, "").replace(/^plugins\/sdlc\//, ""), t] as const)
-    .filter(([f, t]) => !f.startsWith("adapters/runtime/") && /\bspawn\(/.test(t))
+    .filter(([f, t]) => !f.startsWith("ai-runtime-adapter/runtime/") && /\bspawn\(/.test(t))
     .map(([f]) => f)
     .sort();
 }
@@ -98,8 +98,8 @@ export function pluginBelowImports(files: Record<string, string>): string[] {
     if (layerOf(from) !== "plugins") continue;
     for (const st of importStatements(text)) {
       const target = unix(relative(SRC, resolve(SRC, dirname(file), st.spec))).replace(/\.js$/, "");
-      if (!["core", "adapters"].includes(layerOf(target))) continue;
-      if (st.typeOnly || target === "core/client") continue;
+      if (!["ai-factory-core", "ai-runtime-adapter"].includes(layerOf(target))) continue;
+      if (st.typeOnly || target === "ai-factory-core/client") continue;
       out.push(`${from.replace(/^plugins\/sdlc\//, "")} -> ${target}`);
     }
   }
@@ -119,81 +119,81 @@ function load(): Record<string, string> {
 const KNOWN_SPAWN_CALLERS = ["autopilot/agent", "autopilot/runner-log", "dispatch/verify-session", "stores/hooks"];
 
 const KNOWN_PLUGIN_BELOW_IMPORTS: string[] = [
-  "autopilot/agent -> adapters/runtime/process",
-  "dispatch/context -> core/groups/rotation",
-  "dispatch/factory-client -> adapters/platforms/platforms",
-  "dispatch/factory-client -> core/events/bus",
-  "dispatch/factory-client -> core/usage/usage",
-  "dispatch/hook-subscriber -> core/events/bus",
-  "dispatch/pipeline -> core/e2e-run",
-  "dispatch/repo-instructions -> adapters/platforms/platforms",
-  "dispatch/runner -> adapters/platforms/copilot-trust",
-  "dispatch/runner -> adapters/platforms/platforms",
-  "dispatch/runner -> adapters/runtime/local",
-  "dispatch/runner -> adapters/runtime/process",
-  "dispatch/runner -> adapters/runtime/work-clock",
-  "dispatch/runner -> core/events/bus",
-  "dispatch/runner -> core/execution/execute",
-  "dispatch/runner -> core/execution/run-command",
-  "dispatch/runner -> core/usage/usage",
-  "dispatch/verify-session -> adapters/platforms/platforms",
-  "dispatch/verify-session -> adapters/runtime/process",
-  "stores/dispatch-record -> core/execution/record",
-  "stores/hooks -> adapters/runtime/process",
-  "stores/knowledge-storage -> adapters/restrictions/restrictions",
-  "stores/usage -> core/usage/usage",
+  "autopilot/agent -> ai-runtime-adapter/runtime/process",
+  "dispatch/context -> ai-factory-core/groups/rotation",
+  "dispatch/factory-client -> ai-runtime-adapter/platforms/platforms",
+  "dispatch/factory-client -> ai-factory-core/events/bus",
+  "dispatch/factory-client -> ai-factory-core/usage/usage",
+  "dispatch/hook-subscriber -> ai-factory-core/events/bus",
+  "dispatch/pipeline -> ai-factory-core/e2e-run",
+  "dispatch/repo-instructions -> ai-runtime-adapter/platforms/platforms",
+  "dispatch/runner -> ai-runtime-adapter/platforms/copilot-trust",
+  "dispatch/runner -> ai-runtime-adapter/platforms/platforms",
+  "dispatch/runner -> ai-runtime-adapter/runtime/local",
+  "dispatch/runner -> ai-runtime-adapter/runtime/process",
+  "dispatch/runner -> ai-runtime-adapter/runtime/work-clock",
+  "dispatch/runner -> ai-factory-core/events/bus",
+  "dispatch/runner -> ai-factory-core/execution/execute",
+  "dispatch/runner -> ai-factory-core/execution/run-command",
+  "dispatch/runner -> ai-factory-core/usage/usage",
+  "dispatch/verify-session -> ai-runtime-adapter/platforms/platforms",
+  "dispatch/verify-session -> ai-runtime-adapter/runtime/process",
+  "stores/dispatch-record -> ai-factory-core/execution/record",
+  "stores/hooks -> ai-runtime-adapter/runtime/process",
+  "stores/knowledge-storage -> ai-runtime-adapter/restrictions/restrictions",
+  "stores/usage -> ai-factory-core/usage/usage",
 ];
 
 test("workflow, dispatch and knowledge do not import each other beyond the known list", () => {
   assert.deepEqual(peerViolations(load()), KNOWN_PEER_IMPORTS);
 });
 
-test("adapters import only shared and themselves; core imports only adapters, shared and itself", () => {
+test("ai-runtime-adapter import only shared and themselves; ai-factory-core imports only ai-runtime-adapter, shared and itself", () => {
   assert.deepEqual(layerViolations(load()), []);
 });
 
-test("only adapters/runtime starts worker and command processes, beyond the known list", () => {
+test("only ai-runtime-adapter/runtime starts worker and command processes, beyond the known list", () => {
   assert.deepEqual(spawnCallers(load()), KNOWN_SPAWN_CALLERS);
 });
 
-test("core and adapters have no workflow words", () => {
+test("ai-factory-core and ai-runtime-adapter have no workflow words", () => {
   assert.deepEqual(wordViolations(load()), []);
 });
 
-test("a plugin reaches Core and the adapters only through core/client and type imports, beyond the known list", () => {
-  assert.deepEqual(pluginBelowImports(load()), KNOWN_PLUGIN_BELOW_IMPORTS);
+test("a plugin reaches Core and the ai-runtime-adapter only through ai-factory-core/client and type imports, beyond the known list", () => {
+  assert.deepEqual(pluginBelowImports(load()), [...KNOWN_PLUGIN_BELOW_IMPORTS].sort());
 });
 
 test("the layer scanner reports a lower layer importing a higher one, and nothing else", () => {
   const files = {
-    [join("adapters", "a.ts")]: `import { x } from "../core/events/bus.js";\nimport { s } from "../shared/paths.js";\nimport { o } from "./b.js";`,
-    [join("core", "c.ts")]: `import { a } from "../adapters/platforms/platforms.js";\nimport { p } from "../plugins/sdlc/workflow/service.js";\nimport { m } from "../mcp/dispatch/shared.js";\nimport { cli } from "../cli/index.js";\nimport { cfg } from "../config/config.js";`,
-    [join("plugins", "sdlc", "dispatch", "d.ts")]: `import { a } from "../../../adapters/platforms/platforms.js";`,
+    [join("ai-runtime-adapter", "a.ts")]: `import { x } from "../ai-factory-core/events/bus.js";\nimport { s } from "../shared/paths.js";\nimport { o } from "./b.js";`,
+    [join("ai-factory-core", "c.ts")]: `import { a } from "../ai-runtime-adapter/platforms/platforms.js";\nimport { p } from "../plugins/sdlc/workflow/service.js";\nimport { m } from "../mcp/dispatch/shared.js";\nimport { cli } from "../cli/index.js";\nimport { cfg } from "../config/config.js";`,
+    [join("plugins", "sdlc", "dispatch", "d.ts")]: `import { a } from "../../../ai-runtime-adapter/platforms/platforms.js";`,
   };
-  assert.deepEqual(layerViolations(files), [
-    "adapters/a -> core/events/bus",
-    "core/c -> cli/index",
-    "core/c -> config/config",
-    "core/c -> mcp/dispatch/shared",
-    "core/c -> plugins/sdlc/workflow/service",
-  ]);
+  assert.deepEqual(layerViolations(files), [...[
+    "ai-runtime-adapter/a -> ai-factory-core/events/bus",
+    "ai-factory-core/c -> cli/index",
+    "ai-factory-core/c -> config/config",
+    "ai-factory-core/c -> mcp/dispatch/shared",
+    "ai-factory-core/c -> plugins/sdlc/workflow/service",
+  ].sort()]);
 });
 
-test("the plugin scanner allows core/client and type-only imports and reports every other core or adapter import once", () => {
+test("the plugin scanner allows ai-factory-core/client and type-only imports and reports every other ai-factory-core or adapter import once", () => {
   const files = {
     [join("plugins", "sdlc", "dispatch", "a.ts")]: [
-      `import { c } from "../../../core/client.js";`,
-      `import type { P } from "../../../adapters/platforms/platforms.js";`,
-      `import { run } from "../../../adapters/runtime/local.js";`,
-      `import { run2, type T } from "../../../adapters/runtime/local.js";`,
-      `export { e } from "../../../core/events/bus.js";`,
-      `const m = await import("../../../core/usage/usage.js");`,
+      `import { c } from "../../../ai-factory-core/client.js";`,
+      `import type { P } from "../../../ai-runtime-adapter/platforms/platforms.js";`,
+      `import { run } from "../../../ai-runtime-adapter/runtime/local.js";`,
+      `import { run2, type T } from "../../../ai-runtime-adapter/runtime/local.js";`,
+      `export { e } from "../../../ai-factory-core/events/bus.js";`,
+      `const m = await import("../../../ai-factory-core/usage/usage.js");`,
       `import { own } from "./b.js";`,
     ].join("\n"),
     [join("plugins", "sdlc", "stores", "b.ts")]: `import { sh } from "../../../shared/paths.js";`,
-    [join("mcp", "x.ts")]: `import { run } from "../adapters/runtime/local.js";`,
+    [join("mcp", "x.ts")]: `import { run } from "../ai-runtime-adapter/runtime/local.js";`,
   };
-  assert.deepEqual(pluginBelowImports(files), ["dispatch/a -> adapters/runtime/local", "dispatch/a -> core/events/bus", "dispatch/a -> core/usage/usage"]);
+  assert.deepEqual(pluginBelowImports(files), ["dispatch/a -> ai-runtime-adapter/runtime/local", "dispatch/a -> ai-factory-core/events/bus", "dispatch/a -> ai-factory-core/usage/usage"].sort());
 });
 
 test("the peer scanner reports a cross-folder import", () => {

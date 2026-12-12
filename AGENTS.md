@@ -21,14 +21,21 @@ A control plane for AI-assisted delivery: two MCP servers (`workflow-state`, `di
 | Interfaces (outside world only, no rules) | `src/mcp/workflow`, `src/mcp/dispatch`, `src/cli`, `src/ui` |
 | Domains | `src/plugins/sdlc/workflow`, `src/plugins/sdlc/dispatch`, `src/plugins/sdlc/knowledge`, `src/plugins/sdlc/autopilot`, `src/plugins/sdlc/evals` |
 | Stores and settings | `src/plugins/sdlc/stores`, `src/config` |
-| Core (imports only `src/shared` and itself) | `src/core` |
 | Shared | `src/shared` |
+
+The three product layers sit beside the interfaces and `src/config`:
+
+| Product layer | Folder | Imports only from |
+|---|---|---|
+| 1. Plugins (SDLC today, others later) | `src/plugins/<name>` | `src/ai-factory-core` through `ai-factory-core/client.ts` and its types; today 23 direct imports are pinned in `boundary.test.ts` and may only shrink |
+| 2. AI Factory Core | `src/ai-factory-core` | `src/ai-runtime-adapter`, `src/shared` and itself |
+| 3. AI runtime adapter (platform adapters, `Runtime`, process helpers, restriction rules) | `src/ai-runtime-adapter` | `src/shared` and itself |
 
 Where a change goes ([docs/architecture.md](docs/architecture.md#code-layers)):
 - New MCP tool: a file in `src/mcp/*` (schema and description) plus a method in a domain. A tool body is one call into a domain.
-- `src/plugins/sdlc/workflow`, `src/plugins/sdlc/dispatch` and `src/plugins/sdlc/knowledge` never import each other; shared code goes to `src/plugins/sdlc/stores`, `src/shared` or `src/core`. `src/test/boundary.test.ts` enforces it.
+- `src/plugins/sdlc/workflow`, `src/plugins/sdlc/dispatch` and `src/plugins/sdlc/knowledge` never import each other; shared code goes to `src/plugins/sdlc/stores`, `src/shared` or `src/ai-factory-core`. `src/test/boundary.test.ts` enforces it.
 - New rule: in a domain, so the tool, the CLI and the tests all reach it.
-- New AI platform: one entry in `src/adapters/platforms/platforms.ts` and its id in `src/config/builtin-platforms.ts`.
+- New AI platform: one entry in `src/ai-runtime-adapter/platforms/platforms.ts` and its id in `src/config/builtin-platforms.ts`.
 - New CLI command: a file in `src/cli/commands/`, routed from `src/cli/index.ts`, text in `src/cli/help.ts`.
 
 ## Rules that must hold

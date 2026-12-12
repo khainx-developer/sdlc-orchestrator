@@ -1,5 +1,5 @@
 import { execute } from "./execute.js";
-import type { Runtime } from "../../adapters/runtime/runtime.js";
+import type { Runtime } from "../../ai-runtime-adapter/runtime/runtime.js";
 
 export interface CommandSpec {
   command: string;

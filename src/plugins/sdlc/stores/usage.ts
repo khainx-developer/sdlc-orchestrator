@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../../../shared/paths.js";
 import { readDispatchRecord, isRunning, type DispatchMeta, type DispatchUsage } from "./dispatch-store.js";
-import { executionUsage, summarizeUsage, estimateTokens, formatRow, type UsageEntry, type UsageRow } from "../../../core/usage/usage.js";
+import { executionUsage, summarizeUsage, estimateTokens, formatRow, type UsageEntry, type UsageRow } from "../../../ai-factory-core/usage/usage.js";
 
 export { estimateTokens, formatRow, type UsageRow };
 

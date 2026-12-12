@@ -4,8 +4,8 @@ import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import type { ExecutionEvent } from "../core/events/bus.js";
-import type { ExecutionRequest } from "../core/client.js";
+import type { ExecutionEvent } from "../ai-factory-core/events/bus.js";
+import type { ExecutionRequest } from "../ai-factory-core/client.js";
 
 const dir = mkdtempSync(join(tmpdir(), "sdlc-fc-"));
 process.env.SDLC_DATA_DIR = dir;

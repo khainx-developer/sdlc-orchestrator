@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { dataDir } from "../../shared/paths.js";
 import { parseJsonc } from "../../shared/jsonc.js";
 import { DEFAULT_BRANCH_PATTERN } from "../../config/config.js";
-import { trustCopilotFolder } from "../../adapters/platforms/copilot-trust.js";
+import { trustCopilotFolder } from "../../ai-runtime-adapter/platforms/copilot-trust.js";
 import { fwd, optionOf } from "../args.js";
 import { HELP } from "../help.js";
 import { policyPath, refreshPolicyFile } from "../../plugins/sdlc/workflow/policy.js";

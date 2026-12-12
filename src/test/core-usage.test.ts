@@ -4,8 +4,8 @@ import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { summarizeUsage, assertWithinCostLimit, CostLimitError, executionUsage, type UsageEntry } from "../core/usage/usage.js";
-import { rotatedOrder } from "../core/groups/rotation.js";
+import { summarizeUsage, assertWithinCostLimit, CostLimitError, executionUsage, type UsageEntry } from "../ai-factory-core/usage/usage.js";
+import { rotatedOrder } from "../ai-factory-core/groups/rotation.js";
 
 const dir = mkdtempSync(join(tmpdir(), "sdlc-cu-"));
 process.env.SDLC_DATA_DIR = dir;

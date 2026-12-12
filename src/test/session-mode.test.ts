@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { accessFor, permissionFor } from "../plugins/sdlc/dispatch/session-mode.js";
-import { PLATFORMS } from "../adapters/platforms/platforms.js";
+import { PLATFORMS } from "../ai-runtime-adapter/platforms/platforms.js";
 
 const base = { prompt: "p", promptFile: "/p.md", projectRoot: "/r", extraReadRoots: [] as string[] };
 

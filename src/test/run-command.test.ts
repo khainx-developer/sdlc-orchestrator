@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
-import { runCommand } from "../core/execution/run-command.js";
-import { LocalRuntime } from "../adapters/runtime/local.js";
-import type { ProcessHandlers, ProcessSpec, Runtime } from "../adapters/runtime/runtime.js";
+import { runCommand } from "../ai-factory-core/execution/run-command.js";
+import { LocalRuntime } from "../ai-runtime-adapter/runtime/local.js";
+import type { ProcessHandlers, ProcessSpec, Runtime } from "../ai-runtime-adapter/runtime/runtime.js";
 
 class FakeRuntime implements Runtime {
   specs: ProcessSpec[] = [];

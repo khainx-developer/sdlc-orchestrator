@@ -39,7 +39,7 @@ writeCfg({ first: platform("first", "limit"), second: platform("second", "limit"
 
 const { startAgentDispatch, getDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
 const { readDispatchMeta, readDispatchRecord } = await import("../plugins/sdlc/stores/dispatch-store.js");
-const { detectLimit } = await import("../adapters/platforms/platforms.js");
+const { detectLimit } = await import("../ai-runtime-adapter/platforms/platforms.js");
 const { memberPlan } = await import("../plugins/sdlc/dispatch/context.js");
 const ce = await import("../config/config-edit.js");
 const { roleGroup, roleGroups } = await import("../config/config.js");
@@ -236,7 +236,7 @@ test("a model is required by default: with require_model unset a session with no
 });
 
 test("rotate: each plan starts one member further along and wraps; sequence always starts at the first; one member never moves", async () => {
-  const { nextGroupStart } = await import("../core/groups/group-cursor.js");
+  const { nextGroupStart } = await import("../ai-factory-core/groups/group-cursor.js");
   assert.deepEqual([0, 1, 2, 3].map(() => nextGroupStart("cycle", 3)), [0, 1, 2, 0]);
   assert.equal(nextGroupStart("solo", 1), 0);
   assert.ok(!existsSync(join(dir, "group-cursors.json")) || !("solo" in JSON.parse(readFileSync(join(dir, "group-cursors.json"), "utf8"))), "a group of one keeps no state");

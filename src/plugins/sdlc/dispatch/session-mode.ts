@@ -1,4 +1,4 @@
-import type { Permission, ReadOnlyTools } from "../../../adapters/platforms/platforms.js";
+import type { Permission, ReadOnlyTools } from "../../../ai-runtime-adapter/platforms/platforms.js";
 
 export type SessionMode = "analysis" | "coding" | "verify";
 

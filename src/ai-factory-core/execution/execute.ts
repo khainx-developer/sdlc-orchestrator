@@ -1,4 +1,4 @@
-import type { ProcessSpec, Runtime } from "../../adapters/runtime/runtime.js";
+import type { ProcessSpec, Runtime } from "../../ai-runtime-adapter/runtime/runtime.js";
 
 export interface ExecutionOutcome {
   code: number | null;

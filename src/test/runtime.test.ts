@@ -4,9 +4,9 @@ import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { execute } from "../core/execution/execute.js";
-import { LocalRuntime } from "../adapters/runtime/local.js";
-import type { ProcessHandlers, ProcessSpec, Runtime } from "../adapters/runtime/runtime.js";
+import { execute } from "../ai-factory-core/execution/execute.js";
+import { LocalRuntime } from "../ai-runtime-adapter/runtime/local.js";
+import type { ProcessHandlers, ProcessSpec, Runtime } from "../ai-runtime-adapter/runtime/runtime.js";
 
 const dir = mkdtempSync(join(tmpdir(), "sdlc-rt-"));
 process.env.SDLC_DATA_DIR = dir;

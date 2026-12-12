@@ -8,7 +8,7 @@ const dir = mkdtempSync(join(tmpdir(), "sdlc-cc-"));
 process.env.SDLC_DATA_DIR = dir;
 const cfgPath = join(dir, "config.json");
 process.env.SDLC_CONFIG = cfgPath;
-const { loadCoreConfig, normalizeGroup, DEFAULT_CORE_CONFIG } = await import("../core/config/core-config.js");
+const { loadCoreConfig, normalizeGroup, DEFAULT_CORE_CONFIG } = await import("../ai-factory-core/config/core-config.js");
 const { loadConfig, DEFAULT_CONFIG } = await import("../config/config.js");
 
 const oldFile = {

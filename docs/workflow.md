@@ -235,7 +235,7 @@ If a step must never happen (for example "no coding before the Test Plan is labe
 | An MCP tool | A file in `src/mcp/workflow/` or `src/mcp/dispatch/` with the schema and description. The body is one call into a domain |
 | An opt-in option | One entry in `FEATURE_OPTIONS` and `FEATURE_NEEDS` in `src/config/config.ts`; the tools call `requireFeature` first, so they are refused while it is off |
 | A setting | `src/config/config.ts` and `src/config/config-edit.ts`; then the wizard if it deserves a question |
-| An AI platform | One entry in `src/adapters/platforms/platforms.ts` and its id in `src/config/builtin-platforms.ts` |
+| An AI platform | One entry in `src/ai-runtime-adapter/platforms/platforms.ts` and its id in `src/config/builtin-platforms.ts` |
 | A CLI command | A file in `src/cli/commands/`, routed from `src/cli/index.ts`, text in `src/cli/help.ts` |
 
 Then, in this order: write a test in `src/test/` (copy the nearest existing test), run `npm test` (it builds, runs every test and `evals check`), update [mcp-servers.md](mcp-servers.md) when a tool changed and [configuration.md](configuration.md) when a setting changed, and rerun `sdlc-orchestrator install --target <tool>` if you touched the agent files.

@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../../shared/paths.js";
-import type { PlatformOverride } from "../../adapters/platforms/platforms.js";
-import type { RestrictionsConfig } from "../../adapters/restrictions/restrictions.js";
+import type { PlatformOverride } from "../../ai-runtime-adapter/platforms/platforms.js";
+import type { RestrictionsConfig } from "../../ai-runtime-adapter/restrictions/restrictions.js";
 
 export interface GroupMember {
   platform: string;
