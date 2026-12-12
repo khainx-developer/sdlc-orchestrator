@@ -2,7 +2,7 @@
 
 Step-by-step plan to move from the current code to the target in [ai-factory-architecture-vision.md](../ai-factory-architecture-vision.md). Core is general-purpose. The SDLC logic becomes a plugin.
 
-**Status:** Phases 0, 1 and 2 are done, with the leftovers of Phase 1 closed (issues #44 and #52): a Core entry point for the client, explicit request fields, one execution service in Core, no process spawn outside the runtime folder, groups and health in the client. Phase 3 is done: step 3.1 (a second plugin in the tests) and step 3.2 (the decision note, section 18.3 of the vision document). Task Management and the guarded state machine stay in the SDLC plugin. Paths in the step table are the ones of the time; where a folder moved, the table says where it lives now.
+**Status:** Phases 0, 1 and 2 are done, with the leftovers of Phase 1 closed (issues #44 and #52): a Core entry point for the client, explicit request fields, one execution service in Core, no worker process start outside the runtime folder, groups and health in the client. Phase 3 is done: step 3.1 (a second plugin in the tests) and step 3.2 (the decision note, section 18.3 of the vision document). Task Management and the guarded state machine stay in the SDLC plugin. Paths in the step table are the ones of the time; where a folder moved, the table says where it lives now.
 
 ## Progress
 
@@ -15,9 +15,9 @@ Checked against the code on 2026-12-12.
 | 2. SDLC under `plugins/sdlc/` | Done | #28, #6 | Three product layers in `src/`; Core config split out |
 | 3. Second consumer | Done | #29 | `src/test/second-plugin/`; decision note in vision 18.3 |
 | 4. Later | Open, each on its own need | #56 to #60 | Queue per worker, container runtime, routing from evidence, `lease`, local transport |
-| Cleanup | Open | #61, #62 | Shrink the 27 pinned plugin imports of Core (#61). Make the spawn rule precise (#62) |
+| Cleanup | Open | #61, #62 | Shrink the 27 pinned plugin imports of Core (#61). Make the spawn rule precise (#62, wording and boundary checks done) |
 
-The epic (#25) is closed. Phase 4 items are not started and each waits for a concrete need. Left from the definition of done: 27 direct plugin imports of Core are pinned in `boundary.test.ts` and may only shrink (#61), the spawn rule wording is looser than the code (#62), and the verify session still starts through the runner (the `lease` item).
+The epic (#25) is closed. Phase 4 items are not started and each waits for a concrete need. Left from the definition of done: 27 direct plugin imports of Core are pinned in `boundary.test.ts` and may only shrink (#61), the spawn rule is now worded as the code holds it: workers start only in the runtime folder (#62), and the verify session still starts through the runner (the `lease` item).
 
 ## Goal
 
@@ -120,7 +120,7 @@ Runtime { start(invocation, workspace, limits) -> RuntimeHandle,
 | 1.2 | Move `platforms.ts` into `core/adapters/` and `restrictions.ts` into `core/restrictions/` (now `ai-runtime-adapter/platforms/` and `ai-runtime-adapter/restrictions/`). Replace the request `mode` (`analysis`, `coding`, `verify`) with `permission` and keep a small mapping in the plugin. Tests keep using fake worker CLIs | Every platform test passes, and Core has no `analysis` or `coding` word |
 | 1.3 | Move usage and group rotation into Core (`stores/usage.ts`, `group-cursor.ts`, the platform and model choice in `dispatch/context.ts`). Add a generic `maxCostUsd` per request. The per-task budget stays in the plugin and is computed from Core's usage | A request over its cost limit is refused, and the refusal has a test |
 | 1.4 | Add the in-process event bus and the events `execution.queued`, `started`, `completed`, `failed`, `cancelled`. Hooks become a plugin subscriber, replacing the direct calls in the runner | Hooks still fire at the same moments, and a hook can still refuse a dispatch |
-| 1.5 | Split `runner.ts` in two. First, lift the SDLC parts out: git (`ensureBranch`, `resolveBase`), the per-kind `verify*` calls, the per-task budget check and the hook calls. Second, move spawn, timer, kill tree and lost-process detection behind a `Runtime` interface with `LocalRuntime` as the only implementation (`process.ts`, `work-clock.ts`, `copilot-trust.ts` and `e2e-run.ts` from 0.3 become its helpers). The execution service picks an adapter and a runtime and records the result. The plugin's pipeline wraps `submit` and runs the checks when `completed` arrives | Core has no git, no task id and no stage, and nothing outside `core/runtime/` calls `spawn`. A test runs the same adapter through a fake runtime. The old combined statuses (for example `read_only_violation`) are unchanged for the orchestrator |
+| 1.5 | Split `runner.ts` in two. First, lift the SDLC parts out: git (`ensureBranch`, `resolveBase`), the per-kind `verify*` calls, the per-task budget check and the hook calls. Second, move spawn, timer, kill tree and lost-process detection behind a `Runtime` interface with `LocalRuntime` as the only implementation (`process.ts`, `work-clock.ts`, `copilot-trust.ts` and `e2e-run.ts` from 0.3 become its helpers). The execution service picks an adapter and a runtime and records the result. The plugin's pipeline wraps `submit` and runs the checks when `completed` arrives | Core has no git, no task id and no stage, and no worker process starts outside the runtime folder (`ai-runtime-adapter/runtime/`). A test runs the same adapter through a fake runtime. The old combined statuses (for example `read_only_violation`) are unchanged for the orchestrator |
 | 1.6 | Add `FactoryClient` and switch the plugin's dispatch layer to call it. The `dispatch_*` MCP tools keep their names and results | Existing dispatch tests pass unchanged. A new contract test runs the client against a fake worker |
 | 1.7 | Make the test dispatch (`startTestDispatch`) a generic "run a command" execution so Core also runs plain commands | The test-run tool works as before |
 
@@ -159,6 +159,7 @@ Runtime { start(invocation, workspace, limits) -> RuntimeHandle,
 | Core grows SDLC words again | The boundary test (0.3, 2.3) and a search for `task`, `stage`, `branch` and `ticket` inside `src/ai-factory-core/` in the checklist |
 | The `verify` session needs a live handover that one-shot `submit` cannot give | It stays in the plugin and keeps using the runner directly until the `lease` request exists (Phase 4). The plan does not move it earlier |
 | The runtime interface is shaped only by the local case and does not fit containers | Keep it to start, cancel, status and output, with the workspace and limits passed in. The fake runtime test in 1.5 checks that no adapter reaches around it. Phase 4 adjusts it when the container runtime is real |
+| Someone reads "no spawn outside the runtime folder" as "no `child_process` anywhere else" | The rule is about worker AI processes only. Git, precheck, security, CI detection and CLI helpers run short commands and are allowed. `boundary.test.ts` keeps Core free of `child_process` and pins the plugin's list |
 | Windows path and process differences | Process helpers move as they are. Tests keep using `node:path` and fake `.mjs` workers |
 
 ## Order of work and size
@@ -169,7 +170,7 @@ The order is 0.1, 0.2, 0.3, then 1.1 to 1.7, then Phase 2, then Phase 3. Phase 0
 
 - `src/ai-factory-core/` has no import from `src/plugins/sdlc/` or the interfaces, and a test proves it.
 - The SDLC plugin starts every worker through `FactoryClient`.
-- Only `ai-runtime-adapter/runtime/` starts a process, and adapters never do.
+- Worker AI processes start only in `ai-runtime-adapter/runtime/`, and adapters never start one. `src/ai-factory-core/` imports no `node:child_process`. The plugin may use `child_process` only in an explicit list of files (git helpers, precheck, security, shape check, CI detection, evals, knowledge storage and the workflow service), pinned in `boundary.test.ts`, which may only shrink. The CLI install, setup and ui commands and `shared/knowledge-freshness.ts` also use it; none of them starts a worker.
 - `grep` for `task_id`, `stage`, `branch`, `skill_version` in `src/ai-factory-core/` finds nothing.
 - All existing tests and `evals check` pass. No user-visible change in the tools, CLI, dashboard or stored data.
 - A second plugin in the tests runs against Core without touching SDLC code.

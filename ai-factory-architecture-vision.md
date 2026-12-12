@@ -389,7 +389,10 @@ Keep the runtime and provider concepts separate.
 
 **Runtime responsibilities:**
 
--   Launch and supervise a process or container.
+-   Launch and supervise a process or container. Worker AI processes
+    start only here (`ai-runtime-adapter/runtime/`). Core itself imports
+    no `node:child_process`; a plugin may run short helper commands
+    such as git, but never starts a worker.
 -   Provide the working directory and mounted resources.
 -   Manage environment variables and credentials securely.
 -   Stream output and lifecycle events.
@@ -868,6 +871,10 @@ These already hold in `sdlc-orchestrator` and stay true in Core:
     step, but cannot approve or skip one.
 -   **Cross-platform.** Core runs on Windows, macOS and Linux. It uses
     portable path and process handling and no shell-only commands.
+-   **Workers start only in the runtime.** Worker AI processes start
+    only in `ai-runtime-adapter/runtime/`. Core imports no
+    `node:child_process`. Plugin helpers (git, checks, CI detection) and
+    CLI setup commands may use it, from a list pinned in a test.
 -   **No new runtime dependencies** unless explicitly decided.
 
 ------------------------------------------------------------------------
