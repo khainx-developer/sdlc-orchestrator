@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { dispatchDir, writeDispatchRecord, readDispatchMeta, isRunning, type DispatchMeta, type RotationAttempt } from "../stores/dispatch-store.js";
 import { PLUGIN_ID } from "../stores/dispatch-record.js";
 import { readVerifyState, updateVerifyState, effectiveStatus, expiredDeadline, openHandover } from "../stores/verify-state.js";
-import { workClock, type WorkClock } from "../../../ai-runtime-adapter/runtime/work-clock.js";
+import type { WorkClock } from "../../../ai-runtime-adapter/runtime/work-clock.js";
 import { loadConfig, projectConfig, repoSettings, requireModel } from "../../../config/config.js";
 import { budgetStatus } from "../stores/budget.js";
 import { redactForRepo, redactSecrets } from "../../../config/redact.js";
@@ -13,7 +13,7 @@ import { dispatchUsage, usageEntries } from "../stores/usage.js";
 import { assertWithinCostLimit } from "../../../ai-factory-core/usage/usage.js";
 import { localRuntime } from "../../../ai-runtime-adapter/runtime/local.js";
 import type { Runtime } from "../../../ai-runtime-adapter/runtime/runtime.js";
-import { execute, settleExecution, type ExecutionOutcome } from "../../../ai-factory-core/execution/execute.js";
+import { startExecution } from "../../../ai-factory-core/execution/service.js";
 import { runCommand } from "../../../ai-factory-core/execution/run-command.js";
 import { snapshotBefore, reviewSession } from "./pipeline.js";
 import { trustCopilotFolder } from "../../../ai-runtime-adapter/platforms/copilot-trust.js";
@@ -168,67 +168,39 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
     save(meta);
   };
   const runtime = a.runtime ?? localRuntime;
-  let childPid: number | undefined;
   const timeoutMinutes = a.timeoutMs ? a.timeoutMs / 60_000 : cfg.dispatch_timeout_minutes;
-  const clock = workClock(timeoutMinutes * 60_000, () => { meta.error = `timed out after ${timeoutMinutes} min`; runtime.kill(childPid); });
-  if (a.session) {
-    clock.pause();
-    try {
-      await a.session.prepare(meta, { clock, kill: (reason) => { meta.error = reason; runtime.kill(childPid); } });
-    } catch (e: any) {
-      clock.stop();
-      meta.status = "failed";
-      meta.error = redactSecrets(String(e?.message ?? e)).text;
-      meta.finished_at = new Date().toISOString();
-      persist();
-      throw e;
-    }
-    clock.resume();
-  }
-  const cwd = a.session?.cwd ?? root;
-  if (a.session) mkdirSync(cwd, { recursive: true });
-  let lastSave = 0;
-  const proc = execute(runtime, { command: exe, args: inv.args, cwd, shell: isShim, stdin: inv.stdin, ...(a.session ? { env: { ...process.env, ...a.session.env(meta) } } : {}) }, {
-    maxCapture: MAX_CAPTURE,
-    onData: (snap) => {
-      const now = Date.now();
-      if (now - lastSave < 10_000) return;
-      lastSave = now;
-      meta.last_activity_at = new Date(now).toISOString(); meta.output_bytes = snap.bytes;
-      meta.progress_tail = (snap.stdout + snap.stderr).replace(/\[[0-9;]*[A-Za-z]/g, "").trim().slice(-500); // what the CLI printed last, if it streams at all
-      try { persist(); } catch { /* a heartbeat write must never kill the dispatch */ }
+  await startExecution({
+    meta, runtime, timeoutMinutes, maxCapture: MAX_CAPTURE,
+    prepare: a.session ? (ctl) => a.session!.prepare(meta, ctl) : undefined,
+    describeError: (e: any) => redactSecrets(String(e?.message ?? e)).text,
+    process: () => {
+      const cwd = a.session?.cwd ?? root;
+      if (a.session) mkdirSync(cwd, { recursive: true });
+      return { command: exe, args: inv.args, cwd, shell: isShim, stdin: inv.stdin, ...(a.session ? { env: { ...process.env, ...a.session.env(meta) } } : {}) };
+    },
+    save: persist,
+    started: () => {
+      executionEvents.publish(dispatchEvent("execution.started", a, meta, {}));
+      running.set(id, { meta, pid: meta.pid, runtime });
+    },
+    fill: (m, o) => {
+      const text = platform.parseOutput(o.stdout).trim();
+      m.output = text;
+      const leaked = verifying ? redactSecrets(text) : redactForRepo(cfgRoot, text);
+      if (leaked && Object.keys(leaked.counts).length) m.secrets_in_output = leaked.counts;
+      m.usage = dispatchUsage(platform.parseUsage?.(o.stdout) ?? null, a.req.prompt.length, text.length);
+      const over = a.task_id ? budgetStatus(a.task_id, cfgRoot, m.usage) : null;
+      if (over?.exceeded) m.budget_warning = over.message;
+      m.stderr_tail = o.stderr.slice(-2000);
+      if (o.spawnError) m.error = `could not start '${exe}': ${o.spawnError.message}`;
+    },
+    review: (m, o) => reviewSession({ a, meta: m, code: o.code, text: m.output ?? "", root, cfgRoot, repos, settings, pre, writes, timeoutMinutes }),
+    settled: (m) => rotateOnLimit(a, m, m.exit_code ?? null),
+    finished: (m) => {
+      executionEvents.publish(dispatchEvent(m.status === "completed" ? "execution.completed" : "execution.failed", a, m, { status: m.status, exitCode: m.exit_code }));
+      running.delete(id);
     },
   });
-  childPid = proc.pid;
-  meta.pid = proc.pid;
-  persist();
-  executionEvents.publish(dispatchEvent("execution.started", a, meta, {}));
-  if (proc.pid) void runtime.startedAt(proc.pid).then((t) => { if (t && meta.status === "in-flight") { meta.pid_started_at = t; try { persist(); } catch { /* the final save carries it */ } } });
-  running.set(id, { meta, pid: proc.pid, runtime });
-
-  const finish = async (o: ExecutionOutcome) => {
-    const { code, spawnError: spawnErr } = o;
-    clock.stop();
-    meta.output_bytes = o.bytes;
-    const text = platform.parseOutput(o.stdout).trim();
-    meta.finished_at = new Date().toISOString();
-    meta.duration_ms = Date.parse(meta.finished_at) - Date.parse(meta.started_at);
-    meta.exit_code = code;
-    meta.output = text;
-    const leaked = verifying ? redactSecrets(text) : redactForRepo(cfgRoot, text);
-    if (leaked && Object.keys(leaked.counts).length) meta.secrets_in_output = leaked.counts;
-    meta.usage = dispatchUsage(platform.parseUsage?.(o.stdout) ?? null, a.req.prompt.length, text.length);
-    const over = a.task_id ? budgetStatus(a.task_id, cfgRoot, meta.usage) : null;
-    if (over?.exceeded) meta.budget_warning = over.message;
-    meta.stderr_tail = o.stderr.slice(-2000);
-    if (spawnErr) meta.error = `could not start '${exe}': ${spawnErr.message}`;
-    meta.status = (await settleExecution(o, () => reviewSession({ a, meta, code, text, root, cfgRoot, repos, settings, pre, writes, timeoutMinutes }), () => meta.error)).status;
-    await rotateOnLimit(a, meta, code);
-    persist();
-    executionEvents.publish(dispatchEvent(meta.status === "completed" ? "execution.completed" : "execution.failed", a, meta, { status: meta.status, exitCode: code }));
-    running.delete(id); // only now: until the final status is saved, a poll must not mistake this live record for a lost process
-  };
-  void proc.done.then(finish);
   return meta;
 }
 
