@@ -125,6 +125,8 @@ const KNOWN_PLUGIN_BELOW_IMPORTS: string[] = [
   "dispatch/context -> ai-factory-core/groups/rotation",
   "dispatch/factory-client -> ai-runtime-adapter/platforms/platforms",
   "dispatch/factory-client -> ai-factory-core/events/bus",
+  "dispatch/factory-client -> ai-factory-core/groups/resolve",
+  "dispatch/factory-client -> ai-runtime-adapter/runtime/process",
   "dispatch/factory-client -> ai-factory-core/usage/usage",
   "dispatch/hook-subscriber -> ai-factory-core/events/bus",
   "dispatch/pipeline -> ai-factory-core/e2e-run",

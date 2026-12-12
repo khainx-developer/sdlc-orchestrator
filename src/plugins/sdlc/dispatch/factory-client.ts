@@ -1,7 +1,9 @@
 import type { FactoryClient, ExecutionFilter, ExecutionRequest, UsageFilter, WorkerInfo } from "../../../ai-factory-core/client.js";
 import { PLATFORMS } from "../../../ai-runtime-adapter/platforms/platforms.js";
+import { findCommand } from "../../../ai-runtime-adapter/runtime/process.js";
 import { executionEvents } from "../../../ai-factory-core/events/bus.js";
 import type { ExecutionRecord } from "../../../ai-factory-core/execution/record.js";
+import { groupOrder } from "../../../ai-factory-core/groups/resolve.js";
 import { summarizeUsage } from "../../../ai-factory-core/usage/usage.js";
 import { loadConfig } from "../../../config/config.js";
 import { allDispatches, isRunning, type DispatchMeta } from "../stores/dispatch-store.js";
@@ -20,20 +22,25 @@ function kindOf(value: unknown): StartArgs["kind"] {
   return value as StartArgs["kind"];
 }
 
-function startArgsOf(r: ExecutionRequest): StartArgs {
+function startArgsOf(r: ExecutionRequest, member?: { platform: string; model?: string }, alternate = false): StartArgs {
   const meta = r.metadata ?? {};
   return {
     kind: kindOf(meta.kind),
     task_id: typeof meta.task_id === "string" && meta.task_id ? meta.task_id : undefined,
     permission: r.permission,
-    platformId: r.requirements?.platform ?? loadConfig().default_platform,
-    req: { projectRoot: r.workspace.root, extraReadRoots: r.workspace.readRoots ?? [], prompt: r.prompt, model: r.requirements?.model, maxCostUsd: r.limits?.maxCostUsd },
+    platformId: member?.platform ?? r.requirements?.platform ?? loadConfig().default_platform,
+    req: { projectRoot: r.workspace.root, extraReadRoots: r.workspace.readRoots ?? [], prompt: r.prompt, model: member ? member.model : r.requirements?.model, maxCostUsd: r.limits?.maxCostUsd },
     timeoutMs: r.limits?.timeoutMs,
-    idempotencyKey: r.idempotencyKey,
+    ...(alternate ? {} : { idempotencyKey: r.idempotencyKey }),
     pluginId: r.pluginId,
     requestMetadata: r.metadata,
   };
 }
+
+const healthOf = (command: string): WorkerInfo["health"] => {
+  const found = findCommand(command);
+  return found ? { status: "ready", detail: `found ${found}` } : { status: "missing", detail: `command '${command}' was not found` };
+};
 
 const matches = (m: DispatchMeta, f: ExecutionFilter): boolean => {
   const rec = toExecutionRecord(m);
@@ -47,7 +54,10 @@ export class DispatchFactoryClient implements FactoryClient {
   async submit(request: ExecutionRequest): Promise<ExecutionRecord> {
     const prior = allDispatches().find((m) => m.idempotency_key === request.idempotencyKey);
     if (prior) return toExecutionRecord(getDispatch(prior.dispatch_id));
-    return toExecutionRecord(await startAgentDispatch(startArgsOf(request)));
+    const want = request.requirements;
+    if (want?.group && (want.platform || want.model)) throw new Error("a request names a group or a platform or model, not both");
+    const plan = want?.group ? groupOrder(want.group) : [undefined];
+    return toExecutionRecord(await startAgentDispatch({ ...startArgsOf(request, plan[0]), alternates: plan.slice(1).map((m) => () => startArgsOf(request, m, true)) }));
   }
 
   async submitSession(args: StartArgs): Promise<DispatchMeta> {
@@ -73,9 +83,10 @@ export class DispatchFactoryClient implements FactoryClient {
     const cfg = loadConfig();
     const builtIn = Object.values(PLATFORMS).filter((p) => p.id !== "generic").map((p): WorkerInfo => ({
       id: p.id, label: p.label, command: cfg.platforms[p.id]?.command ?? p.command, builtIn: true, enforcesReadOnly: p.enforcesReadOnly, model: cfg.platforms[p.id]?.model,
+      health: healthOf(cfg.platforms[p.id]?.command ?? p.command),
     }));
     const custom = Object.entries(cfg.platforms).filter(([id]) => !PLATFORMS[id]).map(([id, o]): WorkerInfo => ({
-      id, label: id, command: o.command ?? "", builtIn: false, enforcesReadOnly: false, model: o.model,
+      id, label: id, command: o.command ?? "", builtIn: false, enforcesReadOnly: false, model: o.model, health: healthOf(o.command ?? ""),
     }));
     return [...builtIn, ...custom];
   }
