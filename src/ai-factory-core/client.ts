@@ -53,6 +53,10 @@ export type { EventBus, ExecutionEvent } from "./events/bus.js";
 export { executionUsage, summarizeUsage, estimateTokens, formatRow, assertWithinCostLimit } from "./usage/usage.js";
 export type { UsageEntry, UsageRow } from "./usage/usage.js";
 export { runE2eCommand } from "./e2e-run.js";
+export { startExecution } from "./execution/service.js";
+export { runCommand } from "./execution/run-command.js";
+export { isExecutionRecord } from "./execution/record.js";
+export { trustCopilotFolder } from "../ai-runtime-adapter/platforms/copilot-trust.js";
 export { rotatedOrder } from "./groups/rotation.js";
 export { groupOrder } from "./groups/resolve.js";
 

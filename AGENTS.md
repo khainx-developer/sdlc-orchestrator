@@ -27,7 +27,7 @@ The three product layers sit beside the interfaces and `src/config`:
 
 | Product layer | Folder | Imports only from |
 |---|---|---|
-| 1. Plugins (SDLC today, others later) | `src/plugins/<name>` | `src/ai-factory-core` through `ai-factory-core/client.ts` and its types; today 18 direct imports are pinned in `boundary.test.ts` and may only shrink |
+| 1. Plugins (SDLC today, others later) | `src/plugins/<name>` | `src/ai-factory-core` through `ai-factory-core/client.ts` and its types; today 14 direct imports are pinned in `boundary.test.ts` and may only shrink |
 | 2. AI Factory Core | `src/ai-factory-core` | `src/ai-runtime-adapter`, `src/shared` and itself |
 | 3. AI runtime adapter (platform adapters, `Runtime`, process helpers, restriction rules) | `src/ai-runtime-adapter` | `src/shared` and itself |
 
