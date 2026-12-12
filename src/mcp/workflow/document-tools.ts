@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { requireFeature } from "../../workflow/features.js";
+import { requireFeature } from "../../sdlc/workflow/features.js";
 import { completedArtifact, readDispatchMeta } from "../../stores/dispatch-store.js";
 import { WorkflowError } from "../../shared/errors.js";
 import { wf, run, tid } from "./shared.js";

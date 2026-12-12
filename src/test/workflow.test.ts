@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-"));
-const { Workflow } = await import("../workflow/service.js");
-const { updatePolicy } = await import("../workflow/policy.js");
+const { Workflow } = await import("../sdlc/workflow/service.js");
+const { updatePolicy } = await import("../sdlc/workflow/policy.js");
 
 const light = { files_affected: 1, reversible: true, breaking: false, has_precedent: true, requirement_clarity: "high" as const };
 const REQ = "# Requirement: x\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n\n## Open Questions\nNone.\n"; // passes the requirement quality gate
@@ -258,7 +258,7 @@ test("report_spec_wrong works from test, and for a light task with no earlier do
 });
 
 test("a policy.json written before spec_wrong settings existed still validates and gets the defaults", async () => {
-  const { PolicySchema } = await import("../workflow/policy.js");
+  const { PolicySchema } = await import("../sdlc/workflow/policy.js");
   const { readFileSync } = await import("node:fs");
   const old = JSON.parse(readFileSync(new URL("../../config/policy.default.json", import.meta.url), "utf8"));
   delete old.spec_wrong_return_to; delete old.max_spec_wrong_returns;
@@ -504,7 +504,7 @@ test("a GitHub issue task: source github, branch from the issue number, found by
 
 test("a database created before github existed accepts github tasks after opening", async () => {
   const { DatabaseSync } = await import("node:sqlite");
-  const { SCHEMA } = await import("../workflow/schema.js");
+  const { SCHEMA } = await import("../sdlc/workflow/schema.js");
   const file = join(process.env.SDLC_DATA_DIR!, "old.db");
   const old = new DatabaseSync(file);
   old.exec(SCHEMA.replace("('jira','github','adhoc')", "('jira','adhoc')"));

@@ -13,7 +13,7 @@ writeFileSync(process.env.SDLC_CONFIG, JSON.stringify({
   projects: { "/work/api": { slug: "api" } },
 }));
 
-const { loadPolicy, updatePolicy, policyPath } = await import("../workflow/policy.js");
+const { loadPolicy, updatePolicy, policyPath } = await import("../sdlc/workflow/policy.js");
 const { writeLearning, readLearnings } = await import("../stores/learnings.js");
 
 test("with shared_dir set, policy.json and learnings live there and nothing lands in the private data folder", () => {

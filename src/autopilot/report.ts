@@ -1,4 +1,4 @@
-import type { Autonomy } from "../workflow/autonomy.js";
+import type { Autonomy } from "../sdlc/workflow/autonomy.js";
 
 type Report = ReturnType<Autonomy["report"]>;
 

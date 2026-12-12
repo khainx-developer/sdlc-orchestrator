@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-dbs-"));
-const { Workflow } = await import("../workflow/service.js");
-const { FeatureOffError } = await import("../workflow/features.js");
-const { diffSchema } = await import("../workflow/db-schema.js");
+const { Workflow } = await import("../sdlc/workflow/service.js");
+const { FeatureOffError } = await import("../sdlc/workflow/features.js");
+const { diffSchema } = await import("../sdlc/workflow/db-schema.js");
 const { readKnowledgeDocument } = await import("../stores/knowledge-storage.js");
 
 const ROOT = mkdtempSync(join(tmpdir(), "dbs-repo-")).replaceAll("\\", "/");

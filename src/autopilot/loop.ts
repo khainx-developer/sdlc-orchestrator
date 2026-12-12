@@ -1,4 +1,4 @@
-import type { Workflow } from "../workflow/service.js";
+import type { Workflow } from "../sdlc/workflow/service.js";
 import { worktreeSettings } from "../config/config.js";
 import type { TurnResult } from "./agent.js";
 

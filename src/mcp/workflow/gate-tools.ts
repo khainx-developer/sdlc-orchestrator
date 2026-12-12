@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { updatePolicy, policyVersion } from "../../workflow/policy.js";
+import { updatePolicy, policyVersion } from "../../sdlc/workflow/policy.js";
 import { wf, run, tid } from "./shared.js";
 
 export function registerGateTools(server: McpServer): void {

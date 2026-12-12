@@ -39,7 +39,7 @@ git("add", "-A");
 git("commit", "-q", "-m", "init");
 git("branch", "story/vt");
 
-const { Workflow } = await import("../workflow/service.js");
+const { Workflow } = await import("../sdlc/workflow/service.js");
 const { registerSessionTools } = await import("../mcp/dispatch/session-tools.js");
 const { registerConfigTools } = await import("../mcp/dispatch/config-tools.js");
 const { registerKnowledgeTools } = await import("../mcp/dispatch/knowledge-tools.js");

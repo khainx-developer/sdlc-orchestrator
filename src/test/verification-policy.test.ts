@@ -12,8 +12,8 @@ process.env.SDLC_DATA_DIR = data;
 process.env.SDLC_CONFIG = join(dir, "config.json");
 writeFileSync(process.env.SDLC_CONFIG, JSON.stringify({ projects: {} }));
 
-const { Workflow } = await import("../workflow/service.js");
-const { loadPolicy, updatePolicy, policyPath } = await import("../workflow/policy.js");
+const { Workflow } = await import("../sdlc/workflow/service.js");
+const { loadPolicy, updatePolicy, policyPath } = await import("../sdlc/workflow/policy.js");
 const { completedArtifact, dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
 const { evidenceDir, updateVerifyState } = await import("../stores/verify-state.js");
 

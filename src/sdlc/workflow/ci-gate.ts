@@ -1,4 +1,4 @@
-import { redactForRepo, redactSecrets } from "../config/redact.js";
+import { redactForRepo, redactSecrets } from "../../config/redact.js";
 
 
 export interface CiCheckInput {

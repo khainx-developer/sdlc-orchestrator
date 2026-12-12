@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, copyFileSync, mkdirSync, renameSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeFileAtomic, withFileLock } from "../shared/fs-safe.js";
-import { teamDir } from "../config/config.js";
+import { writeFileAtomic, withFileLock } from "../../shared/fs-safe.js";
+import { teamDir } from "../../config/config.js";
 import { DEFAULT_TRIAGE } from "./triage.js";
 
 const VERIFICATION = "verification";
@@ -86,7 +86,7 @@ export const PolicySchema = z
 export type Policy = z.infer<typeof PolicySchema>;
 
 const here = dirname(fileURLToPath(import.meta.url));
-const defaultPolicyPath = join(here, "..", "..", "config", "policy.default.json");
+const defaultPolicyPath = join(here, "..", "..", "..", "config", "policy.default.json");
 
 export function policyPath(): string {
   return join(teamDir(), "policy.json");

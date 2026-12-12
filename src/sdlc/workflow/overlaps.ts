@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { relative } from "node:path";
-import { repoInstructionFiles } from "../shared/repo-files.js";
-import { listKnowledgeDocuments, readKnowledgeDocument } from "../stores/knowledge-storage.js";
-import { listNotes } from "../stores/learnings.js";
+import { repoInstructionFiles } from "../../shared/repo-files.js";
+import { listKnowledgeDocuments, readKnowledgeDocument } from "../../stores/knowledge-storage.js";
+import { listNotes } from "../../stores/learnings.js";
 
 export type Layer = "repo_instruction" | "knowledge" | "learning";
 export const RANK: Record<Layer, number> = { repo_instruction: 3, knowledge: 2, learning: 1 };

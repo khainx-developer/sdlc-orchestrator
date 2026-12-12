@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-ci-"));
-const { Workflow } = await import("../workflow/service.js");
-const { updatePolicy } = await import("../workflow/policy.js");
-const { evaluateChecks, checkVerdict } = await import("../workflow/ci-gate.js");
-const { FeatureOffError } = await import("../workflow/features.js");
+const { Workflow } = await import("../sdlc/workflow/service.js");
+const { updatePolicy } = await import("../sdlc/workflow/policy.js");
+const { evaluateChecks, checkVerdict } = await import("../sdlc/workflow/ci-gate.js");
+const { FeatureOffError } = await import("../sdlc/workflow/features.js");
 
 const ROOT = "D:/work/CiRepo";
 const cfgFile = join(process.env.SDLC_DATA_DIR!, "config.json");

@@ -9,7 +9,7 @@ import { DEFAULT_BRANCH_PATTERN } from "../../config/config.js";
 import { trustCopilotFolder } from "../../core/copilot-trust.js";
 import { fwd, optionOf } from "../args.js";
 import { HELP } from "../help.js";
-import { policyPath, refreshPolicyFile } from "../../workflow/policy.js";
+import { policyPath, refreshPolicyFile } from "../../sdlc/workflow/policy.js";
 
 const here = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 

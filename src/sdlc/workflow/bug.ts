@@ -1,6 +1,6 @@
-import { redactSecrets } from "../config/redact.js";
-import { readDispatchMeta, frozenFilesFrom } from "../stores/dispatch-store.js";
-import { WorkflowError } from "../shared/errors.js";
+import { redactSecrets } from "../../config/redact.js";
+import { readDispatchMeta, frozenFilesFrom } from "../../stores/dispatch-store.js";
+import { WorkflowError } from "../../shared/errors.js";
 import type { Workflow } from "./service.js";
 
 export type TaskKind = "feature" | "bug";

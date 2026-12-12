@@ -1,4 +1,4 @@
-import { extractAcceptanceCriteria } from "../shared/criteria.js";
+import { extractAcceptanceCriteria } from "../../shared/criteria.js";
 import { parseOpenQuestions, type OpenQuestion } from "./questions.js";
 
 const MIN_WORDS = 3;

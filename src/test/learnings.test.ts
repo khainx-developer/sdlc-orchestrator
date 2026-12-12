@@ -12,7 +12,7 @@ writeFileSync(process.env.SDLC_CONFIG, JSON.stringify({ default_platform: "x", p
 const L = await import("../stores/learnings.js");
 const { repoInstructionsText } = await import("../dispatch/repo-instructions.js");
 const { analysisPrompt, codingPrompt } = await import("../dispatch/prompt.js");
-const { Workflow } = await import("../workflow/service.js");
+const { Workflow } = await import("../sdlc/workflow/service.js");
 
 test("slug: config override wins; otherwise folder name plus path hash, stable across spellings", () => {
   assert.equal(L.slugFor("D:\\work\\Named\\"), "named");

@@ -16,9 +16,9 @@ import { fromExecutionRecord } from "../../stores/dispatch-record.js";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../../shared/paths.js";
-import { Workflow } from "../../workflow/service.js";
+import { Workflow } from "../../sdlc/workflow/service.js";
 import { WorkflowError } from "../../shared/errors.js";
-import { bugFixGuard } from "../../workflow/bug.js";
+import { bugFixGuard } from "../../sdlc/workflow/bug.js";
 import { run, overrideBudgetArg, baseArg, platformArg } from "./shared.js";
 
 let reader: Workflow | null = null;

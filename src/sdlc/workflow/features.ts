@@ -1,5 +1,5 @@
-import { featureState, FEATURE_NEEDS, type FeatureOption } from "../config/config.js";
-import { WorkflowError } from "../shared/errors.js";
+import { featureState, FEATURE_NEEDS, type FeatureOption } from "../../config/config.js";
+import { WorkflowError } from "../../shared/errors.js";
 
 export class FeatureOffError extends WorkflowError {}
 

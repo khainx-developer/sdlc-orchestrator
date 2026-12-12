@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-auto-"));
-const { Workflow } = await import("../workflow/service.js");
-const { updatePolicy, loadPolicy, PolicySchema } = await import("../workflow/policy.js");
-const { countBreakdownParts, neverAutonomousReason } = await import("../workflow/autonomy.js");
+const { Workflow } = await import("../sdlc/workflow/service.js");
+const { updatePolicy, loadPolicy, PolicySchema } = await import("../sdlc/workflow/policy.js");
+const { countBreakdownParts, neverAutonomousReason } = await import("../sdlc/workflow/autonomy.js");
 const { autopilotLoop } = await import("../autopilot/loop.js");
 const { formatReport } = await import("../autopilot/report.js");
 const { buildInvocation, runTurn, tickPrompt } = await import("../autopilot/agent.js");

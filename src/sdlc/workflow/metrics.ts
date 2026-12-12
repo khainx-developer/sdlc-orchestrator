@@ -1,4 +1,4 @@
-import { normRoot } from "../shared/paths.js";
+import { normRoot } from "../../shared/paths.js";
 import type { Workflow } from "./service.js";
 
 export interface ProcessStats {

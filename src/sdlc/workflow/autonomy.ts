@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { normRoot } from "../shared/paths.js";
-import { dispatchesSince, readDispatchMeta, isRunning, type DispatchStatus } from "../stores/dispatch-store.js";
-import { WorkflowError } from "../shared/errors.js";
+import { normRoot } from "../../shared/paths.js";
+import { dispatchesSince, readDispatchMeta, isRunning, type DispatchStatus } from "../../stores/dispatch-store.js";
+import { WorkflowError } from "../../shared/errors.js";
 import { parseOpenQuestions } from "./questions.js";
 import type { AutonomyPolicy } from "./policy.js";
 import type { Workflow } from "./service.js";

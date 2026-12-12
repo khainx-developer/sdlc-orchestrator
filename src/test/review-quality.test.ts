@@ -16,7 +16,7 @@ const { extractAcceptanceCriteria, changedSymbols, relatedFiles, branchDiff, rev
 const { runPrecheck, detectLintCommand, detectTypecheckCommand } = await import("../dispatch/precheck.js");
 const { parseVerdict, recordReviewStarted, recordHumanDecision, reviewStats, formatStats } = await import("../stores/review-outcomes.js");
 const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
-const { Workflow } = await import("../workflow/service.js");
+const { Workflow } = await import("../sdlc/workflow/service.js");
 
 
 test("criteria are read from the Acceptance Criteria list, numbered when they carry no label", () => {
