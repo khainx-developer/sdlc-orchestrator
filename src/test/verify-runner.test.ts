@@ -44,17 +44,17 @@ writeFileSync(join(repo, "a.txt"), "a");
 git("add", "-A");
 git("commit", "-q", "-m", "init");
 
-const { startAgentDispatch, getDispatch, cancelDispatch } = await import("../sdlc/dispatch/runner.js");
-const { workClock } = await import("../core/work-clock.js");
-const { prepareCheckout } = await import("../sdlc/dispatch/checkout.js");
-const { accessFor } = await import("../sdlc/dispatch/session-mode.js");
-const { PLATFORMS, resolvePlatform, mcpClientPlatforms } = await import("../core/adapters/platforms.js");
-const { verifyPrompt } = await import("../sdlc/dispatch/prompt.js");
-const { dispatchDir, metaFile, isRunning, readDispatchMeta } = await import("../sdlc/stores/dispatch-store.js");
-const { updateVerifyState, readVerifyState, openHandover } = await import("../sdlc/stores/verify-state.js");
+const { startAgentDispatch, getDispatch, cancelDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
+const { workClock } = await import("../ai-runtime-adapter/runtime/work-clock.js");
+const { prepareCheckout } = await import("../plugins/sdlc/dispatch/checkout.js");
+const { accessFor } = await import("../plugins/sdlc/dispatch/session-mode.js");
+const { PLATFORMS, resolvePlatform, mcpClientPlatforms } = await import("../ai-runtime-adapter/platforms/platforms.js");
+const { verifyPrompt } = await import("../plugins/sdlc/dispatch/prompt.js");
+const { dispatchDir, metaFile, isRunning, readDispatchMeta } = await import("../plugins/sdlc/stores/dispatch-store.js");
+const { updateVerifyState, readVerifyState, openHandover } = await import("../plugins/sdlc/stores/verify-state.js");
 
-type Hooks = import("../sdlc/dispatch/runner.js").SessionHooks;
-type Meta = import("../sdlc/stores/dispatch-store.js").DispatchMeta;
+type Hooks = import("../plugins/sdlc/dispatch/runner.js").SessionHooks;
+type Meta = import("../plugins/sdlc/stores/dispatch-store.js").DispatchMeta;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const live: ChildProcess[] = [];

@@ -23,8 +23,8 @@ writeFileSync(join(repo, "a.txt"), "a");
 git("add", "-A");
 git("commit", "-q", "-m", "init");
 
-const { prepareCheckout } = await import("../sdlc/dispatch/checkout.js");
-const { startAgentDispatch, getDispatch } = await import("../sdlc/dispatch/runner.js");
+const { prepareCheckout } = await import("../plugins/sdlc/dispatch/checkout.js");
+const { startAgentDispatch, getDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
 
 async function wait(id: string) {
   for (let i = 0; i < 100; i++) { const m = getDispatch(id); if (m.status !== "in-flight") return m; await new Promise((r) => setTimeout(r, 100)); }

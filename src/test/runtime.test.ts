@@ -4,9 +4,9 @@ import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { execute } from "../core/execution/execute.js";
-import { LocalRuntime } from "../core/runtime/local.js";
-import type { ProcessHandlers, ProcessSpec, Runtime } from "../core/runtime/runtime.js";
+import { execute } from "../ai-factory-core/execution/execute.js";
+import { LocalRuntime } from "../ai-runtime-adapter/runtime/local.js";
+import type { ProcessHandlers, ProcessSpec, Runtime } from "../ai-runtime-adapter/runtime/runtime.js";
 
 const dir = mkdtempSync(join(tmpdir(), "sdlc-rt-"));
 process.env.SDLC_DATA_DIR = dir;
@@ -18,7 +18,7 @@ const repo = join(dir, "repo");
 mkdirSync(repo);
 execFileSync("git", ["init", "-q"], { cwd: repo });
 execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo });
-const { startAgentDispatch, getDispatch } = await import("../sdlc/dispatch/runner.js");
+const { startAgentDispatch, getDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
 
 interface Script { stdout?: string; stderr?: string; code?: number | null; error?: Error; hang?: boolean; touch?: string }
 

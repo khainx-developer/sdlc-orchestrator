@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, existsSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { EventBus, type ExecutionEvent } from "../core/events/bus.js";
+import { EventBus, type ExecutionEvent } from "../ai-factory-core/events/bus.js";
 
 const dir = mkdtempSync(join(tmpdir(), "sdlc-ev-"));
 process.env.SDLC_DATA_DIR = dir;
@@ -22,8 +22,8 @@ writeCfg();
 mkdirSync(repo);
 execFileSync("git", ["init", "-q"], { cwd: repo });
 execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo });
-const { startAgentDispatch, getDispatch, cancelDispatch } = await import("../sdlc/dispatch/runner.js");
-const { executionEvents } = await import("../core/events/bus.js");
+const { startAgentDispatch, getDispatch, cancelDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
+const { executionEvents } = await import("../ai-factory-core/events/bus.js");
 
 const ev = (name: ExecutionEvent["name"]): ExecutionEvent => ({ name, worker: { platform: "p" }, metadata: {} });
 const go = (task: string) => startAgentDispatch({ kind: "analysis", task_id: task, platformId: "fake", req: { projectRoot: repo, extraReadRoots: [], prompt: "p" } });

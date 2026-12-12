@@ -1,9 +1,9 @@
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
-import type { Workflow } from "../sdlc/workflow/service.js";
+import type { Workflow } from "../plugins/sdlc/workflow/service.js";
 import { WorkflowError, ConflictError } from "../shared/errors.js";
 import { PAGE } from "./page.js";
-import { processStats } from "../sdlc/workflow/metrics.js";
+import { processStats } from "../plugins/sdlc/workflow/metrics.js";
 
 export interface UiActions {
   token: string;

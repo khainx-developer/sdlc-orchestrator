@@ -19,16 +19,23 @@ A control plane for AI-assisted delivery: two MCP servers (`workflow-state`, `di
 | Layer | Folders |
 |---|---|
 | Interfaces (outside world only, no rules) | `src/mcp/workflow`, `src/mcp/dispatch`, `src/cli`, `src/ui` |
-| Domains | `src/sdlc/workflow`, `src/sdlc/dispatch`, `src/sdlc/knowledge`, `src/sdlc/autopilot`, `src/sdlc/evals` |
-| Stores and settings | `src/sdlc/stores`, `src/config` |
-| Core (imports only `src/shared` and itself) | `src/core` |
+| Domains | `src/plugins/sdlc/workflow`, `src/plugins/sdlc/dispatch`, `src/plugins/sdlc/knowledge`, `src/plugins/sdlc/autopilot`, `src/plugins/sdlc/evals` |
+| Stores and settings | `src/plugins/sdlc/stores`, `src/config` |
 | Shared | `src/shared` |
+
+The three product layers sit beside the interfaces and `src/config`:
+
+| Product layer | Folder | Imports only from |
+|---|---|---|
+| 1. Plugins (SDLC today, others later) | `src/plugins/<name>` | `src/ai-factory-core` through `ai-factory-core/client.ts` and its types; today 23 direct imports are pinned in `boundary.test.ts` and may only shrink |
+| 2. AI Factory Core | `src/ai-factory-core` | `src/ai-runtime-adapter`, `src/shared` and itself |
+| 3. AI runtime adapter (platform adapters, `Runtime`, process helpers, restriction rules) | `src/ai-runtime-adapter` | `src/shared` and itself |
 
 Where a change goes ([docs/architecture.md](docs/architecture.md#code-layers)):
 - New MCP tool: a file in `src/mcp/*` (schema and description) plus a method in a domain. A tool body is one call into a domain.
-- `src/sdlc/workflow`, `src/sdlc/dispatch` and `src/sdlc/knowledge` never import each other; shared code goes to `src/sdlc/stores`, `src/shared` or `src/core`. `src/test/boundary.test.ts` enforces it.
+- `src/plugins/sdlc/workflow`, `src/plugins/sdlc/dispatch` and `src/plugins/sdlc/knowledge` never import each other; shared code goes to `src/plugins/sdlc/stores`, `src/shared` or `src/ai-factory-core`. `src/test/boundary.test.ts` enforces it.
 - New rule: in a domain, so the tool, the CLI and the tests all reach it.
-- New AI platform: one entry in `src/core/adapters/platforms.ts` and its id in `src/config/builtin-platforms.ts`.
+- New AI platform: one entry in `src/ai-runtime-adapter/platforms/platforms.ts` and its id in `src/config/builtin-platforms.ts`.
 - New CLI command: a file in `src/cli/commands/`, routed from `src/cli/index.ts`, text in `src/cli/help.ts`.
 
 ## Rules that must hold
@@ -39,7 +46,7 @@ Where a change goes ([docs/architecture.md](docs/architecture.md#code-layers)):
 - **Learnings, knowledge pages and repo instructions are never written automatically** from a dispatched session, a ticket or a repo file. The agent may only park a *memory candidate* (a proposal). A write happens on the user's say-so, an approved candidate or an approved `edge-case-review` proposal ([docs/learnings.md](docs/learnings.md)).
 - **No real project or business names.** Docs, code, tests, prompts, skills and examples use placeholders only (`my-api`, `repo A`, `my-tools`). Never write a real repo, product, company, customer or person name, nor a real Jira key or URL, even if the user mentions one in chat. Replace it before saving.
 - **Nothing is written into a user's repo** except task branches created by coding sessions, and never on `main`.
-- **Hooks** ([docs/hooks.md](docs/hooks.md)) are user commands run by the server (`src/sdlc/stores/hooks.ts`). They are added only by the CLI, never by the chat agent, a ticket or a repo file. A hook can only refuse a step, never approve or skip one, and its output is redacted.
+- **Hooks** ([docs/hooks.md](docs/hooks.md)) are user commands run by the server (`src/plugins/sdlc/stores/hooks.ts`). They are added only by the CLI, never by the chat agent, a ticket or a repo file. A hook can only refuse a step, never approve or skip one, and its output is redacted.
 - Setup (repos, platforms, models) is done by the CLI; the chat agent can read configuration but must not change it.
 - Config and state live under `~/.ai-sdlc-orchestrator/` (override `SDLC_DATA_DIR`). Tests must use a temporary data dir, never the real one.
 

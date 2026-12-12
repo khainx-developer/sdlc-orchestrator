@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { extractClaims, formatClaims, parseVerdicts, summariseVerdicts, formatVerdictReport } from "../sdlc/knowledge/claims.js";
+import { extractClaims, formatClaims, parseVerdicts, summariseVerdicts, formatVerdictReport } from "../plugins/sdlc/knowledge/claims.js";
 
 const repo = mkdtempSync(join(tmpdir(), "claims-"));
 mkdirSync(join(repo, "Svc"), { recursive: true });
@@ -51,7 +51,7 @@ test("verdict lines are parsed and counted; flagged and unanswered claims make t
 });
 
 test("the repair block carries the page and every problem, and is empty work when all is well", async () => {
-  const { repairBlock } = await import("../sdlc/knowledge/claims.js");
+  const { repairBlock } = await import("../plugins/sdlc/knowledge/claims.js");
   const rows = parseVerdicts("C1 | supported |\nC2 | partial | too broad\nC3 | supported |\nC4 | supported |");
   const v = summariseVerdicts(extractClaims(repo, md), rows);
   const b = repairBlock(md, "Cited file does not exist: Svc/Gone.cs", v);

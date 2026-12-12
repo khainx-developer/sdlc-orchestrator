@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-reqgate-"));
-const { Workflow } = await import("../sdlc/workflow/service.js");
-const { checkRequirement } = await import("../sdlc/workflow/requirement-gate.js");
+const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+const { checkRequirement } = await import("../plugins/sdlc/workflow/requirement-gate.js");
 
 const heavy = { files_affected: 20, reversible: true, breaking: false, has_precedent: false, requirement_clarity: "low" as const };
 const doc = (criteria: string[], questions = "None.") => `# Requirement: x\n\n## Acceptance Criteria\n${criteria.map((c, i) => `${i + 1}. ${c}`).join("\n")}\n\n## Open Questions\n${questions}\n`;

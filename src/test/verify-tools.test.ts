@@ -39,16 +39,16 @@ git("add", "-A");
 git("commit", "-q", "-m", "init");
 git("branch", "story/vt");
 
-const { Workflow } = await import("../sdlc/workflow/service.js");
+const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
 const { registerSessionTools } = await import("../mcp/dispatch/session-tools.js");
 const { registerConfigTools } = await import("../mcp/dispatch/config-tools.js");
 const { registerKnowledgeTools } = await import("../mcp/dispatch/knowledge-tools.js");
 const { verifyWorkerEnv, registerVerifyWorkerTools, pollHandover } = await import("../mcp/dispatch/verify-worker-tools.js");
-const { requestHandover, awaitHandover, signalHandoverDone } = await import("../sdlc/dispatch/verify-session.js");
-const { getDispatch, cancelDispatch } = await import("../sdlc/dispatch/runner.js");
-const { isRunning, readDispatchMeta, dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
-const { updateVerifyState, readVerifyState } = await import("../sdlc/stores/verify-state.js");
-const { buildInvocation, runTurn } = await import("../sdlc/autopilot/agent.js");
+const { requestHandover, awaitHandover, signalHandoverDone } = await import("../plugins/sdlc/dispatch/verify-session.js");
+const { getDispatch, cancelDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
+const { isRunning, readDispatchMeta, dispatchDir, metaFile } = await import("../plugins/sdlc/stores/dispatch-store.js");
+const { updateVerifyState, readVerifyState } = await import("../plugins/sdlc/stores/verify-state.js");
+const { buildInvocation, runTurn } = await import("../plugins/sdlc/autopilot/agent.js");
 
 type Handler = (a: any) => Promise<{ content: { text: string }[]; isError?: boolean }>;
 function stub() {
@@ -174,7 +174,7 @@ test("F2 a re-poll with the handover number keeps waiting on the same handover a
   const s = readVerifyState(id)!;
   assert.equal(s.handovers.length, 1);
   assert.equal(readDispatchMeta(id).status, "in-flight");
-  const { checkVerification } = await import("../sdlc/stores/verification-doc.js");
+  const { checkVerification } = await import("../plugins/sdlc/stores/verification-doc.js");
   const ev = mk(join(tmpdir(), "sdlc-vt-ev-"));
   const png = join(ev, "a.png");
   writeFileSync(png, "x");

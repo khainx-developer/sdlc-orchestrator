@@ -14,9 +14,9 @@ const root = join(dir, "app").replaceAll("\\", "/");
 mkdirSync(root);
 cfg();
 
-const { runPrecheck } = await import("../sdlc/dispatch/precheck.js");
-const { detectAuditCommand, detectStaticCommand, cannotRun, foundDespiteExitZero, dependencyOf, dependencyChanges } = await import("../sdlc/dispatch/security.js");
-const { reviewInstructions } = await import("../sdlc/dispatch/review.js");
+const { runPrecheck } = await import("../plugins/sdlc/dispatch/precheck.js");
+const { detectAuditCommand, detectStaticCommand, cannotRun, foundDespiteExitZero, dependencyOf, dependencyChanges } = await import("../plugins/sdlc/dispatch/security.js");
+const { reviewInstructions } = await import("../plugins/sdlc/dispatch/review.js");
 
 const g = (...a: string[]) => execFileSync("git", a, { cwd: root, stdio: ["ignore", "pipe", "ignore"] });
 g("init", "-q", "-b", "main"); g("config", "user.email", "t@t"); g("config", "user.name", "t");

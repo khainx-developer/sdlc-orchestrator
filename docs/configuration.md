@@ -20,7 +20,7 @@ Everything lives in `~/.ai-sdlc-orchestrator/` (override with `SDLC_DATA_DIR`):
 
 | Reader | Keys |
 |---|---|
-| Core (`src/core/config/`) | `default_platform`, `platforms`, `model_groups`, `dispatch_timeout_minutes`, `dispatch_retention_days`, `restrictions`, `require_model`, and in a repo entry `model`, `restrictions`, `require_model` |
+| Core (`src/ai-factory-core/config/`) | `default_platform`, `platforms`, `model_groups`, `dispatch_timeout_minutes`, `dispatch_retention_days`, `restrictions`, `require_model`, and in a repo entry `model`, `restrictions`, `require_model` |
 | SDLC plugin (`src/config/config.ts`) | everything else: `projects` and its repo settings, branches, tickets, CI, the per-task `budget`, roles and their models, hooks, features, `autopilot`, `shared_dir` |
 
 The plugin reader returns the Core keys too, so the `get_config` tool and the `config` and `model` CLI commands show the same data as before. Core ignores keys it does not own, so a new plugin key never reaches it. The per-task `budget` stays with the plugin because it counts per task; Core only gets a cost limit on a request.

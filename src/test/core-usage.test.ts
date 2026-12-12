@@ -4,8 +4,8 @@ import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { summarizeUsage, assertWithinCostLimit, CostLimitError, executionUsage, type UsageEntry } from "../core/usage/usage.js";
-import { rotatedOrder } from "../core/groups/rotation.js";
+import { summarizeUsage, assertWithinCostLimit, CostLimitError, executionUsage, type UsageEntry } from "../ai-factory-core/usage/usage.js";
+import { rotatedOrder } from "../ai-factory-core/groups/rotation.js";
 
 const dir = mkdtempSync(join(tmpdir(), "sdlc-cu-"));
 process.env.SDLC_DATA_DIR = dir;
@@ -18,8 +18,8 @@ const repo = join(dir, "repo");
 mkdirSync(repo);
 execFileSync("git", ["init", "-q"], { cwd: repo });
 execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo });
-const { startAgentDispatch } = await import("../sdlc/dispatch/runner.js");
-const { dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
+const { startAgentDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
+const { dispatchDir, metaFile } = await import("../plugins/sdlc/stores/dispatch-store.js");
 
 const entry = (tags: Record<string, string>, cost?: number, at = 1000): UsageEntry => ({
   at, duration_ms: 10, tags, usage: { source: "reported", input_tokens: 5, output_tokens: 5, ...(cost === undefined ? {} : { cost_usd: cost }) },

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-cidet-"));
-const { detectCiChecks, parseProtection, parseRules, parsePrChecks, parseRepoView } = await import("../sdlc/workflow/ci-detect.js");
+const { detectCiChecks, parseProtection, parseRules, parsePrChecks, parseRepoView } = await import("../plugins/sdlc/workflow/ci-detect.js");
 const { updateSetting } = await import("../config/config-edit.js");
 const { ciRequiredChecks } = await import("../config/config.js");
 

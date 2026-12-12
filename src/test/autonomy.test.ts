@@ -5,14 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-auto-"));
-const { Workflow } = await import("../sdlc/workflow/service.js");
-const { updatePolicy, loadPolicy, PolicySchema } = await import("../sdlc/workflow/policy.js");
-const { countBreakdownParts, neverAutonomousReason } = await import("../sdlc/workflow/autonomy.js");
-const { autopilotLoop } = await import("../sdlc/autopilot/loop.js");
-const { formatReport } = await import("../sdlc/autopilot/report.js");
-const { buildInvocation, runTurn, tickPrompt } = await import("../sdlc/autopilot/agent.js");
+const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+const { updatePolicy, loadPolicy, PolicySchema } = await import("../plugins/sdlc/workflow/policy.js");
+const { countBreakdownParts, neverAutonomousReason } = await import("../plugins/sdlc/workflow/autonomy.js");
+const { autopilotLoop } = await import("../plugins/sdlc/autopilot/loop.js");
+const { formatReport } = await import("../plugins/sdlc/autopilot/report.js");
+const { buildInvocation, runTurn, tickPrompt } = await import("../plugins/sdlc/autopilot/agent.js");
 const { BUILTIN_PLATFORM_IDS } = await import("../config/builtin-platforms.js");
-const { PLATFORMS } = await import("../core/adapters/platforms.js");
+const { PLATFORMS } = await import("../ai-runtime-adapter/platforms/platforms.js");
 
 const light = { files_affected: 1, reversible: true, breaking: false, has_precedent: true, requirement_clarity: "high" as const };
 const REQ = "# Requirement: x\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n\n## Open Questions\nNone.\n"; // passes the requirement quality gate

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Workflow, WorkflowError } from "../../sdlc/workflow/service.js";
+import { Workflow, WorkflowError } from "../../plugins/sdlc/workflow/service.js";
 
 export const wf = new Workflow();
 

@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-hooks-"));
-const { Workflow } = await import("../sdlc/workflow/service.js");
-const { checkHooks, fireHooks, hookLog, hooksFor } = await import("../sdlc/stores/hooks.js");
+const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+const { checkHooks, fireHooks, hookLog, hooksFor } = await import("../plugins/sdlc/stores/hooks.js");
 const { addHook, removeHook, listHooks, updateSetting, describeConfig } = await import("../config/config-edit.js");
 
 const root = mkdtempSync(join(tmpdir(), "hooks-repo-"));

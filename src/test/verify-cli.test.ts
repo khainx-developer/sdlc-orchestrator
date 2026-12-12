@@ -16,8 +16,8 @@ const repo = join(dir, "my-api");
 mkdirSync(repo);
 
 const { verifyCommand } = await import("../cli/commands/verify.js");
-const { dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
-const { updateVerifyState, verifyFile, ensureProfileDir, profileDir } = await import("../sdlc/stores/verify-state.js");
+const { dispatchDir, metaFile } = await import("../plugins/sdlc/stores/dispatch-store.js");
+const { updateVerifyState, verifyFile, ensureProfileDir, profileDir } = await import("../plugins/sdlc/stores/verify-state.js");
 
 const live: ChildProcess[] = [];
 after(() => { for (const c of live) c.kill(); });

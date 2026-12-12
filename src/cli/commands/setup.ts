@@ -5,10 +5,10 @@ import { fileURLToPath } from "node:url";
 import { addProject, updateSetting, setFeatures, setModelGroup, checkModelGroup, PROJECT_SETTINGS } from "../../config/config-edit.js";
 import { loadConfig, projectConfig, featureState, ticketSource, MODEL_ROLES, type ModelRole } from "../../config/config.js";
 import { BUILTIN_PLATFORM_IDS } from "../../config/builtin-platforms.js";
-import { detectTestCommand } from "../../sdlc/dispatch/runner.js";
-import { resolveExe } from "../../core/process.js";
-import { detectAuditCommand } from "../../sdlc/dispatch/security.js";
-import { detectCiChecks, type GhRunner } from "../../sdlc/workflow/ci-detect.js";
+import { detectTestCommand } from "../../plugins/sdlc/dispatch/runner.js";
+import { resolveExe } from "../../ai-runtime-adapter/runtime/process.js";
+import { detectAuditCommand } from "../../plugins/sdlc/dispatch/security.js";
+import { detectCiChecks, type GhRunner } from "../../plugins/sdlc/workflow/ci-detect.js";
 import { terminalPrompter, type Prompter } from "../prompt.js";
 import { fwd, optionOf } from "../args.js";
 

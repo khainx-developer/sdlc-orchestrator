@@ -8,9 +8,9 @@ const dataRoot = mkdtempSync(join(tmpdir(), "sdlc-index-page-"));
 process.env.SDLC_DATA_DIR = dataRoot;
 process.env.SDLC_CONFIG = join(dataRoot, "config.json");
 
-const { writeKnowledgeDocument } = await import("../sdlc/stores/knowledge-storage.js");
-const { buildIndexPage, writeIndexPage, INDEX_PATH } = await import("../sdlc/knowledge/index-page.js");
-const { knowledgeIndex } = await import("../sdlc/stores/knowledge-index.js");
+const { writeKnowledgeDocument } = await import("../plugins/sdlc/stores/knowledge-storage.js");
+const { buildIndexPage, writeIndexPage, INDEX_PATH } = await import("../plugins/sdlc/knowledge/index-page.js");
+const { knowledgeIndex } = await import("../plugins/sdlc/stores/knowledge-index.js");
 
 const repo = join(dataRoot, "Shop API");
 mkdirSync(repo, { recursive: true });

@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Handover } from "../sdlc/stores/verify-state.js";
+import type { Handover } from "../plugins/sdlc/stores/verify-state.js";
 
 const dir = mkdtempSync(join(tmpdir(), "sdlc-vdoc-"));
 process.env.SDLC_DATA_DIR = join(dir, "data");
-const { checkVerification, parseVerification, renderVerification } = await import("../sdlc/stores/verification-doc.js");
+const { checkVerification, parseVerification, renderVerification } = await import("../plugins/sdlc/stores/verification-doc.js");
 
 const root = join(dir, "data", "evidence", "T1", "d_00000001");
 mkdirSync(root, { recursive: true });
