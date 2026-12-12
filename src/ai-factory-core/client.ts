@@ -60,6 +60,8 @@ export { trustCopilotFolder } from "../ai-runtime-adapter/platforms/copilot-trus
 export { runProcess, runShellSync, startBackground } from "../ai-runtime-adapter/runtime/spawn.js";
 export { resolveExe, findCommand, killTree, checkProcess, processStartTimeAsync } from "../ai-runtime-adapter/runtime/process.js";
 export { localRuntime } from "../ai-runtime-adapter/runtime/local.js";
+export { PLATFORMS, resolvePlatform, mcpClientPlatforms, promptAccessRequest, detectLimit } from "../ai-runtime-adapter/platforms/platforms.js";
+export { DEFAULT_DENY_READ } from "../ai-runtime-adapter/restrictions/restrictions.js";
 export { rotatedOrder } from "./groups/rotation.js";
 export { groupOrder } from "./groups/resolve.js";
 

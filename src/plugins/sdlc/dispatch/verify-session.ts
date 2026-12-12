@@ -9,7 +9,7 @@ import { ensureProfileDir, evidenceDir, expiredDeadline, openHandover, profileDi
 import { hashFiles, touchedSince } from "./guards.js";
 import { processStartTimeAsync } from "../../../ai-factory-core/client.js";
 import { startBackground } from "../../../ai-factory-core/client.js";
-import { mcpClientPlatforms, resolvePlatform } from "../../../ai-runtime-adapter/platforms/platforms.js";
+import { mcpClientPlatforms, resolvePlatform } from "../../../ai-factory-core/client.js";
 import { bundledSkillsDir, extractArtifact, loadSkill, verifyPrompt } from "./prompt.js";
 import { prepareWorkDir } from "./checkout.js";
 import { changedFiles, getDispatch, git, startAgentDispatch, stopStartCommand, type SessionControl, type SessionHooks } from "./runner.js";

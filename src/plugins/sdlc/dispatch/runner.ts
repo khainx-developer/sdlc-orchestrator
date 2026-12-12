@@ -12,9 +12,9 @@ import { restrictionsFor } from "../../../config/restrictions.js";
 import { dispatchUsage, usageEntries } from "../stores/usage.js";
 import type { Runtime } from "../../../ai-runtime-adapter/runtime/runtime.js";
 import { snapshotBefore, reviewSession } from "./pipeline.js";
-import { localRuntime, resolveExe, killTree, checkProcess, assertWithinCostLimit, executionEvents, startExecution, runCommand, trustCopilotFolder, type ExecutionEvent } from "../../../ai-factory-core/client.js";
+import { promptAccessRequest, resolvePlatform, detectLimit, localRuntime, resolveExe, killTree, checkProcess, assertWithinCostLimit, executionEvents, startExecution, runCommand, trustCopilotFolder, type ExecutionEvent } from "../../../ai-factory-core/client.js";
 import { installHookSubscriber } from "./hook-subscriber.js";
-import { promptAccessRequest, resolvePlatform, detectLimit, type DispatchRequest, type Permission } from "../../../ai-runtime-adapter/platforms/platforms.js";
+import type { DispatchRequest, Permission } from "../../../ai-runtime-adapter/platforms/platforms.js";
 import { accessFor } from "./session-mode.js";
 import { classifyTestRun } from "./guards.js";
 
