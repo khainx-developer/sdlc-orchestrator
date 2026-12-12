@@ -5,7 +5,7 @@ import { tmpdir, homedir } from "node:os";
 import { join, dirname, parse } from "node:path";
 import { execFileSync } from "node:child_process";
 import { execute } from "../ai-factory-core/execution/execute.js";
-import { ContainerRuntime, containerOptions, type ContainerOptions } from "../ai-runtime-adapter/runtime/container.js";
+import { ContainerRuntime, containerOptions, containerPathOf, rewriteHostPaths, type ContainerOptions } from "../ai-runtime-adapter/runtime/container.js";
 import { selectRuntime } from "../ai-runtime-adapter/runtime/select.js";
 import { localRuntime } from "../ai-runtime-adapter/runtime/local.js";
 import { PLATFORMS } from "../ai-runtime-adapter/platforms/platforms.js";
@@ -113,7 +113,7 @@ test("only the named environment variables reach the container, and their values
   process.env.OTHER_SECRET = "must-not-pass";
   await go(new ContainerRuntime(opts({ env: ["WORKER_API_KEY", "NOT_SET_ANYWHERE"] })), spec());
   const r = runs()[0].run;
-  assert.deepEqual(r.env, ["WORKER_API_KEY"]);
+  assert.deepEqual(r.env.filter((n: string) => !n.startsWith("HOME=")), ["WORKER_API_KEY"]);
   assert.equal(JSON.stringify(runs()).includes("key-value-123"), false);
   assert.equal(JSON.stringify(runs()).includes("must-not-pass"), false);
   delete process.env.WORKER_API_KEY;
@@ -156,11 +156,34 @@ test("a missing engine refuses before anything starts", async () => {
   assert.deepEqual(runs(), []);
 });
 
-test("a Windows host is refused", async () => {
+test("Windows paths map to /mnt/<drive>/... and are rewritten in arguments and text, whole path segments only", () => {
+  assert.equal(containerPathOf("C:\\Users\\a b\\repo", "win32"), "/mnt/c/Users/a b/repo");
+  assert.equal(containerPathOf("/home/a/repo", "linux"), "/home/a/repo");
+  const maps = [
+    { host: "C:\\Users\\a\\repo", container: "/mnt/c/Users/a/repo" },
+    { host: "C:\\data\\d1", container: "/mnt/c/data/d1" },
+  ];
+  const r = (t: string) => rewriteHostPaths(t, maps, "win32");
+  assert.equal(r("C:\\Users\\a\\repo"), "/mnt/c/Users/a/repo");
+  assert.equal(r("--settings=C:\\data\\d1\\restrictions.settings.json"), "--settings=/mnt/c/data/d1/restrictions.settings.json");
+  assert.equal(r("Read the file C:\\data\\d1\\prompt.md and follow it."), "Read the file /mnt/c/data/d1/prompt.md and follow it.");
+  assert.equal(r("c:/users/A/REPO/src/x.ts, and (C:\\Users\\a\\repo)"), "/mnt/c/Users/a/repo/src/x.ts, and (/mnt/c/Users/a/repo)");
+  assert.equal(r('{"p":"C:\\\\data\\\\d1\\\\prompt.md"}'), '{"p":"/mnt/c/data/d1/prompt.md"}');
+  assert.equal(r("C:\\Users\\a\\repo2\\x"), "C:\\Users\\a\\repo2\\x");
+  assert.equal(rewriteHostPaths("/home/a/repo/x", [{ host: "/home/a/repo", container: "/home/a/repo" }], "linux"), "/home/a/repo/x");
+});
+
+test("on a Windows host the folders are mounted under /mnt and the worker's arguments and prompt use those paths", { skip: process.platform !== "win32" }, async () => {
   resetLog();
-  const o = await go(new ContainerRuntime(opts({ hostPlatform: "win32" })), spec());
-  assert.match(o.spawnError?.message ?? "", /Windows host/);
-  assert.deepEqual(runs(), []);
+  const real = new ContainerRuntime({ ...opts(), hostPlatform: undefined });
+  await go(real, spec({ command: "claude", args: ["--add-dir", notes, "--settings", join(notes, "s.json")], stdin: `read ${join(notes, "prompt.md")} in ${repo}`, workspace: { root: repo, readRoots: [notes], writable: false } }));
+  const r = runs()[0].run;
+  const c = (p: string) => containerPathOf(p, "win32");
+  assert.deepEqual(r.mounts.sort(), [`type=bind,src=${notes},dst=${c(notes)},readonly`, `type=bind,src=${repo},dst=${c(repo)},readonly`].sort());
+  assert.equal(r.workdir, c(repo));
+  assert.deepEqual(r.args, ["--add-dir", c(notes), "--settings", c(notes) + "/s.json"]);
+  assert.equal(r.command, "claude");
+  assert.equal(r.user, null);
 });
 
 const refused = async (s: ProcessSpec, pattern: RegExp) => {
@@ -239,6 +262,7 @@ test("a dispatch on the claude adapter runs through a container runtime and gets
   delete process.env.FAKE_ENGINE_STDOUT;
   assert.equal(m.status, "completed");
   const r = runs()[0].run;
+  assert.equal(r.command, "claude");
   assert.match(r.args.join(" "), /--disallowedTools Edit,Write,MultiEdit,NotebookEdit,Bash/);
   assert.ok(r.mounts.includes(`type=bind,src=${repo},dst=${repo},readonly`));
   assert.ok(r.mounts.includes(`type=bind,src=${notes},dst=${notes},readonly`));

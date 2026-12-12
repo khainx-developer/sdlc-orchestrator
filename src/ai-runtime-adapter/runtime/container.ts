@@ -2,7 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, parse, relative, resolve } from "node:path";
+import { isAbsolute, posix, relative, resolve, sep } from "node:path";
 import { checkProcess, findCommand, killTree, processStartTimeAsync } from "./process.js";
 import type { ProcessHandlers, ProcessSpec, Runtime, RuntimeProcess } from "./runtime.js";
 
@@ -45,7 +45,7 @@ const inside = (parent: string, child: string) => {
   return r === "" || (!r.startsWith("..") && !isAbsolute(r));
 };
 
-function mountFolder(label: string, path: string): { src: string; dst: string } {
+function mountFolder(label: string, path: string, o: ContainerOptions): { src: string; dst: string; given: string } {
   if (!isAbsolute(path)) throw new ContainerRefusal(`${label} '${path}' must be an absolute path`);
   if (/[,\r\n]/.test(path)) throw new ContainerRefusal(`${label} '${path}' has a comma or line break in its path, which a mount cannot carry`);
   let src: string;
@@ -56,32 +56,56 @@ function mountFolder(label: string, path: string): { src: string; dst: string } 
     throw new ContainerRefusal(`${label} '${path}' does not exist or is not a folder`);
   }
   if (inside(src, realpathSync(homedir()))) throw new ContainerRefusal(`${label} '${path}' is a filesystem root or holds the home folder; only a project folder may be mounted`);
-  return { src, dst: resolve(path) };
+  const given = resolve(path);
+  return { src, given, dst: containerPathOf(given, o.hostPlatform ?? process.platform) };
 }
 
-function assertSupportedHost(o: ContainerOptions) {
-  if ((o.hostPlatform ?? process.platform) === "win32") throw new ContainerRefusal("the container runtime does not support a Windows host yet: host paths cannot be shared with a Linux container");
+const isWindowsHost = (o: ContainerOptions) => (o.hostPlatform ?? process.platform) === "win32";
+
+export function containerPathOf(host: string, hostPlatform: NodeJS.Platform): string {
+  if (hostPlatform !== "win32") return host;
+  const m = /^([A-Za-z]):[\\/]*(.*)$/.exec(host);
+  if (!m) throw new ContainerRefusal(`'${host}' is not a drive path`);
+  return `/mnt/${m[1].toLowerCase()}${m[2] ? "/" + m[2].replace(/[\\/]+/g, "/") : ""}`;
+}
+
+export interface PathMapping { host: string; container: string }
+
+const escapeRegex = (c: string) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function hostPathPattern(host: string): RegExp {
+  const body = host.replace(/[\\/]+$/, "").split(/[\\/]+/).map((seg) => [...seg].map(escapeRegex).join("")).join("(?:\\\\{1,4}|/)+");
+  return new RegExp(`${body}(?=[\\\\/]|$|[\\s"'\`)\\],;:<>|])((?:(?:\\\\{1,4}|/)[^\\s"'\`<>|*?,;]*)?)`, "gi");
+}
+
+export function rewriteHostPaths(text: string, maps: PathMapping[], hostPlatform: NodeJS.Platform): string {
+  if (hostPlatform !== "win32") return text;
+  let out = text;
+  for (const m of [...maps].sort((a, b) => b.host.length - a.host.length)) {
+    out = out.replace(hostPathPattern(m.host), (_all, tail: string) => m.container + tail.replace(/(?:\\{1,4}|\/)+/g, "/"));
+  }
+  return out;
 }
 
 export interface ContainerPlan {
   args: string[];
+  stdin?: string;
   env: NodeJS.ProcessEnv;
   enforcement: string[];
 }
 
 export function planContainerRun(spec: ProcessSpec, o: ContainerOptions, name: string, hostEnv: NodeJS.ProcessEnv = process.env): ContainerPlan {
-  assertSupportedHost(o);
   const ws = spec.workspace;
   if (!ws) throw new ContainerRefusal("a container run needs a workspace: the folders to mount");
-  const root = mountFolder("workspace", ws.root);
-  const reads = ws.readRoots.map((p) => mountFolder("read folder", p));
+  const root = mountFolder("workspace", ws.root, o);
+  const reads = ws.readRoots.map((p) => mountFolder("read folder", p, o));
   const folders = [{ ...root, readOnly: !ws.writable }, ...reads.filter((r) => !inside(root.src, r.src)).map((r) => ({ ...r, readOnly: true }))];
 
   let realCwd: string;
   try { realCwd = realpathSync(spec.cwd); } catch { throw new ContainerRefusal(`working folder '${spec.cwd}' does not exist`); }
   const home = folders.find((m) => inside(m.src, realCwd)) ?? reads.map((r) => ({ ...r, readOnly: true })).find((m) => inside(m.src, realCwd));
   if (!home) throw new ContainerRefusal(`working folder '${spec.cwd}' is outside the workspace`);
-  const workdir = join(home.dst, relative(home.src, realCwd));
+  const workdir = posix.join(home.dst, relative(home.src, realCwd).split(sep).join("/"));
 
   const mounts: Mount[] = [];
   for (const m of folders.sort((a, b) => a.dst.length - b.dst.length)) if (!mounts.some((x) => x.dst === m.dst)) mounts.push(m);
@@ -99,7 +123,10 @@ export function planContainerRun(spec: ProcessSpec, o: ContainerOptions, name: s
   const env: NodeJS.ProcessEnv = { ...hostEnv };
   const passed = o.env.filter((n) => source[n] !== undefined);
   for (const n of passed) { env[n] = source[n]; args.push("-e", n); }
-  args.push(o.image, spec.command, ...spec.args);
+  const maps = [...folders, ...reads].flatMap((m) => [{ host: m.given, container: m.dst }, { host: m.src, container: m.dst }]);
+  const platform = o.hostPlatform ?? process.platform;
+  if (typeof process.getuid === "function") args.push("-e", "HOME=/tmp/worker-home");
+  args.push(o.image, spec.command, ...spec.args.map((a) => rewriteHostPaths(a, maps, platform)));
 
   const enforcement = [
     `container image ${o.image}`,
@@ -108,10 +135,11 @@ export function planContainerRun(spec: ProcessSpec, o: ContainerOptions, name: s
     ...(o.network ? [`network ${o.network}`] : []),
     `${passed.length} environment variable(s) passed by name`,
   ];
-  return { args, env, enforcement };
+  return { args, env, enforcement, stdin: spec.stdin === undefined ? undefined : rewriteHostPaths(spec.stdin, maps, platform) };
 }
 
 export class ContainerRuntime implements Runtime {
+  readonly isolated = true;
   private live = new Map<number, { name: string; exe: string }>();
   constructor(private o: ContainerOptions) {}
 
@@ -121,7 +149,6 @@ export class ContainerRuntime implements Runtime {
     let plan: ContainerPlan;
     let exe: string;
     try {
-      assertSupportedHost(this.o);
       const found = findCommand(this.o.engine);
       if (!found) throw new ContainerRefusal(`container engine '${this.o.engine}' not found; install it, or use the local runtime`);
       exe = found;
@@ -132,7 +159,7 @@ export class ContainerRuntime implements Runtime {
     child.stdout.on("data", h.onStdout);
     child.stderr.on("data", h.onStderr);
     child.stdin.on("error", () => undefined);
-    if (spec.stdin !== undefined) child.stdin.end(spec.stdin); else child.stdin.end();
+    if (plan.stdin !== undefined) child.stdin.end(plan.stdin); else child.stdin.end();
     child.on("error", (e) => h.onExit(null, e));
     child.on("close", (code) => { if (child.pid) this.live.delete(child.pid); h.onExit(code); });
     return { pid: child.pid, enforcement: plan.enforcement };

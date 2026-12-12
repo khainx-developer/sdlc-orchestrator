@@ -34,6 +34,7 @@ export interface RuntimeProcess {
 export type ProcessState = "alive" | "dead" | "reused";
 
 export interface Runtime {
+  readonly isolated?: boolean;
   start(spec: ProcessSpec, handlers: ProcessHandlers): RuntimeProcess;
   kill(pid?: number): void;
   check(pid: number, startedAt?: string): ProcessState;

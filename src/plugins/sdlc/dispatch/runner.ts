@@ -179,8 +179,9 @@ async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: ()
   const promptFile = join(dispatchDir(id), "prompt.md");
   writeFileSync(promptFile, a.req.prompt);
 
-  const exe = resolveExe(override.command ?? platform.command);
-  const isShim = process.platform === "win32" && /\.(cmd|bat)$/i.test(exe);
+  const runtime = a.runtime ?? (a.kind === "verify" ? localRuntime : selectRuntime(override.runtime, cfg.container));
+  const exe = runtime.isolated ? (override.command ?? platform.command) : resolveExe(override.command ?? platform.command);
+  const isShim = !runtime.isolated && process.platform === "win32" && /\.(cmd|bat)$/i.test(exe);
   let via = override.prompt_via ?? platform.promptVia;
   if (via === "arg" && isShim) via = "file"; // shims go through cmd.exe, where multi-line args cannot be quoted safely
   if (via === "arg" && a.req.prompt.length > 8000) via = "file";
@@ -217,7 +218,6 @@ async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: ()
     if (verifying) for (const f of VERIFY_TEXT_FIELDS) if (meta[f]) meta[f] = redactSecrets(meta[f]!).text;
     save(meta);
   };
-  const runtime = a.runtime ?? (verifying ? localRuntime : selectRuntime(override.runtime, cfg.container));
   const timeoutMinutes = a.timeoutMs ? a.timeoutMs / 60_000 : cfg.dispatch_timeout_minutes;
   if (cancelled()) { slot.release(); return meta; }
   await startExecution({
