@@ -17,6 +17,7 @@ import { Autonomy, AUTONOMOUS_PREFIX } from "./autonomy.js";
 import { Candidates } from "./candidates.js";
 import { PrFeedback } from "./pr-feedback.js";
 import { Bugs, type TaskKind } from "./bug.js";
+import { Gates, isHeavy, isRisky } from "./gates.js";
 import { checkRequirement } from "./requirement-gate.js";
 import { checkTestLevels, type TestLevel } from "../../../shared/test-levels.js";
 import { DbSchema } from "./db-schema.js";
@@ -44,6 +45,8 @@ const p = (s: any) => (s ? JSON.parse(s) : null);
 
 export { WorkflowError };
 
+export type TaskShape = ReturnType<Workflow["shape"]>;
+
 export function extractFindings(markdown: string): string {
   const lines = markdown.split(/\r?\n/);
   const start = lines.findIndex((l) => /^#{1,6}\s*Findings\b/i.test(l));
@@ -66,6 +69,7 @@ export class Workflow {
   readonly candidates: Candidates;
   readonly prFeedback: PrFeedback;
   readonly bugs: Bugs;
+  readonly gates: Gates;
   readonly dbSchema: DbSchema;
   private file: string;
   constructor(file = join(dataDir(), "workflow.db"), opts: { readOnly?: boolean } = {}) {
@@ -77,6 +81,7 @@ export class Workflow {
       this.candidates = new Candidates(this, false);
       this.prFeedback = new PrFeedback(this);
       this.bugs = new Bugs(this);
+      this.gates = new Gates(this);
       this.dbSchema = new DbSchema(this);
       return;
     }
@@ -93,6 +98,7 @@ export class Workflow {
     this.candidates = new Candidates(this);
     this.prFeedback = new PrFeedback(this);
     this.bugs = new Bugs(this);
+      this.gates = new Gates(this);
     this.dbSchema = new DbSchema(this);
     for (const table of ["tasks", "search_fts"]) {
       const roots = this.db.prepare(`SELECT DISTINCT project_root AS r FROM ${table}`).all() as { r: string }[];
@@ -133,21 +139,21 @@ export class Workflow {
   }
 
   static isHeavy(f: Flags, rules?: TriageRules) {
-    return routeFor(f, rules).heavy;
+    return isHeavy(f, rules);
   }
   static isRisky(f: Flags) {
-    return f.breaking || !f.reversible;
+    return isRisky(f);
   }
   static branchFor(t: { task_id: string; project_root: string; linked_refs?: any }) {
     return branchName(t);
   }
 
-  private row(task_id: string): any {
+  row(task_id: string): any {
     const r = this.db.prepare("SELECT * FROM tasks WHERE task_id=?").get(task_id);
     if (!r) throw new WorkflowError(`unknown task_id '${task_id}'`);
     return r;
   }
-  private shape(r: any) {
+  shape(r: any) {
     const t = {
       task_id: r.task_id as string,
       project_root: r.project_root as string,
@@ -203,7 +209,7 @@ export class Workflow {
     if (a.parent_task_id) {
       this.row(a.parent_task_id);
       const hasBreakdown = this.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=? AND stage='breakdown'").get(a.parent_task_id);
-      if (hasBreakdown && !this.isApproved(a.parent_task_id, "breakdown"))
+      if (hasBreakdown && !this.gates.isApproved(a.parent_task_id, "breakdown"))
         throw new WorkflowError(`the breakdown of ${a.parent_task_id} has not been approved: show the parts to the human and call approve_stage(task_id, "breakdown", <name>) when they agree (a revised breakdown needs approving again)`);
     }
     let inherit: { run_id: string } | null = null;
@@ -340,12 +346,6 @@ export class Workflow {
     });
   }
 
-  private requiredGate(t: ReturnType<Workflow["shape"]>, stage: string, pol: Policy) {
-    const g = pol.requires_human_approval.find((x) => x.stage === stage);
-    if (!g) return null;
-    if (g.when === "risky" && !Workflow.isRisky(t.flags)) return null;
-    return g;
-  }
   requirementGate(task_id: string): { state: "passed" | "waived" | "failed" | "no_document"; version?: number; criteria?: string[]; problems: string[]; open_questions?: { id: string; question: string }[]; waived_reason?: string } {
     this.row(task_id);
     const latest = this.db.prepare("SELECT MAX(version) AS v FROM stage_artifacts WHERE task_id=? AND stage='requirement'").get(task_id) as { v: number | null };
@@ -400,83 +400,14 @@ export class Workflow {
     return { gate: this.requirementGate(task_id), message: "Waived for this version of the requirement. A revised requirement is checked again." };
   }
 
-  private isApproved(task_id: string, stage: string) {
-    const a = this.db
-      .prepare("SELECT created_at FROM approvals WHERE task_id=? AND stage=? ORDER BY id DESC LIMIT 1")
-      .get(task_id, stage) as any;
-    if (!a) return false;
-    const art = this.db.prepare("SELECT MAX(created_at) AS c FROM stage_artifacts WHERE task_id=? AND stage=?").get(task_id, stage) as any;
-    return !art?.c || a.created_at >= art.c; // a revised artifact invalidates an older approval
-  }
-
   validTransitions(task_id: string) {
-    const t = this.shape(this.row(task_id));
-    const pol = this.policy();
-    return (pol.transitions[t.stage] ?? []).map((to) => {
-      const blocked = this.blockReason(t, to, pol);
-      return blocked ? { stage: to, allowed: false, blocked_by: blocked } : { stage: to, allowed: true };
-    });
-  }
-
-  private blockReason(t: ReturnType<Workflow["shape"]>, to: string, pol: Policy): string | null {
-    if (!(pol.transitions[t.stage] ?? []).includes(to)) return `policy does not allow ${t.stage} -> ${to}`;
-    if (to === "verification" && t.autonomous) return "verify is not available in autopilot: an autonomous task never enters the verification stage";
-    const idx = (s: string) => pol.stages.indexOf(s);
-    const forward = idx(to) > idx(t.stage);
-    if (forward && to !== "cancelled" && this.requiredGate(t, t.stage, pol) && !this.isApproved(t.task_id, t.stage))
-      return `stage '${t.stage}' requires human approval (approve_stage) before leaving it`;
-    if (to === "implementation" && Workflow.isHeavy(t.flags, pol.triage)) {
-      for (const s of pol.heavy_pipeline) {
-        const has = this.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=? AND stage=?").get(t.task_id, s);
-        if (!has) return `heavy task: '${s}' artifact missing (heavy pipeline: ${pol.heavy_pipeline.join(" -> ")})`;
-      }
-    }
-    if (t.stage === "test" && to === "implementation" && t.retry_count >= pol.max_test_retries)
-      return `max_test_retries (${pol.max_test_retries}) reached; transition to 'review' with needs_attention=true instead`;
-    if (t.dispatch_status === "in-flight" && to !== "cancelled") return `dispatch ${t.dispatch_id} is still in-flight`;
-    if (t.stage === "requirement" && forward && to !== "cancelled") {
-      const g = this.requirementGate(t.task_id);
-      if (g.state === "failed")
-        return `requirement quality gate: ${g.problems.join("; ")}. Answer the open questions or revise the requirement (answer_open_questions, or dispatch the requirement again with the feedback); only if the human says so, waive_requirement_gate${t.autonomous ? ". In an autonomous run park the task instead" : ""}`;
-    }
-    if (t.stage === "plan" && to === "implementation") {
-      const g = this.testLevelsGate(t.task_id);
-      if (g.state === "failed")
-        return `test levels gate (test_levels is on): ${g.problems.join("; ")}. Revise the plan's Test Plan (dispatch the plan again with this as feedback); only if the human says so, waive_test_levels_gate${t.autonomous ? ". In an autonomous run park the task instead" : ""}`;
-    }
-    const bug = t.kind === "bug" ? this.bugs.view(t.task_id) : null;
-    if (bug && t.stage === "implementation" && to === "test" && bug.reproduction === "missing")
-      return "bug task: no reproduction yet. Write the failing test, run it red and call record_bug_reproduction; or, only if the human says it cannot be reproduced, record_cannot_reproduce";
-    if (bug?.hotfix && t.stage === "review" && to === "done") {
-      if (!featureState(t.project_root, "ci_gate").on) return "hotfix: ci_gate is off for this repo, and a hotfix never skips the CI gate";
-      const last = this.db.prepare("SELECT verdict FROM review_cycles WHERE task_id=? ORDER BY id DESC LIMIT 1").get(t.task_id) as { verdict: string } | undefined;
-      if (last?.verdict !== "approve") return `hotfix: the independent AI review has not approved the change (${last ? `last verdict: ${last.verdict}` : "no review yet"}). Run dispatch_review_task and handle_review_result; a hotfix never skips the review`;
-    }
-    if (t.stage === "review" && to === "done" && featureState(t.project_root, "ci_gate").on) {
-      const ci = this.ciStatus(t.task_id);
-      if (ci.gate !== "passed" && ci.gate !== "waived")
-        return `ci_gate is on: the PR's required checks have not passed (${ci.gate === "none" ? "no CI result reported yet for this review" : `last result: ${ci.gate}`}). Read the PR's checks and call handle_ci_result; or, only if the human says so, waive_ci_gate`;
-    }
-    if (t.stage === "review" && to === "done" && featureState(t.project_root, "pr_feedback").on) {
-      const b = this.prFeedback.blocker(t.task_id);
-      if (b) return b;
-    }
-    if (t.stage === "review" && to === "done" && t.parent_task_id) {
-      const parent = this.shape(this.row(t.parent_task_id));
-      if (parent.coordinated_release) {
-        const waiting = this.listChildren(parent.task_id).filter(
-          (c) => c.task_id !== t.task_id && c.stage !== "review" && c.stage !== "done"
-        );
-        if (waiting.length) return `coordinated release: waiting on sibling(s) ${waiting.map((c) => c.task_id).join(", ")} to reach review`;
-      }
-    }
-    return null;
+    return this.gates.validTransitions(task_id);
   }
 
   transition(task_id: string, next: string, reason: string, needs_attention = false, automatic = false) {
     const t = this.shape(this.row(task_id));
     const pol = this.policy();
-    const blocked = this.blockReason(t, next, pol);
+    const blocked = this.gates.blockReason(t, next, pol);
     if (blocked) throw new WorkflowError(blocked);
     if (next !== "cancelled") checkHooks("pre_transition", { project_root: t.project_root, task_id, stage: next, from_stage: t.stage, to_stage: next, reason });
     const ts = now();
@@ -770,13 +701,13 @@ export class Workflow {
 
   private gatesWaiting() {
     const pol = this.policy();
-    const out: { t: ReturnType<Workflow["shape"]>; g: NonNullable<ReturnType<Workflow["requiredGate"]>>; hours: number }[] = [];
+    const out: { t: ReturnType<Workflow["shape"]>; g: NonNullable<ReturnType<Gates["requiredGate"]>>; hours: number }[] = [];
     const rows = this.db.prepare("SELECT * FROM tasks").all() as any[];
     for (const r of rows) {
       if (pol.terminal_stages.includes(r.stage)) continue;
       const t = this.shape(r);
-      const g = this.requiredGate(t, t.stage, pol);
-      if (!g || this.isApproved(t.task_id, t.stage)) continue;
+      const g = this.gates.requiredGate(t, t.stage, pol);
+      if (!g || this.gates.isApproved(t.task_id, t.stage)) continue;
       const hasArtifact = this.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=? AND stage=?").get(t.task_id, t.stage);
       if (!hasArtifact) continue; // nothing to approve yet
       out.push({ t, g, hours: (Date.now() - Date.parse(t.stage_entered_at)) / 3.6e6 });
