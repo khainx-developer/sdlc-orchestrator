@@ -29,6 +29,7 @@ export interface DispatchRequest {
   extraReadRoots: string[];
   model?: string;
   restrictions?: Restrictions;
+  maxCostUsd?: number;
 }
 
 export interface Invocation {

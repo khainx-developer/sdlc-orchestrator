@@ -10,7 +10,8 @@ import { loadConfig, projectConfig, repoSettings, redactSettings, requireModel }
 import { budgetStatus } from "../stores/budget.js";
 import { redactForRepo, redactSecrets, scanFilesForSecrets } from "../config/redact.js";
 import { restrictionsFor } from "../config/restrictions.js";
-import { dispatchUsage } from "../stores/usage.js";
+import { dispatchUsage, usageEntries } from "../stores/usage.js";
+import { assertWithinCostLimit } from "../core/usage/usage.js";
 import { trustCopilotFolder } from "../core/copilot-trust.js";
 import { resolveExe, killTree, checkProcess, processStartTimeAsync } from "../core/process.js";
 import { runE2eCommand } from "../core/e2e-run.js";
@@ -136,6 +137,7 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
     const b = budgetStatus(a.task_id, a.req.projectRoot);
     if (b?.exceeded && b.action === "block") throw new Error(`${b.message} Ask the human whether to continue; to go ahead pass override_budget=true, or raise the budget in config.json.`);
   }
+  if (!a.overrideBudget) assertWithinCostLimit({ maxCostUsd: a.req.maxCostUsd, scope: { task_id: a.task_id } }, usageEntries());
   const { override: platformOverride } = resolvePlatform(a.platformId, cfg.platforms);
   if (requireModel(a.req.projectRoot) && !(a.req.model ?? platformOverride.model)) {
     throw new Error(`no model is set for this ${a.kind} session on ${a.platformId}, and require_model is on, so the CLI default is not allowed. Set one: config set <role>.model_group <group> (groups add ...) or config set <role>.model <name> [--repo <path>], or name a model on the call. To allow the CLI default, turn require_model off.`);
