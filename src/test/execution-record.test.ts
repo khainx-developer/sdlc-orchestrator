@@ -7,8 +7,8 @@ import { join } from "node:path";
 const dir = mkdtempSync(join(tmpdir(), "sdlc-er-"));
 process.env.SDLC_DATA_DIR = dir;
 
-const { readDispatchRecord, writeDispatchRecord, metaFile, dispatchDir } = await import("../sdlc/stores/dispatch-store.js");
-const { toExecutionRecord, fromExecutionRecord } = await import("../sdlc/stores/dispatch-record.js");
+const { readDispatchRecord, writeDispatchRecord, metaFile, dispatchDir } = await import("../plugins/sdlc/stores/dispatch-store.js");
+const { toExecutionRecord, fromExecutionRecord } = await import("../plugins/sdlc/stores/dispatch-record.js");
 const { isExecutionRecord } = await import("../core/execution/record.js");
 
 const oldShape = {

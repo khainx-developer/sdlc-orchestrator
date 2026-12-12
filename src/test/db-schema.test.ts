@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-dbs-"));
-const { Workflow } = await import("../sdlc/workflow/service.js");
-const { FeatureOffError } = await import("../sdlc/workflow/features.js");
-const { diffSchema } = await import("../sdlc/workflow/db-schema.js");
-const { readKnowledgeDocument } = await import("../sdlc/stores/knowledge-storage.js");
+const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+const { FeatureOffError } = await import("../plugins/sdlc/workflow/features.js");
+const { diffSchema } = await import("../plugins/sdlc/workflow/db-schema.js");
+const { readKnowledgeDocument } = await import("../plugins/sdlc/stores/knowledge-storage.js");
 
 const ROOT = mkdtempSync(join(tmpdir(), "dbs-repo-")).replaceAll("\\", "/");
 const cfgFile = join(process.env.SDLC_DATA_DIR!, "config.json");

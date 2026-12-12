@@ -7,7 +7,7 @@ import { join } from "node:path";
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-feat-"));
 const { featureState, featureStates, repoSettings } = await import("../config/config.js");
 const { setFeatures, setAtlassian, describeConfig, updateSetting } = await import("../config/config-edit.js");
-const { requireFeature, FeatureOffError } = await import("../sdlc/workflow/features.js");
+const { requireFeature, FeatureOffError } = await import("../plugins/sdlc/workflow/features.js");
 
 const A = "D:/work/A", B = "D:/work/B";
 const cfgFile = join(process.env.SDLC_DATA_DIR!, "config.json");

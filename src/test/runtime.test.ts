@@ -18,7 +18,7 @@ const repo = join(dir, "repo");
 mkdirSync(repo);
 execFileSync("git", ["init", "-q"], { cwd: repo });
 execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo });
-const { startAgentDispatch, getDispatch } = await import("../sdlc/dispatch/runner.js");
+const { startAgentDispatch, getDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
 
 interface Script { stdout?: string; stderr?: string; code?: number | null; error?: Error; hang?: boolean; touch?: string }
 

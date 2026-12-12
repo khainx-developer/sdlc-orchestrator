@@ -22,7 +22,7 @@ writeCfg();
 mkdirSync(repo);
 execFileSync("git", ["init", "-q"], { cwd: repo });
 execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo });
-const { startAgentDispatch, getDispatch, cancelDispatch } = await import("../sdlc/dispatch/runner.js");
+const { startAgentDispatch, getDispatch, cancelDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
 const { executionEvents } = await import("../core/events/bus.js");
 
 const ev = (name: ExecutionEvent["name"]): ExecutionEvent => ({ name, worker: { platform: "p" }, metadata: {} });

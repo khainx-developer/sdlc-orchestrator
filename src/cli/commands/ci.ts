@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { detectCiChecks } from "../../sdlc/workflow/ci-detect.js";
+import { detectCiChecks } from "../../plugins/sdlc/workflow/ci-detect.js";
 import { updateSetting } from "../../config/config-edit.js";
 import { ciRequiredChecks, featureState } from "../../config/config.js";
 import { optionOf, fwd } from "../args.js";

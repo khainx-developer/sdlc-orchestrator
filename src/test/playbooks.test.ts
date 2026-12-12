@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { listPlaybooks, readPlaybook, bundledPlaybooksDir } from "../sdlc/stores/playbooks.js";
+import { listPlaybooks, readPlaybook, bundledPlaybooksDir } from "../plugins/sdlc/stores/playbooks.js";
 
 const prompt = readFileSync(join(bundledPlaybooksDir, "..", "SYSTEM_PROMPT.md"), "utf8");
 

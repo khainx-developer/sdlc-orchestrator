@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { awaitHandover, checkpoint, requestHandover } from "../../sdlc/dispatch/verify-session.js";
+import { awaitHandover, checkpoint, requestHandover } from "../../plugins/sdlc/dispatch/verify-session.js";
 import { run } from "./shared.js";
 
 const POLL_MS = 50_000;

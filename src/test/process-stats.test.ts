@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-ps-"));
-const { Workflow } = await import("../sdlc/workflow/service.js");
-const { processStats, formatProcessStats } = await import("../sdlc/workflow/metrics.js");
+const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+const { processStats, formatProcessStats } = await import("../plugins/sdlc/workflow/metrics.js");
 
 const ROOT = "D:/work/StatsRepo";
 const at = (h: number) => new Date(Date.UTC(2026, 0, 1) + h * 3_600_000).toISOString();

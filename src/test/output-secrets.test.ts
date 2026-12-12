@@ -29,7 +29,7 @@ mkdirSync(repo);
 execFileSync("git", ["init", "-q"], { cwd: repo });
 execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo });
 
-const { startAgentDispatch, getDispatch } = await import("../sdlc/dispatch/runner.js");
+const { startAgentDispatch, getDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
 const { scanFilesForSecrets } = await import("../config/redact.js");
 
 async function code(files: object, text: string, kind: "coding" | "analysis" = "coding") {

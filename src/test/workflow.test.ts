@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-"));
-const { Workflow } = await import("../sdlc/workflow/service.js");
-const { updatePolicy } = await import("../sdlc/workflow/policy.js");
+const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+const { updatePolicy } = await import("../plugins/sdlc/workflow/policy.js");
 
 const light = { files_affected: 1, reversible: true, breaking: false, has_precedent: true, requirement_clarity: "high" as const };
 const REQ = "# Requirement: x\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n\n## Open Questions\nNone.\n"; // passes the requirement quality gate
@@ -258,7 +258,7 @@ test("report_spec_wrong works from test, and for a light task with no earlier do
 });
 
 test("a policy.json written before spec_wrong settings existed still validates and gets the defaults", async () => {
-  const { PolicySchema } = await import("../sdlc/workflow/policy.js");
+  const { PolicySchema } = await import("../plugins/sdlc/workflow/policy.js");
   const { readFileSync } = await import("node:fs");
   const old = JSON.parse(readFileSync(new URL("../../config/policy.default.json", import.meta.url), "utf8"));
   delete old.spec_wrong_return_to; delete old.max_spec_wrong_returns;
@@ -366,7 +366,7 @@ test("change log: small changes are logged, shown in task state, folded later, a
   assert.equal(wf.db.prepare("SELECT COUNT(*) AS n FROM change_requests WHERE task_id=?").get(t.task_id)?.n, 0);
 });
 
-const { dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
+const { dispatchDir, metaFile } = await import("../plugins/sdlc/stores/dispatch-store.js");
 const { mkdirSync, writeFileSync, readFileSync } = await import("node:fs");
 const { dataDir } = await import("../shared/paths.js");
 function fakeTriage(id: string, artifact: string | undefined, o: Record<string, unknown> = {}) {
@@ -426,7 +426,7 @@ test("triage dispatch: an unusable dispatch is refused with a way forward", () =
 });
 
 {
-  const { dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
+  const { dispatchDir, metaFile } = await import("../plugins/sdlc/stores/dispatch-store.js");
   const { mkdirSync, writeFileSync } = await import("node:fs");
   const seedReview = (id: string, task_id: string, verdict: "approve" | "changes-requested", findings = "") =>
     { mkdirSync(dispatchDir(id), { recursive: true });
@@ -504,7 +504,7 @@ test("a GitHub issue task: source github, branch from the issue number, found by
 
 test("a database created before github existed accepts github tasks after opening", async () => {
   const { DatabaseSync } = await import("node:sqlite");
-  const { SCHEMA } = await import("../sdlc/workflow/schema.js");
+  const { SCHEMA } = await import("../plugins/sdlc/workflow/schema.js");
   const file = join(process.env.SDLC_DATA_DIR!, "old.db");
   const old = new DatabaseSync(file);
   old.exec(SCHEMA.replace("('jira','github','adhoc')", "('jira','adhoc')"));

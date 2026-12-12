@@ -25,7 +25,7 @@ const repo = join(dir, "repo");
 mkdirSync(repo);
 execFileSync("git", ["init", "-q"], { cwd: repo });
 execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo });
-const { factoryClient } = await import("../sdlc/dispatch/factory-client.js");
+const { factoryClient } = await import("../plugins/sdlc/dispatch/factory-client.js");
 
 const request = (key: string, extra: Partial<ExecutionRequest> = {}): ExecutionRequest => ({
   idempotencyKey: key, pluginId: "demo", prompt: "do the thing", workspace: { root: repo }, permission: "read-only", metadata: { label: "x" }, ...extra,
@@ -86,7 +86,7 @@ test("cancel stops a running execution and returns its record; the request's tim
 });
 
 test("a request over its cost limit is refused by submit", async () => {
-  const { dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
+  const { dispatchDir, metaFile } = await import("../plugins/sdlc/stores/dispatch-store.js");
   mkdirSync(dispatchDir("d_c0570002"), { recursive: true });
   writeFileSync(metaFile("d_c0570002"), JSON.stringify({
     dispatch_id: "d_c0570002", kind: "analysis", task_id: "T-cost", platform: "claude", project_root: repo, status: "completed",

@@ -1,5 +1,5 @@
 import { optionOf } from "../args.js";
-import { loadCases, checkGoldens, runEvals } from "../../sdlc/evals/run.js";
+import { loadCases, checkGoldens, runEvals } from "../../plugins/sdlc/evals/run.js";
 
 export async function evalsCommand(argv: string[]): Promise<void> {
   const sub = argv[1];

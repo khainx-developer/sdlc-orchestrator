@@ -12,10 +12,10 @@ process.env.SDLC_DATA_DIR = data;
 process.env.SDLC_CONFIG = join(dir, "config.json");
 writeFileSync(process.env.SDLC_CONFIG, JSON.stringify({ projects: {} }));
 
-const { Workflow } = await import("../sdlc/workflow/service.js");
-const { loadPolicy, updatePolicy, policyPath } = await import("../sdlc/workflow/policy.js");
-const { completedArtifact, dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
-const { evidenceDir, updateVerifyState } = await import("../sdlc/stores/verify-state.js");
+const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+const { loadPolicy, updatePolicy, policyPath } = await import("../plugins/sdlc/workflow/policy.js");
+const { completedArtifact, dispatchDir, metaFile } = await import("../plugins/sdlc/stores/dispatch-store.js");
+const { evidenceDir, updateVerifyState } = await import("../plugins/sdlc/stores/verify-state.js");
 
 const light = { files_affected: 1, reversible: true, breaking: false, has_precedent: true, requirement_clarity: "high" as const };
 const REQ = "# Requirement: x\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n\n## Open Questions\nNone.\n";

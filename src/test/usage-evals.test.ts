@@ -25,10 +25,10 @@ execFileSync("git", ["init", "-q"], { cwd: repo });
 execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo });
 
 const { PLATFORMS } = await import("../core/adapters/platforms.js");
-const { startAgentDispatch, getDispatch } = await import("../sdlc/dispatch/runner.js");
-const { usageSummary, estimateTokens, formatRow } = await import("../sdlc/stores/usage.js");
-const { checkArtifact } = await import("../sdlc/evals/checks.js");
-const { loadCases, goldenFor, checkGoldens, runCase, runEvals } = await import("../sdlc/evals/run.js");
+const { startAgentDispatch, getDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
+const { usageSummary, estimateTokens, formatRow } = await import("../plugins/sdlc/stores/usage.js");
+const { checkArtifact } = await import("../plugins/sdlc/evals/checks.js");
+const { loadCases, goldenFor, checkGoldens, runCase, runEvals } = await import("../plugins/sdlc/evals/run.js");
 
 async function wait(id: string) {
   for (let i = 0; i < 100; i++) { const m = getDispatch(id); if (m.status !== "in-flight") return m; await new Promise((r) => setTimeout(r, 100)); }

@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { userInfo } from "node:os";
 import { dataDir } from "../../shared/paths.js";
-import { Workflow } from "../../sdlc/workflow/service.js";
+import { Workflow } from "../../plugins/sdlc/workflow/service.js";
 import { createUiServer } from "../../ui/server.js";
 import { optionOf } from "../args.js";
 

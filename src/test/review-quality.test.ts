@@ -12,11 +12,11 @@ process.env.SDLC_CONFIG = cfgPath;
 const writeCfg = (extra: object = {}) => writeFileSync(cfgPath, JSON.stringify({ default_platform: "claude", platforms: { claude: {} }, ...extra }));
 writeCfg();
 
-const { extractAcceptanceCriteria, changedSymbols, relatedFiles, branchDiff, reviewInstructions } = await import("../sdlc/dispatch/review.js");
-const { runPrecheck, detectLintCommand, detectTypecheckCommand } = await import("../sdlc/dispatch/precheck.js");
-const { parseVerdict, recordReviewStarted, recordHumanDecision, reviewStats, formatStats } = await import("../sdlc/stores/review-outcomes.js");
-const { dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
-const { Workflow } = await import("../sdlc/workflow/service.js");
+const { extractAcceptanceCriteria, changedSymbols, relatedFiles, branchDiff, reviewInstructions } = await import("../plugins/sdlc/dispatch/review.js");
+const { runPrecheck, detectLintCommand, detectTypecheckCommand } = await import("../plugins/sdlc/dispatch/precheck.js");
+const { parseVerdict, recordReviewStarted, recordHumanDecision, reviewStats, formatStats } = await import("../plugins/sdlc/stores/review-outcomes.js");
+const { dispatchDir, metaFile } = await import("../plugins/sdlc/stores/dispatch-store.js");
+const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
 
 
 test("criteria are read from the Acceptance Criteria list, numbered when they carry no label", () => {
@@ -99,7 +99,7 @@ test("a check that runs too long is a failure", async () => {
 });
 
 
-const { scanPatch } = await import("../sdlc/dispatch/shape-check.js");
+const { scanPatch } = await import("../plugins/sdlc/dispatch/shape-check.js");
 
 test("scanPatch reports forbidden shapes on added C# lines only, with file and line, and honours the allow marker", () => {
   const patch = [
