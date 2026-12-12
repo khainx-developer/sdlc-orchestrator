@@ -967,21 +967,24 @@ Keep these boundaries in code even if they initially run in one process.
 
 ## 14. Repository and Package Direction
 
-**Near-term structure (this repository).** Core and the SDLC plugin are
-two folders in one repository, with an import-boundary test that keeps
-Core free of plugin code:
+**Near-term structure (this repository).** The SDLC plugin, Core and the
+runtime adapter are three folders in one repository, with an
+import-boundary test that keeps Core free of plugin code:
 
 ``` text
 src/
-  core/            execution, adapters, runtime, usage, events, stores
-  sdlc/            workflow, dispatch prompts and guards, knowledge,
-                   autopilot, evals
-  interfaces/      mcp, cli, ui  (call the plugin, which calls Core)
-  shared/
+  plugins/sdlc/       layer 1: workflow, dispatch prompts and guards,
+                      knowledge, autopilot, evals
+  ai-factory-core/    layer 2: execution, usage, groups, events, client
+  ai-runtime-adapter/ layer 3: platform adapters, runtime, process
+                      helpers, restriction rules
+  mcp/ cli/ ui/       interfaces (call the plugin, which calls Core)
+  config/ shared/
 ```
 
-Core may import only from `shared/` and itself. The plugin may import
-Core through its public client interface only. Extraction into a
+Core may import only from the adapter layer, `shared/` and itself. The
+adapter layer may import only `shared/` and itself. The plugin may
+import Core through its public client interface only. Extraction into a
 separate repository or package happens when the interface has been
 stable across a second plugin.
 
@@ -1128,7 +1131,7 @@ plugin's domain, revisit the boundary.
 
 -   Remove cyclic imports between the workflow, dispatch and knowledge
     modules.
--   Add `src/core/` and an import-boundary test.
+-   Add Core folders (first `src/core/`, now `src/ai-factory-core/` and `src/ai-runtime-adapter/`) and an import-boundary test.
 -   Move the files that already have no SDLC dependencies.
 
 **Exit criteria:** The boundary test passes and all existing tests
