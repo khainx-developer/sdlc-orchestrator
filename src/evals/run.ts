@@ -7,7 +7,8 @@ import { dataDir } from "../shared/paths.js";
 import { loadConfig } from "../config/config.js";
 import type { DispatchUsage } from "../stores/dispatch-store.js";
 import { analysisPrompt, loadSkill, bundledSkillsDir } from "../dispatch/prompt.js";
-import { startAgentDispatch, getDispatch } from "../dispatch/runner.js";
+import { getDispatch } from "../dispatch/runner.js";
+import { factoryClient } from "../dispatch/factory-client.js";
 import { checkArtifact, type EvalCase } from "./checks.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -63,7 +64,7 @@ export async function runCase(c: EvalCase, o: { platform?: string; model?: strin
     const git = (...a: string[]) => execFileSync("git", ["-c", "user.email=eval@local", "-c", "user.name=eval", ...a], { cwd: work, stdio: "ignore" });
     git("init", "-q"); git("add", "-A"); git("commit", "-q", "--allow-empty", "-m", "fixture");
 
-    const started = await startAgentDispatch({
+    const started = await factoryClient.submitSession({
       kind: "analysis", task_id: `eval-${c.name}`, platformId: platform, skill_version: skill.version, repos: [work],
       req: { projectRoot: work, extraReadRoots: [], model: o.model, prompt: analysisPrompt({ skill: c.skill, skillBody: skill.body, instructions: c.instructions, projectRoot: work, readRoots: [] }) },
     });

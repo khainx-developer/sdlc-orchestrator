@@ -31,6 +31,9 @@ export interface VerifyMeta {
 
 export interface DispatchMeta {
   dispatch_id: string;
+  idempotency_key?: string;
+  plugin_id?: string;
+  request_metadata?: Record<string, unknown>;
   kind: "analysis" | "coding" | "test-authoring" | "e2e" | "test" | "verify";
   task_id: string;
   platform: string;
@@ -133,6 +136,16 @@ export function dispatchesSince(since: string, taskIds: string[]): DispatchMeta[
       const m = readDispatchRecord(id);
       if (want.has(m.task_id) && m.started_at >= since) out.push(m);
     } catch { /* unreadable folder */ }
+  }
+  return out;
+}
+
+export function allDispatches(): DispatchMeta[] {
+  const root = join(dataDir(), "dispatches");
+  if (!existsSync(root)) return [];
+  const out: DispatchMeta[] = [];
+  for (const id of readdirSync(root)) {
+    try { out.push(readDispatchRecord(id)); } catch { continue; }
   }
   return out;
 }

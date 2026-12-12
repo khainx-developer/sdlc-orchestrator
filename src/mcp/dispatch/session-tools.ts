@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { loadConfig, repoSettings, verifySettingsView, e2eSettings, featureStates, ticketSource, modelFor, roleModels, roleGroups, rolesWithoutModel } from "../../config/config.js";
-import { frozenFilesFrom, isRunning } from "../../stores/dispatch-store.js";
+import { frozenFilesFrom } from "../../stores/dispatch-store.js";
 import { budgetStatus } from "../../stores/budget.js";
 import { usageSummary } from "../../stores/usage.js";
 import { requireGitRepo } from "../../dispatch/target.js";
@@ -10,7 +10,9 @@ import { pickPlatform, sessionContext, memberPlan, modelSource, type PlannedMemb
 import { startVerify, type VerifyReader } from "../../dispatch/verify-session.js";
 import { startReview } from "../../dispatch/review-session.js";
 import { prepareWorkDir, existingWorktree, removeWorktree } from "../../dispatch/checkout.js";
-import { startAgentDispatch, type StartArgs, startTestDispatch, getDispatch, cancelDispatch, detectTestCommand } from "../../dispatch/runner.js";
+import { type StartArgs, startTestDispatch, detectTestCommand } from "../../dispatch/runner.js";
+import { factoryClient } from "../../dispatch/factory-client.js";
+import { fromExecutionRecord } from "../../stores/dispatch-record.js";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../../shared/paths.js";
@@ -48,7 +50,7 @@ export function registerSessionTools(server: McpServer): void {
           req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: analysisPrompt({ skill: a.skill, skillBody: skill.body, instructions: a.instructions, projectRoot: a.project_root, readRoots: roots, learnings: ctx.learnings, knowledge: ctx.knowledge, repoInstructions: ctx.repoInstructions }) },
         };
       };
-      const m = await startAgentDispatch({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
+      const m = await factoryClient.submitSession({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
       return { dispatch_id: m.dispatch_id, platform: m.platform, skill_version: skill.version, status: m.status };
     })
   );
@@ -108,7 +110,7 @@ export function registerSessionTools(server: McpServer): void {
           req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: testAuthoringPrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, testPaths: a.test_paths, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
         };
       };
-      const m = await startAgentDispatch({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
+      const m = await factoryClient.submitSession({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
       return { dispatch_id: m.dispatch_id, platform: m.platform, branch: a.branch, status: m.status, worktree: m.worktree };
     })
   );
@@ -137,7 +139,7 @@ export function registerSessionTools(server: McpServer): void {
           req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: e2ePrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, e2ePaths: e2e.paths, e2eCommand: e2e.command!, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
         };
       };
-      const m = await startAgentDispatch({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
+      const m = await factoryClient.submitSession({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
       return { dispatch_id: m.dispatch_id, platform: m.platform, branch: a.branch, status: m.status, worktree: m.worktree, e2e_paths: e2e.paths };
     })
   );
@@ -177,7 +179,7 @@ ${a.instructions}` : a.instructions;
           req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: codingPrompt({ instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, targetFiles: a.target_files, frozenFiles, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
         };
       };
-      const m = await startAgentDispatch({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
+      const m = await factoryClient.submitSession({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
       return { dispatch_id: m.dispatch_id, platform: m.platform, branch: a.branch, status: m.status, worktree: m.worktree, frozen_files: frozenFiles ?? [] };
     })
   );
@@ -198,9 +200,7 @@ ${a.instructions}` : a.instructions;
     "get_dispatch_result", "Status and outcome of a dispatch. Pass wait_seconds (max 55) to block until it finishes instead of returning immediately; use it when polling. status in-flight | waiting_for_developer | paused | completed | failed. A verify session in waiting_for_developer or paused is still running: the result has waiting_reason, waiting_since and a `next` hint telling the human which `sdlc-orchestrator verify` command to run; do not cancel it or tell the human to do the step for you. `model` is the model the session ran with and `model_source` says where it came from (named on the call, model group, role, repo model, platforms.<id>.model, or CLI default = none was set and the AI CLI chose). When a role uses a model group and a member hits a usage limit, the server starts the next member as a new dispatch and this call follows to it: the result is the newest one (its dispatch_id may differ from the one you passed) and `rotated_from` lists the members that hit a limit. A session that hit a limit after changing files is not rotated: it fails with rate_limited and `rotation_skipped`; tell the human, do not retry on your own. rate_limited with no rotated_from and no rotation_skipped means no member was left. Coding results include files_changed (everything dirty) and files_touched (what this session changed), success, needs_clarification/question, pr_number, spec_wrong/spec_issue, scope_violation and frozen_test_violation; test-authoring results include frozen_files; analysis results include `artifact` (the clean stage document) and read_only_violation if the session touched files. To keep your context small the raw `output` is left out when an artifact was extracted; pass include_raw=true to get it. To store the artifact, call record_stage_artifact with this dispatch_id; do not copy the text. If `budget_warning` is present the task is at or over its spending limit: tell the human and ask before dispatching more. If `secrets_in_output` or `secrets_in_files` is present, a secret-looking string (kind, count, never the value) appeared in what the session printed or in a file it wrote: tell the human before anything is committed, pushed or recorded, and name the files; it may be a fake test value, so say it is a warning, not proof. If `restrictions` is present, `applied` lists the secret-file, command and sandbox rules the platform enforced for the session and `not_enforced` what it could not (tell the human about anything under `not_enforced`). If `redacted` is present, secret-looking strings (kind -> count) were removed from the prompt before it was sent: tell the human, and suggest keeping secrets out of tickets and repo files.",
     { dispatch_id: z.string(), include_raw: z.boolean().optional(), wait_seconds: z.number().int().min(0).max(55).optional() },
     (a) => run(async () => {
-      const until = Date.now() + (a.wait_seconds ?? 0) * 1000;
-      while (isRunning(getDispatch(a.dispatch_id).status) && Date.now() < until) await new Promise((r) => setTimeout(r, 2000));
-      const { output, ...rest } = getDispatch(a.dispatch_id);
+      const { output, ...rest } = fromExecutionRecord(await factoryClient.get(a.dispatch_id, a.wait_seconds));
       const next = rest.status === "waiting_for_developer" ? `tell the developer to run: sdlc-orchestrator verify done ${a.dispatch_id}` : rest.status === "paused" ? `the developer paused it; they resume it with: sdlc-orchestrator verify resume ${a.dispatch_id}` : undefined;
       const view = next ? { ...rest, next } : rest;
       return a.include_raw || !rest.artifact ? { ...view, output } : view;
@@ -210,7 +210,7 @@ ${a.instructions}` : a.instructions;
   server.tool(
     "cancel_dispatch", "Stop an in-flight dispatch (kills the AI CLI and its child processes) and record it as failed with the given reason, so the stage can be retried. Use when a dispatch looks stalled and the human chose to cancel; never cancel on your own.",
     { dispatch_id: z.string(), reason: z.string().optional() },
-    (a) => run(() => cancelDispatch(a.dispatch_id, a.reason))
+    (a) => run(async () => fromExecutionRecord(await factoryClient.cancel(a.dispatch_id, a.reason)))
   );
   
   server.tool(
