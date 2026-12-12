@@ -2,7 +2,10 @@ import { readFileSync, existsSync } from "node:fs";
 import { join, resolve, isAbsolute } from "node:path";
 import { dataDir, normRoot } from "../shared/paths.js";
 import { redactSecrets } from "./redact.js";
-import type { RestrictionsConfig } from "./restrictions.js";
+import type { RestrictionsConfig } from "../core/restrictions/restrictions.js";
+import type { PlatformOverride } from "../core/adapters/platforms.js";
+
+export type { PlatformOverride };
 
 export type ScopeCheck = "off" | "warn" | "fail";
 
@@ -62,17 +65,6 @@ export function normalizeGroup(name: string, def: GroupDef | undefined): Resolve
   const members = Array.isArray(def) ? def : def.members;
   if (!members?.length) return undefined;
   return { name, members, strategy: !Array.isArray(def) && def.strategy === "rotate" ? "rotate" : "sequence" };
-}
-
-export interface PlatformOverride {
-  command?: string;
-  extra_args?: string[];
-  args?: string[];
-  prompt_via?: "stdin" | "arg" | "file";
-  model?: string;
-  loads_repo_instructions?: boolean;
-  limit_patterns?: string[];
-  mcp_client?: boolean;
 }
 
 export interface AutopilotConfig {

@@ -12,7 +12,7 @@ const { autopilotLoop } = await import("../autopilot/loop.js");
 const { formatReport } = await import("../autopilot/report.js");
 const { buildInvocation, runTurn, tickPrompt } = await import("../autopilot/agent.js");
 const { BUILTIN_PLATFORM_IDS } = await import("../config/builtin-platforms.js");
-const { PLATFORMS } = await import("../dispatch/platforms.js");
+const { PLATFORMS } = await import("../core/adapters/platforms.js");
 
 const light = { files_affected: 1, reversible: true, breaking: false, has_precedent: true, requirement_clarity: "high" as const };
 const REQ = "# Requirement: x\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n\n## Open Questions\nNone.\n"; // passes the requirement quality gate

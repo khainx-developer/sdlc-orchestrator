@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { relative } from "node:path";
 import { loadConfig } from "../config/config.js";
-import { PLATFORMS } from "./platforms.js";
+import { PLATFORMS } from "../core/adapters/platforms.js";
 import { inlineFiles, indexedFiles } from "../shared/repo-files.js";
 
 export const MAX_REPO_INSTRUCTION_CHARS = 12_000;

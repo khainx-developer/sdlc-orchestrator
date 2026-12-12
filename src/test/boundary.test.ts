@@ -68,6 +68,21 @@ test("src/core imports only shared and itself", () => {
   assert.deepEqual(coreViolations(load()), []);
 });
 
+export function coreWordViolations(files: Record<string, string>): string[] {
+  const out: string[] = [];
+  for (const [file, text] of Object.entries(files)) {
+    if (areaOf(file) !== "core") continue;
+    for (const w of ["analysis", "coding", "verify", "task", "stage", "branch"]) {
+      if (new RegExp(`\\b${w}\\b`, "i").test(text)) out.push(`${file.split(sep).join("/")}: ${w}`);
+    }
+  }
+  return out.sort();
+}
+
+test("src/core has no SDLC words", () => {
+  assert.deepEqual(coreWordViolations(load()), []);
+});
+
 test("the scanner reports a cross-folder import and a core import of another layer", () => {
   const files = {
     [join("workflow", "a.ts")]: `import { x } from "../dispatch/b.js";`,

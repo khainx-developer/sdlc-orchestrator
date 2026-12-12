@@ -47,7 +47,8 @@ git("commit", "-q", "-m", "init");
 const { startAgentDispatch, getDispatch, cancelDispatch } = await import("../dispatch/runner.js");
 const { workClock } = await import("../core/work-clock.js");
 const { prepareCheckout } = await import("../dispatch/checkout.js");
-const { PLATFORMS, resolvePlatform, mcpClientPlatforms } = await import("../dispatch/platforms.js");
+const { accessFor } = await import("../dispatch/session-mode.js");
+const { PLATFORMS, resolvePlatform, mcpClientPlatforms } = await import("../core/adapters/platforms.js");
 const { verifyPrompt } = await import("../dispatch/prompt.js");
 const { dispatchDir, metaFile, isRunning, readDispatchMeta } = await import("../stores/dispatch-store.js");
 const { updateVerifyState, readVerifyState, openHandover } = await import("../stores/verify-state.js");
@@ -269,12 +270,12 @@ test("verify output is redacted in every stored text field even with redact_secr
 
 test("platforms: verify mode on claude is restricted; mcp_client is claude-only unless a config entry declares it", () => {
   const base = { prompt: "P", promptFile: join(dir, "p.md"), projectRoot: repo, extraReadRoots: [join(dir, "wt")] };
-  const args = PLATFORMS.claude.build({ ...base, mode: "verify" }, {}, "P").args.join(" ");
+  const args = PLATFORMS.claude.build({ ...base, ...accessFor("verify") }, {}, "P").args.join(" ");
   assert.match(args, /--allowedTools Read,Grep,Glob,mcp__playwright,mcp__dispatch__verify_request_handover,mcp__dispatch__verify_checkpoint/);
   assert.match(args, /--disallowedTools Edit,Write,MultiEdit,NotebookEdit,Bash,mcp__workflow-state/);
   assert.match(args, /--add-dir .*wt/);
   assert.doesNotMatch(args, /acceptEdits/);
-  assert.match(PLATFORMS.copilot.build({ ...base, mode: "verify" }, {}, "P").args.join(" "), /--deny-tool shell/);
+  assert.match(PLATFORMS.copilot.build({ ...base, ...accessFor("verify") }, {}, "P").args.join(" "), /--deny-tool shell/);
   assert.equal(PLATFORMS.claude.mcp_client, true);
   assert.equal(PLATFORMS.copilot.mcp_client, undefined);
   assert.equal(PLATFORMS.cursor.mcp_client, undefined);

@@ -17,8 +17,9 @@ const writeCfg = (o: object) => writeFileSync(cfgPath, JSON.stringify(o));
 process.env.SDLC_CONFIG = cfgPath;
 writeCfg({});
 
-const { restrictionsFor, DEFAULT_DENY_READ, DEFAULT_DENY_COMMANDS } = await import("../config/restrictions.js");
-const { PLATFORMS } = await import("../dispatch/platforms.js");
+const { restrictionsFor } = await import("../config/restrictions.js");
+const { DEFAULT_DENY_READ, DEFAULT_DENY_COMMANDS } = await import("../core/restrictions/restrictions.js");
+const { PLATFORMS } = await import("../core/adapters/platforms.js");
 
 const base = { prompt: "p", promptFile: join(dir, "d_00000000", "prompt.md"), projectRoot: repo, extraReadRoots: [] as string[] };
 const on = (extra: object = {}) => ({ enabled: true, deny_read: [".env", "*.pem"], deny_commands: ["sudo", "git push"], sandbox: false, ...extra });
@@ -43,7 +44,7 @@ test("restrictions default to secret files and a few commands, lists add up acro
 });
 
 test("Claude gets a settings file with deny rules, passed by path; sandbox only when asked and only for coding", () => {
-  const coding = PLATFORMS.claude.build({ ...base, mode: "coding", restrictions: on() }, {}, "p");
+  const coding = PLATFORMS.claude.build({ ...base, permission: "read-write" as const, restrictions: on() }, {}, "p");
   const i = coding.args.indexOf("--settings");
   assert.ok(i >= 0);
   assert.equal(coding.args[i + 1], coding.files![0].path);
@@ -52,27 +53,27 @@ test("Claude gets a settings file with deny rules, passed by path; sandbox only 
   assert.equal(s.sandbox, undefined);
   assert.ok(coding.restrictions!.applied.length === 2 && coding.restrictions!.not_enforced.length === 0);
 
-  const sandboxed = JSON.parse(PLATFORMS.claude.build({ ...base, mode: "coding", restrictions: on({ sandbox: true }) }, {}, "p").files![0].content);
+  const sandboxed = JSON.parse(PLATFORMS.claude.build({ ...base, permission: "read-write" as const, restrictions: on({ sandbox: true }) }, {}, "p").files![0].content);
   assert.deepEqual(sandboxed.sandbox, { enabled: true, allowUnsandboxedCommands: false, failIfUnavailable: true });
 
-  const analysis = JSON.parse(PLATFORMS.claude.build({ ...base, mode: "analysis", restrictions: on({ sandbox: true }) }, {}, "p").files![0].content);
+  const analysis = JSON.parse(PLATFORMS.claude.build({ ...base, permission: "read-only" as const, restrictions: on({ sandbox: true }) }, {}, "p").files![0].content);
   assert.deepEqual(analysis.permissions.deny, ["Read(.env)", "Edit(.env)", "Read(*.pem)", "Edit(*.pem)"], "analysis has no shell, so only the file rules apply");
   assert.equal(analysis.sandbox, undefined);
 
-  const off = PLATFORMS.claude.build({ ...base, mode: "coding", restrictions: { ...on(), enabled: false } }, {}, "p");
+  const off = PLATFORMS.claude.build({ ...base, permission: "read-write" as const, restrictions: { ...on(), enabled: false } }, {}, "p");
   assert.equal(off.args.includes("--settings"), false);
   assert.equal(off.files, undefined);
-  assert.equal(PLATFORMS.claude.build({ ...base, mode: "coding" }, {}, "p").args.includes("--settings"), false);
+  assert.equal(PLATFORMS.claude.build({ ...base, permission: "read-write" as const }, {}, "p").args.includes("--settings"), false);
 });
 
 test("Copilot gets --deny-tool rules, which win over --allow-all-tools; shell rules and --sandbox only for coding", () => {
-  const coding = PLATFORMS.copilot.build({ ...base, mode: "coding", restrictions: on({ sandbox: true }) }, {}, "p").args;
+  const coding = PLATFORMS.copilot.build({ ...base, permission: "read-write" as const, restrictions: on({ sandbox: true }) }, {}, "p").args;
   assert.ok(coding.includes("--allow-all-tools"));
   const denied = coding.flatMap((a, i) => (coding[i - 1] === "--deny-tool" ? [a] : []));
   assert.deepEqual(denied, ["read(.env)", "write(.env)", "read(*.pem)", "write(*.pem)", "shell(sudo)", "shell(git push)"]);
   assert.ok(coding.includes("--sandbox"));
 
-  const analysis = PLATFORMS.copilot.build({ ...base, mode: "analysis", restrictions: on({ sandbox: true }) }, {}, "p").args;
+  const analysis = PLATFORMS.copilot.build({ ...base, permission: "read-only" as const, restrictions: on({ sandbox: true }) }, {}, "p").args;
   assert.equal(analysis.includes("--sandbox"), false);
   assert.equal(analysis.includes("shell(sudo)"), false);
   assert.ok(analysis.includes("read(.env)"));
@@ -80,17 +81,17 @@ test("Copilot gets --deny-tool rules, which win over --allow-all-tools; shell ru
 });
 
 test("Cursor and a custom CLI say plainly what they cannot enforce instead of pretending", () => {
-  const cursor = PLATFORMS.cursor.build({ ...base, mode: "coding", restrictions: on({ sandbox: true }) }, {}, "p");
+  const cursor = PLATFORMS.cursor.build({ ...base, permission: "read-write" as const, restrictions: on({ sandbox: true }) }, {}, "p");
   assert.deepEqual(cursor.args.slice(cursor.args.indexOf("--sandbox"), cursor.args.indexOf("--sandbox") + 2), ["--sandbox", "enabled"]);
   assert.equal(cursor.restrictions!.not_enforced.length, 2);
   assert.match(cursor.restrictions!.not_enforced[0], /cli-config\.json/);
-  const noSandbox = PLATFORMS.cursor.build({ ...base, mode: "coding", restrictions: on() }, {}, "p");
+  const noSandbox = PLATFORMS.cursor.build({ ...base, permission: "read-write" as const, restrictions: on() }, {}, "p");
   assert.equal(noSandbox.args.includes("--sandbox"), false);
 
-  const generic = PLATFORMS.generic.build({ ...base, mode: "coding", restrictions: on() }, { command: "x" }, "p");
+  const generic = PLATFORMS.generic.build({ ...base, permission: "read-write" as const, restrictions: on() }, { command: "x" }, "p");
   assert.equal(generic.restrictions!.applied.length, 0);
   assert.match(generic.restrictions!.not_enforced[0], /custom CLI/);
-  assert.deepEqual(PLATFORMS.generic.build({ ...base, mode: "coding", restrictions: { ...on(), enabled: false } }, { command: "x" }, "p").restrictions, { applied: [], not_enforced: [] });
+  assert.deepEqual(PLATFORMS.generic.build({ ...base, permission: "read-write" as const, restrictions: { ...on(), enabled: false } }, { command: "x" }, "p").restrictions, { applied: [], not_enforced: [] });
 });
 
 test("a dispatch writes the settings file and records what was enforced on the dispatch", async () => {
@@ -153,24 +154,24 @@ test("the rules each adapter hands its CLI actually block secret files and comma
   };
   const withPush = { ...r, deny_commands: [...r.deny_commands, "git push"] };
   for (const [name, build] of [["claude", PLATFORMS.claude], ["copilot", PLATFORMS.copilot]] as const) {
-    const coding = run(build.build({ ...base, mode: "coding", restrictions: r }, {}, "p"));
+    const coding = run(build.build({ ...base, permission: "read-write" as const, restrictions: r }, {}, "p"));
     check(`${name} coding`, coding);
-    const pushed = run(build.build({ ...base, mode: "coding", restrictions: withPush }, {}, "p"));
+    const pushed = run(build.build({ ...base, permission: "read-write" as const, restrictions: withPush }, {}, "p"));
     assert.equal(pushed.run["git push origin main"], "denied", `${name}: an added command rule is enforced`);
     assert.equal(pushed.run["git status"], "ok");
-    const analysis = run(build.build({ ...base, mode: "analysis", restrictions: r }, {}, "p"));
+    const analysis = run(build.build({ ...base, permission: "read-only" as const, restrictions: r }, {}, "p"));
     for (const p of [".env", "sub/deep/key.pem"]) assert.equal(analysis.read[p], "denied", `${name} analysis: read ${p}`);
-    const off = run(build.build({ ...base, mode: "coding", restrictions: { ...r, enabled: false } }, {}, "p"));
+    const off = run(build.build({ ...base, permission: "read-write" as const, restrictions: { ...r, enabled: false } }, {}, "p"));
     assert.equal(off.read[".env"], "ok", `${name}: restrictions off`);
   }
 });
 
 test("each adapter says what it enforced: the reports carry the verified limits, not a blanket claim", () => {
   const r = restrictionsFor(repo);
-  const c = PLATFORMS.claude.build({ ...base, mode: "coding", restrictions: { ...r, sandbox: true } }, {}, "p").restrictions!;
+  const c = PLATFORMS.claude.build({ ...base, permission: "read-write" as const, restrictions: { ...r, sandbox: true } }, {}, "p").restrictions!;
   assert.match(c.applied.join(" | "), /not scripts/);
   assert.match(c.applied.join(" | "), /fails to start/);
-  const k = PLATFORMS.copilot.build({ ...base, mode: "coding", restrictions: { ...r, sandbox: true } }, {}, "p").restrictions!;
+  const k = PLATFORMS.copilot.build({ ...base, permission: "read-write" as const, restrictions: { ...r, sandbox: true } }, {}, "p").restrictions!;
   assert.match(k.applied.join(" | "), /not shell commands/);
   assert.match(k.applied.join(" | "), /secrets too, stay readable/);
 });
