@@ -1,7 +1,7 @@
 import { resolve, isAbsolute } from "node:path";
 import { dataDir, normRoot } from "../shared/paths.js";
 import { redactSecrets } from "./redact.js";
-import type { PlatformOverride } from "../core/adapters/platforms.js";
+import type { PlatformOverride } from "../adapters/platforms/platforms.js";
 import { DEFAULT_CORE_CONFIG, GROUP_STRATEGIES, normalizeGroup, readConfigFile, withCoreDefaults, type CoreConfig, type CoreProjectConfig, type GroupDef, type GroupMember, type GroupStrategy, type ResolvedGroup } from "../core/config/core-config.js";
 
 export type { PlatformOverride, GroupDef, GroupMember, GroupStrategy, ResolvedGroup };

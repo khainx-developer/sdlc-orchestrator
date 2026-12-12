@@ -45,10 +45,10 @@ git("add", "-A");
 git("commit", "-q", "-m", "init");
 
 const { startAgentDispatch, getDispatch, cancelDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
-const { workClock } = await import("../core/work-clock.js");
+const { workClock } = await import("../adapters/runtime/work-clock.js");
 const { prepareCheckout } = await import("../plugins/sdlc/dispatch/checkout.js");
 const { accessFor } = await import("../plugins/sdlc/dispatch/session-mode.js");
-const { PLATFORMS, resolvePlatform, mcpClientPlatforms } = await import("../core/adapters/platforms.js");
+const { PLATFORMS, resolvePlatform, mcpClientPlatforms } = await import("../adapters/platforms/platforms.js");
 const { verifyPrompt } = await import("../plugins/sdlc/dispatch/prompt.js");
 const { dispatchDir, metaFile, isRunning, readDispatchMeta } = await import("../plugins/sdlc/stores/dispatch-store.js");
 const { updateVerifyState, readVerifyState, openHandover } = await import("../plugins/sdlc/stores/verify-state.js");

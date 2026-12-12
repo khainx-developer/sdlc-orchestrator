@@ -32,8 +32,8 @@ Eight parts make up the workflow. Knowing which one owns what tells you where to
 |---|---|---|---|
 | **Orchestrator agent** | The chat you talk to. Picks the next step, asks you for decisions. Never edits files, never analyses deeply. | `orchestrator-agent/SYSTEM_PROMPT.md`, `playbooks/` | Edit the file, then `install` again |
 | **Skills** | The instructions and output template of one worker session: requirement, design, plan, code review, bug reproduction and so on. | `orchestrator-agent/skills/<name>/SKILL.md` | Edit the file, `evals check`, `install` again |
-| **`workflow-state` server** | Tasks, stages, gates, documents, approvals, learnings. **Enforces the rules**: a gate cannot be skipped, a requirement without testable criteria cannot leave its stage. | `src/sdlc/workflow/` (rules), `src/mcp/workflow/` (tools) | Code and a test |
-| **`dispatch` server** | Starts a worker AI session, checks what it did (read-only, scope, frozen tests, security pass), returns the result. | `src/sdlc/dispatch/`, `src/mcp/dispatch/` | Code and a test |
+| **`workflow-state` server** | Tasks, stages, gates, documents, approvals, learnings. **Enforces the rules**: a gate cannot be skipped, a requirement without testable criteria cannot leave its stage. | `src/plugins/sdlc/workflow/` (rules), `src/mcp/workflow/` (tools) | Code and a test |
+| **`dispatch` server** | Starts a worker AI session, checks what it did (read-only, scope, frozen tests, security pass), returns the result. | `src/plugins/sdlc/dispatch/`, `src/mcp/dispatch/` | Code and a test |
 | **Policy** | Stages, which transitions are allowed, which plans need approval, retry limits, size rules for triage, what an unattended run may decide. | `policy.json` in the data folder | `update_policy` through the agent, or edit the file; invalid edits are refused |
 | **Settings and options** | Per repo: which AI and model, test command, coding checks, and the opt-in options (`ci_gate`, `pr_feedback`, `test_levels`, `db_schema`...). | `config.json` in the data folder | `sdlc-orchestrator setup`, `config set`, `features set` |
 | **Hooks** | Your own command at a stage change, an approval or a dispatch. It can refuse a step, never approve one. | `config.json` | `sdlc-orchestrator hooks add` |
@@ -231,11 +231,11 @@ If a step must never happen (for example "no coding before the Test Plan is labe
 
 | New thing | Where |
 |---|---|
-| A rule or a gate | A domain module in `src/sdlc/workflow/` (checks on stored documents and task state) or `src/sdlc/dispatch/` (checks on a worker's result). Add it to `blockReason` in `src/sdlc/workflow/service.ts` when it should stop a stage change |
+| A rule or a gate | A domain module in `src/plugins/sdlc/workflow/` (checks on stored documents and task state) or `src/plugins/sdlc/dispatch/` (checks on a worker's result). Add it to `blockReason` in `src/plugins/sdlc/workflow/service.ts` when it should stop a stage change |
 | An MCP tool | A file in `src/mcp/workflow/` or `src/mcp/dispatch/` with the schema and description. The body is one call into a domain |
 | An opt-in option | One entry in `FEATURE_OPTIONS` and `FEATURE_NEEDS` in `src/config/config.ts`; the tools call `requireFeature` first, so they are refused while it is off |
 | A setting | `src/config/config.ts` and `src/config/config-edit.ts`; then the wizard if it deserves a question |
-| An AI platform | One entry in `src/core/adapters/platforms.ts` and its id in `src/config/builtin-platforms.ts` |
+| An AI platform | One entry in `src/adapters/platforms/platforms.ts` and its id in `src/config/builtin-platforms.ts` |
 | A CLI command | A file in `src/cli/commands/`, routed from `src/cli/index.ts`, text in `src/cli/help.ts` |
 
 Then, in this order: write a test in `src/test/` (copy the nearest existing test), run `npm test` (it builds, runs every test and `evals check`), update [mcp-servers.md](mcp-servers.md) when a tool changed and [configuration.md](configuration.md) when a setting changed, and rerun `sdlc-orchestrator install --target <tool>` if you touched the agent files.
@@ -244,7 +244,7 @@ Then, in this order: write a test in `src/test/` (copy the nearest existing test
 
 Most gates in this repo follow one shape; the newest is the best template to read:
 
-1. A small module that **checks a stored document** and returns problems in plain words (`src/sdlc/workflow/requirement-gate.ts`, `src/shared/test-levels.ts`).
+1. A small module that **checks a stored document** and returns problems in plain words (`src/plugins/sdlc/workflow/requirement-gate.ts`, `src/shared/test-levels.ts`).
 2. A call in `blockReason` that refuses the stage change with those problems, so the reason shows in `list_valid_transitions`.
 3. A **human-only waiver** with a written reason, logged, voided when the document is revised, never available in an autonomous run (`gate_waivers`).
 4. An option so a repo opts in, a tool that shows the check (`check_requirement`, `check_test_levels`), a skill line so the worker writes what the check wants, and a test for each.

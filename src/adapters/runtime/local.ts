@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { killTree, checkProcess, processStartTimeAsync } from "../process.js";
+import { killTree, checkProcess, processStartTimeAsync } from "./process.js";
 import type { ProcessHandlers, ProcessSpec, Runtime, RuntimeProcess } from "./runtime.js";
 
 export class LocalRuntime implements Runtime {

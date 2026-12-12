@@ -1,6 +1,6 @@
 import type { ExecutionEvent } from "./events/bus.js";
 import type { ExecutionRecord, ExecutionStatus } from "./execution/record.js";
-import type { Permission } from "./adapters/platforms.js";
+import type { Permission } from "../adapters/platforms/platforms.js";
 import type { UsageTotals } from "./usage/usage.js";
 
 export interface ExecutionRequest {

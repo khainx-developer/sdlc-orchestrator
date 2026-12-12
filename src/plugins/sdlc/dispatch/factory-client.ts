@@ -1,5 +1,5 @@
 import type { FactoryClient, ExecutionFilter, ExecutionRequest, UsageFilter, WorkerInfo } from "../../../core/client.js";
-import { PLATFORMS } from "../../../core/adapters/platforms.js";
+import { PLATFORMS } from "../../../adapters/platforms/platforms.js";
 import { executionEvents } from "../../../core/events/bus.js";
 import type { ExecutionRecord } from "../../../core/execution/record.js";
 import { summarizeUsage } from "../../../core/usage/usage.js";

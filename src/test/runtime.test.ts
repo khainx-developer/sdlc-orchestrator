@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { execute } from "../core/execution/execute.js";
-import { LocalRuntime } from "../core/runtime/local.js";
-import type { ProcessHandlers, ProcessSpec, Runtime } from "../core/runtime/runtime.js";
+import { LocalRuntime } from "../adapters/runtime/local.js";
+import type { ProcessHandlers, ProcessSpec, Runtime } from "../adapters/runtime/runtime.js";
 
 const dir = mkdtempSync(join(tmpdir(), "sdlc-rt-"));
 process.env.SDLC_DATA_DIR = dir;

@@ -18,8 +18,8 @@ process.env.SDLC_CONFIG = cfgPath;
 writeCfg({});
 
 const { restrictionsFor } = await import("../config/restrictions.js");
-const { DEFAULT_DENY_READ, DEFAULT_DENY_COMMANDS } = await import("../core/restrictions/restrictions.js");
-const { PLATFORMS } = await import("../core/adapters/platforms.js");
+const { DEFAULT_DENY_READ, DEFAULT_DENY_COMMANDS } = await import("../adapters/restrictions/restrictions.js");
+const { PLATFORMS } = await import("../adapters/platforms/platforms.js");
 
 const base = { prompt: "p", promptFile: join(dir, "d_00000000", "prompt.md"), projectRoot: repo, extraReadRoots: [] as string[] };
 const on = (extra: object = {}) => ({ enabled: true, deny_read: [".env", "*.pem"], deny_commands: ["sudo", "git push"], sandbox: false, ...extra });

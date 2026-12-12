@@ -268,7 +268,7 @@ The orchestrator does not deploy by itself. It **records and gates** a deploy th
 
 **Autonomous mode** never proposes, approves or records a deploy, even when `deploy` is on. A task that reaches done in a run waits for a human.
 
-**Tools** (`workflow-state`): `propose_deploy`, `approve_deploy`, `record_deploy_started`, `record_deploy_result`, `list_deploys`. All refused while the option is off. **Table:** `deployments` (task, environment, commit, payload hash, state, approved_at, run_url, result, created_at). **Rules** in `src/sdlc/workflow/deploy.ts`, tools in `src/mcp/workflow/deploy-tools.ts`, a wizard question, and `tasks stats` gains "deploys verified first time" and "deploy to verified" time.
+**Tools** (`workflow-state`): `propose_deploy`, `approve_deploy`, `record_deploy_started`, `record_deploy_result`, `list_deploys`. All refused while the option is off. **Table:** `deployments` (task, environment, commit, payload hash, state, approved_at, run_url, result, created_at). **Rules** in `src/plugins/sdlc/workflow/deploy.ts`, tools in `src/mcp/workflow/deploy-tools.ts`, a wizard question, and `tasks stats` gains "deploys verified first time" and "deploy to verified" time.
 
 **Not building:** our own deploy tool, infrastructure changes, secrets handling, an automatic promote, an automatic rollback, merging the PR (merge stays human).
 
@@ -374,5 +374,5 @@ For deploy, the three questions under "Decide before building" in section E. Not
 
 The build order lives in the GitHub issues, in three waves: first what needs no external login (bug fixing, security checks, requirement quality gate, test levels), then what needs the Atlassian server (Confluence pull, docs to stories), then deploy after its own design. Built so far:
 
-1. **Config and CLI**: the options (`features show/set`), `atlassian set/show` and `docs status`, with `requireFeature` in `src/sdlc/workflow/features.ts`.
-2. **CI gate** (stage D): `src/sdlc/workflow/ci-gate.ts`, `handle_ci_result`, `waive_ci_gate`, `ci_required_checks`, `ci_retry_limit`. Tests: `src/test/ci-gate.test.ts`. Tried on a real PR (2026-12-07).
+1. **Config and CLI**: the options (`features show/set`), `atlassian set/show` and `docs status`, with `requireFeature` in `src/plugins/sdlc/workflow/features.ts`.
+2. **CI gate** (stage D): `src/plugins/sdlc/workflow/ci-gate.ts`, `handle_ci_result`, `waive_ci_gate`, `ci_required_checks`, `ci_retry_limit`. Tests: `src/test/ci-gate.test.ts`. Tried on a real PR (2026-12-07).

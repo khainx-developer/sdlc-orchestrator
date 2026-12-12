@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { loadConfig } from "../../config/config.js";
 import { describeConfig } from "../../config/config-edit.js";
-import { PLATFORMS } from "../../core/adapters/platforms.js";
+import { PLATFORMS } from "../../adapters/platforms/platforms.js";
 import { run } from "./shared.js";
 
 export function registerConfigTools(server: McpServer): void {

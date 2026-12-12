@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { parseJsonc } from "../shared/jsonc.js";
+import { parseJsonc } from "../../shared/jsonc.js";
 
 interface TrustOptions {
   copilotHome?: string;

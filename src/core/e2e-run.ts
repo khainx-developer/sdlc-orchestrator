@@ -1,5 +1,5 @@
 import { runCommand } from "./execution/run-command.js";
-import { localRuntime } from "./runtime/local.js";
+import { localRuntime } from "../adapters/runtime/local.js";
 
 const TAIL = 8000;
 

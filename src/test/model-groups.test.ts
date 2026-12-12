@@ -39,7 +39,7 @@ writeCfg({ first: platform("first", "limit"), second: platform("second", "limit"
 
 const { startAgentDispatch, getDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
 const { readDispatchMeta, readDispatchRecord } = await import("../plugins/sdlc/stores/dispatch-store.js");
-const { detectLimit } = await import("../core/adapters/platforms.js");
+const { detectLimit } = await import("../adapters/platforms/platforms.js");
 const { memberPlan } = await import("../plugins/sdlc/dispatch/context.js");
 const ce = await import("../config/config-edit.js");
 const { roleGroup, roleGroups } = await import("../config/config.js");
