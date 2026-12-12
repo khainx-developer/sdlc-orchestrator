@@ -6,6 +6,7 @@ import { budgetStatus } from "../../plugins/sdlc/stores/budget.js";
 import { usageSummary } from "../../plugins/sdlc/stores/usage.js";
 import { requireGitRepo } from "../../plugins/sdlc/dispatch/target.js";
 import { codingPrompt, testAuthoringPrompt, e2ePrompt } from "../../plugins/sdlc/dispatch/prompt.js";
+import { startCodingSession } from "../../plugins/sdlc/dispatch/coding-session.js";
 import { startAnalysisSession } from "../../plugins/sdlc/dispatch/analysis-session.js";
 import { pickPlatform, sessionContext, memberPlan, modelSource, type PlannedMember } from "../../plugins/sdlc/dispatch/context.js";
 import { startVerify, type VerifyReader } from "../../plugins/sdlc/dispatch/verify-session.js";
@@ -150,23 +151,10 @@ export function registerSessionTools(server: McpServer): void {
       const bug = bugFixGuard(wfr, a.task_id, a);
       let retrying = false;
       try { retrying = (wfr?.getTask(a.task_id).retry_count ?? 0) > 0; } catch { /* unknown task: not a retry */ }
-      const frozenId = bug ? bug.frozen_from_dispatch : a.frozen_from_dispatch;
       const instructions = bug ? `${bug.instructions_prefix}
 
 ${a.instructions}` : a.instructions;
-      const frozenFiles = frozenId ? frozenFilesFrom(a.task_id, frozenId) : undefined;
-      const workDir = await prepareWorkDir(a.project_root, a.branch, a.task_id, a.base_branch, a.target_files);
-      const roots = a.additional_read_roots ?? [];
-      const plan = memberPlan(a.project_root, "coding", a, () => ({ platform: pickPlatform("coding", a.project_root, a.platform ?? undefined), model: modelFor(a.project_root, "coding", a.model, { retry: retrying }), source: modelSource(a.project_root, "coding", a.model, retrying) }));
-      const build = (mem: PlannedMember): StartArgs => {
-        const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots, taskFiles: a.target_files });
-        return {
-          workDir: workDir === a.project_root ? undefined : workDir, kind: "coding", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, branch: a.branch, targetFiles: a.target_files, frozenFiles, scopeCheck: bug?.scope_check,
-          req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: codingPrompt({ instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, targetFiles: a.target_files, frozenFiles, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
-        };
-      };
-      const m = await factoryClient.submitSession({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
-      return { dispatch_id: m.dispatch_id, platform: m.platform, branch: a.branch, status: m.status, worktree: m.worktree, frozen_files: frozenFiles ?? [] };
+      return startCodingSession({ ...a, instructions, frozen_from_dispatch: bug ? bug.frozen_from_dispatch : a.frozen_from_dispatch, scope_check: bug?.scope_check, retrying, platform: a.platform ?? undefined });
     })
   );
   

@@ -11,13 +11,20 @@ process.env.SDLC_DATA_DIR = dir;
 
 const fake = join(dir, "fake-ai.mjs");
 writeFileSync(fake, `
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 const [,, promptFile, behaviour] = process.argv;
 const prompt = readFileSync(promptFile, "utf8");
 const skill = /=== SKILL: ([a-z-]+) ===/.exec(prompt)?.[1];
 if (behaviour === "hang") { console.log("working"); setInterval(() => {}, 1000); await new Promise(() => {}); }
 if (behaviour === "fail") { console.error("boom"); process.exit(1); }
 if (behaviour === "sneaky") writeFileSync("oops.txt", "x");
+if (!skill) {
+  const wrong = behaviour === "specwrong";
+  if (!wrong) { mkdirSync("src", { recursive: true }); writeFileSync("src/feature.txt", prompt.includes("TEST FAILURE") ? "fixed" : "first"); }
+  const result = { success: !wrong, summary: wrong ? "stopped" : "implemented", needs_clarification: false, question: null, pr_number: wrong ? null : 12, spec_wrong: wrong, spec_issue: wrong ? "step 2 contradicts step 4" : null };
+  console.log("done\\n\`\`\`sdlc-result\\n" + JSON.stringify(result) + "\\n\`\`\`");
+  process.exit(0);
+}
 const good = "# Requirement: retry\\n\\n## Acceptance Criteria\\n1. a failing send is retried 3 times\\n2. a permanent failure returns false\\n\\n## Open Questions\\nNone.\\n";
 const weak = "# Requirement: retry\\n\\n## Acceptance Criteria\\n1. the page is fast\\n\\n## Open Questions\\nNone.\\n";
 const asking = good.replace("None.", "- **Q1.** Which tenant?\\n  - Why it matters: scope\\n  - Suggested default: all tenants");
@@ -29,11 +36,19 @@ const docs = {
 console.log("<<<ARTIFACT\\n" + docs[skill] + "\\nARTIFACT>>>");
 `);
 const cfgPath = join(dir, "config.json");
-const writeCfg = (behaviour: string) =>
+const testCommands: Record<string, string> = {};
+let current = "none";
+const writeCfg = (behaviour: string) => {
+  current = behaviour;
   writeFileSync(cfgPath, JSON.stringify({
     default_platform: "fake", require_model: false,
+    projects: Object.fromEntries(Object.entries(testCommands).map(([root, test_command]) => [root, { test_command }])),
     platforms: { fake: { command: process.execPath, args: [fake, "{prompt_file}", behaviour], prompt_via: "file" } },
   }));
+};
+const setTests = (repo: string, command: string) => { testCommands[repo] = command; writeCfg(current); };
+const PASS = `${JSON.stringify(process.execPath)} -e "process.exit(0)"`;
+const FAIL = `${JSON.stringify(process.execPath)} -e "console.log('AssertionError: expected 4, got 3'); process.exit(1)"`;
 process.env.SDLC_CONFIG = cfgPath;
 
 let repoCount = 0;
@@ -120,9 +135,6 @@ test("advance walks a heavy task through requirement, design and plan and stops 
   const go = await engine.step(t.task_id);
   assert.equal(go.outcome, "transitioned");
   assert.equal(go.stage_after, "implementation");
-  const beyond = await engine.step(t.task_id);
-  assert.equal(beyond.outcome, "none");
-  assert.equal(beyond.action.kind, "needs_judgment");
   assert.equal(wf.getTask(t.task_id).stage, "implementation");
 });
 
@@ -302,4 +314,128 @@ test("the CLI command prints the action as JSON for a dry run", async () => {
   assert.equal(j.action.kind, "dispatch");
   assert.equal(j.action.skill, "requirement-analysis");
   assert.equal(dispatchCount(t.task_id), 0);
+});
+
+const REQ = "# Requirement: retry\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n\n## Open Questions\nNone.\n";
+const PLAN = "# Plan: retry\n\n## Steps\n1. `src/send.ts` - retry\n\n## Files touched\n- `src/send.ts`   (the change)\n- src/\n\n## Test Plan\n- retries 3 times\n";
+
+function atImplementation(command = PASS) {
+  const repo = newRepo();
+  setTests(repo, command);
+  const t = heavyTask(repo);
+  wf.recordArtifact(t.task_id, "requirement", REQ);
+  wf.recordArtifact(t.task_id, "design", "# Design: retry\n");
+  wf.recordArtifact(t.task_id, "plan", PLAN);
+  wf.transition(t.task_id, "plan", "x");
+  wf.approve(t.task_id, "plan", "a human");
+  wf.transition(t.task_id, "implementation", "go");
+  return t;
+}
+
+async function codeAndTest(task_id: string) {
+  const c = await engine.step(task_id);
+  assert.equal(c.outcome, "dispatched", c.detail);
+  await finish(c.dispatch_id!);
+  const done = await engine.step(task_id);
+  assert.equal(done.outcome, done.outcome === "coded" ? "coded" : "dispatch_failed", done.detail);
+  return { started: c, done };
+}
+
+test("implementation and test: coding, tests and the move to review", async () => {
+  writeCfg("none");
+  const t = atImplementation();
+  const { started, done } = await codeAndTest(t.task_id);
+  const prompt = promptOf(started.dispatch_id!);
+  assert.match(prompt, /REQUIREMENT \(v1\)/);
+  assert.match(prompt, /PLAN \(v1\)/);
+  assert.match(prompt, new RegExp(`branch '${t.branch!.replace("/", "\\/")}'`));
+  assert.match(prompt, /Allowed scope[^\n]*src\/send\.ts, src\//);
+  assert.deepEqual(wf.getTask(t.task_id).target_files, ["src/send.ts", "src/"]);
+  assert.equal(wf.getTask(t.task_id).linked_refs.pr_number, 12);
+  assert.equal(done.next?.kind, "transition");
+
+  assert.equal((await engine.step(t.task_id)).stage_after, "test");
+  const run = await engine.step(t.task_id);
+  assert.equal(run.action.kind, "run_tests");
+  assert.equal(run.outcome, "dispatched");
+  assert.equal(wf.getTask(t.task_id).dispatch_status, "in-flight");
+  await finish(run.dispatch_id!);
+  const tested = await engine.step(t.task_id);
+  assert.equal(tested.outcome, "tested");
+  assert.match(tested.detail, /passed/);
+  const review = await engine.step(t.task_id);
+  assert.equal(review.stage_after, "review");
+  assert.equal(wf.getTask(t.task_id).needs_attention, false);
+  const beyond = await engine.step(t.task_id);
+  assert.equal(beyond.action.kind, "needs_judgment");
+  assert.equal(wf.getTask(t.task_id).stage, "review");
+});
+
+test("failing tests send the task back with the failure output, until max_test_retries sends it to review for attention", async () => {
+  writeCfg("none");
+  const t = atImplementation(FAIL);
+  const max = wf.policy().max_test_retries;
+  for (let round = 0; round < max; round++) {
+    const { started } = await codeAndTest(t.task_id);
+    if (round > 0) {
+      assert.match(promptOf(started.dispatch_id!), /TEST FAILURE[\s\S]*AssertionError: expected 4, got 3/);
+      assert.equal(wf.getTask(t.task_id).retry_count, round);
+    }
+    assert.equal((await engine.step(t.task_id)).stage_after, "test");
+    const run = await engine.step(t.task_id);
+    await finish(run.dispatch_id!);
+    const failed = await engine.step(t.task_id);
+    assert.equal(failed.outcome, "tested");
+    assert.match(failed.detail, /failed/);
+    const back = await engine.step(t.task_id);
+    assert.equal(back.stage_after, "implementation", back.detail);
+    assert.equal(wf.getTask(t.task_id).retry_count, round + 1);
+  }
+  assert.match(promptOf((await codeAndTest(t.task_id)).started.dispatch_id!), /second failed test run|at least the second/);
+  await engine.step(t.task_id);
+  const run = await engine.step(t.task_id);
+  await finish(run.dispatch_id!);
+  await engine.step(t.task_id);
+  const last = await engine.step(t.task_id);
+  assert.equal(last.stage_after, "review");
+  assert.equal(wf.getTask(t.task_id).needs_attention, true);
+});
+
+test("a coding session that reports a wrong spec stops at needs_judgment and the engine does not report it itself", async () => {
+  writeCfg("specwrong");
+  const t = atImplementation();
+  const { done } = await codeAndTest(t.task_id);
+  assert.equal(done.next?.kind, "needs_judgment");
+  assert.match(JSON.stringify(done.next), /step 2 contradicts step 4/);
+  const again = await engine.step(t.task_id);
+  assert.equal(again.outcome, "none");
+  assert.equal(wf.getTask(t.task_id).stage, "implementation");
+  assert.equal(dispatchCount(t.task_id), 1);
+});
+
+test("a failing coding session is retried up to the limit, then stops", async () => {
+  writeCfg("fail");
+  const t = atImplementation();
+  const limit = wf.policy().max_dispatch_retries + 1;
+  for (let i = 0; i < limit; i++) {
+    const s = await engine.step(t.task_id);
+    assert.equal(s.outcome, "dispatched", s.detail);
+    await finish(s.dispatch_id!);
+    assert.equal((await engine.step(t.task_id)).outcome, "dispatch_failed");
+  }
+  const stop = await engine.step(t.task_id);
+  assert.equal(stop.action.kind, "needs_judgment");
+  assert.equal(dispatchCount(t.task_id), limit);
+});
+
+test("the engine refuses to code on a task that is not at implementation and never on main", async () => {
+  writeCfg("none");
+  const t = heavyTask();
+  const r = await engine.step(t.task_id, { dry_run: true });
+  assert.notEqual(r.action.kind, "run_tests");
+  assert.equal((r.action as any).mode, "analysis");
+  const light = wf.createTask({ project_root: newRepo(), title: "tiny", source: "adhoc", flags: { ...risky, breaking: false, files_affected: 1, has_precedent: true } });
+  assert.equal(light.stage, "implementation");
+  const { startCodingSession } = await import("../plugins/sdlc/dispatch/coding-session.js");
+  await assert.rejects(() => startCodingSession({ task_id: light.task_id, project_root: light.project_root, branch: "main", instructions: "x" }), /main\/master/);
 });

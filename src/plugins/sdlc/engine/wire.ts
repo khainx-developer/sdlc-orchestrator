@@ -1,10 +1,13 @@
-import { featureState } from "../../../config/config.js";
+import { featureState, repoSettings } from "../../../config/config.js";
 import type { Workflow } from "../workflow/service.js";
 import { parseOpenQuestions } from "../workflow/questions.js";
 import { startAnalysisSession } from "../dispatch/analysis-session.js";
+import { startCodingSession } from "../dispatch/coding-session.js";
+import { existingWorktree } from "../dispatch/checkout.js";
+import { requireGitRepo } from "../dispatch/target.js";
 import { factoryClient } from "../dispatch/factory-client.js";
-import { getDispatch, cancelDispatch } from "../dispatch/runner.js";
-import { dispatchesSince } from "../stores/dispatch-store.js";
+import { getDispatch, cancelDispatch, detectTestCommand, startTestDispatch } from "../dispatch/runner.js";
+import { dispatchesSince, allDispatches } from "../stores/dispatch-store.js";
 import { Engine } from "./engine.js";
 import { ENGINE_SOURCE, type InputRef } from "./next-action.js";
 import type { ArtifactInfo, DispatchPort, DispatchView, GateInfo, PipelineInfo, TaskInfo, WorkflowPort } from "./ports.js";
@@ -16,12 +19,12 @@ function workflowPort(wf: Workflow): WorkflowPort {
       return {
         task_id, project_root: t.project_root, title: t.title, description: t.description, kind: t.kind, stage: t.stage,
         stage_entered_at: t.stage_entered_at, terminal: wf.policy().terminal_stages.includes(t.stage), autonomous: t.autonomous,
-        parked_reason: t.parked_reason, dispatch_id: t.dispatch_id, dispatch_status: t.dispatch_status as TaskInfo["dispatch_status"], flags: t.flags,
+        parked_reason: t.parked_reason, branch: t.branch, branch_error: t.branch_error ?? null, base_branch: t.base_branch, retry_count: t.retry_count, dispatch_id: t.dispatch_id, dispatch_status: t.dispatch_status as TaskInfo["dispatch_status"], flags: t.flags,
       };
     },
     pipeline(): PipelineInfo {
       const p = wf.policy();
-      return { stages: p.heavy_pipeline, after: p.light_start_stage, max_attempts: p.max_dispatch_retries + 1 };
+      return { stages: p.heavy_pipeline, after: p.light_start_stage, max_attempts: p.max_dispatch_retries + 1, max_test_retries: p.max_test_retries };
     },
     artifact(task_id, stage): ArtifactInfo | null {
       if (!wf.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=? AND stage=?").get(task_id, stage)) return null;
@@ -40,18 +43,36 @@ function workflowPort(wf: Workflow): WorkflowPort {
     },
     changes: (task_id) => wf.listChanges(task_id).map((c) => ({ request: c.request, affects: c.affects ?? null })),
     testLevelsOn: (root) => featureState(root, "test_levels").on,
-    setDispatch: (task_id, dispatch_id, status) => { wf.setDispatch(task_id, dispatch_id, status); },
+    testsFirst: (root) => repoSettings(root).tests_first,
+    setDispatch: (task_id, dispatch_id, status, target_files) => { wf.setDispatch(task_id, dispatch_id, status, target_files); },
+    linkPr: (task_id, pr_number) => { wf.updateLinkedRefs(task_id, { pr_number }); },
+    overlaps: (task_id, files) => wf.fileOverlaps(task_id, files).map((o) => ({ task_id: o.task_id, same_base: o.same_base, files: o.files })),
     recordArtifact: (task_id, stage, content, refs, skill_version, platform) => wf.recordArtifact(task_id, stage, content, refs, skill_version, platform),
     transitionBlock(task_id, target) {
       const hit = wf.validTransitions(task_id).find((x) => x.stage === target);
       if (!hit) return `policy does not allow a move to ${target}`;
       return hit.allowed ? null : (hit as { blocked_by: string }).blocked_by;
     },
-    transition: (task_id, target, reason) => { wf.transition(task_id, target, reason, false, true); },
+    transition: (task_id, target, reason, needs_attention) => { wf.transition(task_id, target, reason, needs_attention, true); },
   };
 }
 
 const metaString = (m: Record<string, unknown> | undefined, key: string) => (typeof m?.[key] === "string" ? (m[key] as string) : null);
+
+function viewOf(m: ReturnType<typeof getDispatch>): DispatchView {
+  const ours = metaString(m.request_metadata, "source") === ENGINE_SOURCE;
+  const refs = m.request_metadata?.input_refs;
+  return {
+    dispatch_id: m.dispatch_id, task_id: m.task_id, kind: m.kind, status: m.status, stage: ours ? metaString(m.request_metadata, "stage") : null,
+    started_at: m.started_at, error: m.error ?? null, read_only_violation: m.read_only_violation ?? [], secrets_in_output: m.secrets_in_output ?? null,
+    input_refs: Array.isArray(refs) ? (refs as InputRef[]) : [], skill_version: m.skill_version ?? null, platform: m.platform, artifact: m.artifact ?? null,
+    facts: {
+      success: m.success ?? null, summary: m.summary ?? null, needs_clarification: !!m.needs_clarification, question: m.question ?? null, spec_wrong: !!m.spec_wrong, spec_issue: m.spec_issue ?? null,
+      frozen_test_violation: m.frozen_test_violation ?? [], scope_violation: m.scope_violation ?? [], files_touched: m.files_touched ?? [], pr_number: m.pr_number ?? null,
+      passed: m.passed ?? null, output_tail: m.kind === "test" ? (m.output ?? "").slice(-4000) : null,
+    },
+  };
+}
 
 const dispatchPort: DispatchPort = {
   async startAnalysis(a) {
@@ -63,17 +84,30 @@ const dispatchPort: DispatchPort = {
   },
   async view(dispatch_id, waitSeconds): Promise<DispatchView> {
     if (waitSeconds > 0) await factoryClient.get(dispatch_id, waitSeconds);
-    const m = getDispatch(dispatch_id);
-    const ours = metaString(m.request_metadata, "source") === ENGINE_SOURCE;
-    const refs = m.request_metadata?.input_refs;
-    return {
-      dispatch_id: m.dispatch_id, task_id: m.task_id, kind: m.kind, status: m.status, stage: ours ? metaString(m.request_metadata, "stage") : null,
-      started_at: m.started_at, error: m.error ?? null, read_only_violation: m.read_only_violation ?? [], secrets_in_output: m.secrets_in_output ?? null,
-      input_refs: Array.isArray(refs) ? (refs as InputRef[]) : [], skill_version: m.skill_version ?? null, platform: m.platform, artifact: m.artifact ?? null,
-    };
+    return viewOf(getDispatch(dispatch_id));
+  },
+  async latest(task_id, kind, since) {
+    const hits = allDispatches().filter((m) => m.task_id === task_id && m.kind === kind && m.started_at >= since && !m.rotated_from?.length && !m.superseded_by);
+    hits.sort((x, y) => y.started_at.localeCompare(x.started_at));
+    return hits[0] ? viewOf(getDispatch(hits[0].dispatch_id)) : null;
+  },
+  async startCoding(a) {
+    const r = await startCodingSession({
+      task_id: a.task_id, project_root: a.project_root, branch: a.branch, base_branch: a.base_branch, instructions: a.instructions, target_files: a.target_files.length ? a.target_files : undefined,
+      retrying: a.retrying, request_metadata: { source: ENGINE_SOURCE, stage: a.stage, input_refs: a.input_refs },
+    });
+    return { dispatch_id: r.dispatch_id, platform: r.platform };
+  },
+  testCommand: (root) => detectTestCommand(root),
+  startTests(task_id, root) {
+    requireGitRepo(root);
+    const command = detectTestCommand(root);
+    if (!command) throw new Error(`no test command detected for ${root}; set projects."<root>".test_command in config.json`);
+    const m = startTestDispatch(task_id, root, command, false, existingWorktree(root, task_id));
+    return { dispatch_id: m.dispatch_id, command };
   },
   attempts(task_id, stage, since) {
-    return dispatchesSince(since, [task_id]).filter((m) => m.kind === "analysis" && !m.rotated_from?.length && metaString(m.request_metadata, "source") === ENGINE_SOURCE && metaString(m.request_metadata, "stage") === stage).length;
+    return dispatchesSince(since, [task_id]).filter((m) => (m.kind === "analysis" || m.kind === "coding") && !m.rotated_from?.length && metaString(m.request_metadata, "source") === ENGINE_SOURCE && metaString(m.request_metadata, "stage") === stage).length;
   },
   async cancel(dispatch_id, reason) {
     cancelDispatch(dispatch_id, reason);

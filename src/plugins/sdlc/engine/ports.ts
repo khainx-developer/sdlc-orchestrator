@@ -14,6 +14,10 @@ export interface TaskInfo {
   parked_reason: string | null;
   dispatch_id: string | null;
   dispatch_status: "in-flight" | "completed" | "failed" | null;
+  branch: string | null;
+  branch_error: string | null;
+  base_branch: string | null;
+  retry_count: number;
   flags: { files_affected: number; reversible: boolean; breaking: boolean; has_precedent: boolean; requirement_clarity: string };
 }
 
@@ -36,6 +40,7 @@ export interface PipelineInfo {
   stages: string[];
   after: string;
   max_attempts: number;
+  max_test_retries: number;
 }
 
 export interface WorkflowPort {
@@ -45,10 +50,28 @@ export interface WorkflowPort {
   gates(task_id: string): GateInfo;
   changes(task_id: string): Change[];
   testLevelsOn(project_root: string): boolean;
-  setDispatch(task_id: string, dispatch_id: string, status: "in-flight" | "completed" | "failed"): void;
+  testsFirst(project_root: string): boolean;
+  setDispatch(task_id: string, dispatch_id: string, status: "in-flight" | "completed" | "failed", target_files?: string[]): void;
+  linkPr(task_id: string, pr_number: number): void;
+  overlaps(task_id: string, files: string[]): { task_id: string; same_base: boolean; files: string[] }[];
   recordArtifact(task_id: string, stage: string, content: string, input_refs: InputRef[], skill_version: string | undefined, platform: string): { version: number; path: string };
   transitionBlock(task_id: string, target: string): string | null;
-  transition(task_id: string, target: string, reason: string): void;
+  transition(task_id: string, target: string, reason: string, needs_attention: boolean): void;
+}
+
+export interface DispatchFacts {
+  success: boolean | null;
+  summary: string | null;
+  needs_clarification: boolean;
+  question: string | null;
+  spec_wrong: boolean;
+  spec_issue: string | null;
+  frozen_test_violation: string[];
+  scope_violation: string[];
+  files_touched: string[];
+  pr_number: number | null;
+  passed: boolean | null;
+  output_tail: string | null;
 }
 
 export interface DispatchView {
@@ -65,6 +88,7 @@ export interface DispatchView {
   skill_version: string | null;
   platform: string;
   artifact: string | null;
+  facts: DispatchFacts;
 }
 
 export interface DispatchStart {
@@ -76,7 +100,23 @@ export interface DispatchStart {
   input_refs: InputRef[];
 }
 
+export interface CodingStart {
+  task_id: string;
+  project_root: string;
+  stage: string;
+  branch: string;
+  base_branch: string | null;
+  instructions: string;
+  target_files: string[];
+  input_refs: InputRef[];
+  retrying: boolean;
+}
+
 export interface DispatchPort {
+  startCoding(a: CodingStart): Promise<{ dispatch_id: string; platform: string }>;
+  startTests(task_id: string, project_root: string): { dispatch_id: string; command: string };
+  testCommand(project_root: string): string | null;
+  latest(task_id: string, kind: "coding" | "test", since: string): Promise<DispatchView | null>;
   startAnalysis(a: DispatchStart): Promise<{ dispatch_id: string; platform: string; skill_version: string }>;
   view(dispatch_id: string, waitSeconds: number): Promise<DispatchView>;
   attempts(task_id: string, stage: string, since: string): number;

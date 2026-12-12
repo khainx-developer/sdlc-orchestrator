@@ -103,7 +103,19 @@ The orchestrator never copies a document through the chat. It tells the server "
 | Nothing is open | `transition` to the next stage, only if `Gates.blockReason` allows it |
 | The task is parked, in a later stage, or an investigation | `needs_judgment` |
 
-The agent still talks to you, shows and records answers to open questions, waives a gate on your say-so and decides the judgment calls. Implementation, test and review are not driven by the engine yet; the agent keeps doing those with the stage tools.
+The agent still talks to you, shows and records answers to open questions, waives a gate on your say-so and decides the judgment calls. The engine also drives implementation and test:
+
+| State | Action |
+|---|---|
+| Implementation, no coding session yet | `dispatch` a coding session on the task branch. Its instructions are the requirement, the plan, the change log and, after failed tests, the failure output (from the second failed run it also asks for the shared assumption to be named). The plan's `Files touched` is the allowed scope |
+| The coding session failed | `dispatch` again, up to `max_dispatch_retries + 1` attempts, then `needs_judgment` |
+| The session reports `spec_wrong`, asks a question or edited a frozen test | `needs_judgment` (the agent calls `report_spec_wrong` or asks you) |
+| The session finished | `transition` to test |
+| Test, no run yet | `run_tests` |
+| Tests passed | `transition` to review |
+| Tests failed | back to implementation, until `max_test_retries`; then to review with `needs_attention` |
+
+Tests-first, bug and refactor tasks, the independent AI review, browser and end-to-end verification, the CI gate and PR feedback are not driven by the engine yet; the agent keeps doing those with the stage tools.
 
 ### Test levels (option `test_levels`)
 
