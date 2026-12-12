@@ -1348,7 +1348,7 @@ What it needed that Core lacked:
 | Item | Result |
 |---|---|
 | Plugin id on events and usage | Needed. Fixed in 3.1, small: events carry `plugin_id` and the caller's metadata, usage entries carry a `plugin_id` tag |
-| A way to get a client | Needed, not fixed. The only `FactoryClient` is built inside `plugins/sdlc/dispatch/`. The plugin takes it as an argument and the test wires it. Core needs its own entry point that builds a client |
+| A way to get a client | Needed. Fixed in issue #44 (client entry): `createFactoryClient()` in `ai-factory-core/client.ts` returns the client a plugin registered with `registerFactoryClient()`. The SDLC plugin registers its client once at startup (`src/bootstrap.ts`). With none registered, Core refuses |
 | Generic request fields | Needed, not fixed. `kind` is guessed from `permission` and `task_id` falls back to the idempotency key, so SDLC words sit in the generic path. A read-only request also gets the analysis checks (issue #44, item 1). It did not block the plugin |
 | Tasks, artifacts, approvals | Not needed. The plugin used the idempotency key, the metadata and the `output` text |
 | A queue | Not needed. One run at a time was enough |
@@ -1356,7 +1356,7 @@ What it needed that Core lacked:
 
 Decision. Task Management and the guarded state machine do **not** move into Core now. Nothing the second plugin did needed them. The evidence is weak in one way: a one-shot read-only plugin has no steps, no review and no human approval, so it cannot show that they are SDLC-only. Revisit when a plugin needs durable multi-step state or approvals. Do it then from that plugin's needs, not from the SDLC shape. Until then tasks, stages, gates and approvals stay in the SDLC plugin, as written in section 18.
 
-Next for Core, in order: its own client entry point, then the generic request fields and the execution service split (issue #44).
+Next for Core, in order: the generic request fields and the execution service split (issue #44).
 
 ------------------------------------------------------------------------
 

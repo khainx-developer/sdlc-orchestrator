@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import "../bootstrap.js";
 import { HELP } from "./help.js";
 
 const argv = process.argv.slice(2);

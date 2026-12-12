@@ -46,3 +46,15 @@ export interface FactoryClient {
   usage(filter?: UsageFilter): Promise<UsageTotals>;
   subscribe(handler: (event: ExecutionEvent) => void): () => void;
 }
+
+let registered: (() => FactoryClient) | undefined;
+
+export function registerFactoryClient(make: () => FactoryClient): void {
+  if (registered) throw new Error("a factory client is already registered");
+  registered = make;
+}
+
+export function createFactoryClient(): FactoryClient {
+  if (!registered) throw new Error("no factory client is registered; a plugin must register one at startup");
+  return registered();
+}
