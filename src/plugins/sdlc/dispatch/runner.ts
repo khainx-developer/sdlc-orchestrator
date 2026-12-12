@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync, existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { dispatchDir, writeDispatchRecord, readDispatchMeta, isRunning, type DispatchMeta, type RotationAttempt } from "../stores/dispatch-store.js";
 import { PLUGIN_ID } from "../stores/dispatch-record.js";
 import { readVerifyState, updateVerifyState, effectiveStatus, expiredDeadline, openHandover } from "../stores/verify-state.js";
@@ -13,7 +13,7 @@ import { dispatchUsage, usageEntries } from "../stores/usage.js";
 import type { Runtime } from "../../../ai-runtime-adapter/runtime/runtime.js";
 import { snapshotBefore, reviewSession } from "./pipeline.js";
 import type { Slot } from "../../../ai-factory-core/client.js";
-import { promptAccessRequest, resolvePlatform, detectLimit, localRuntime, resolveExe, killTree, checkProcess, assertWithinCostLimit, executionEvents, startExecution, scheduler, runCommand, trustCopilotFolder, type ExecutionEvent } from "../../../ai-factory-core/client.js";
+import { promptAccessRequest, resolvePlatform, detectLimit, localRuntime, selectRuntime, resolveExe, killTree, checkProcess, assertWithinCostLimit, executionEvents, startExecution, scheduler, runCommand, trustCopilotFolder, type ExecutionEvent } from "../../../ai-factory-core/client.js";
 import { installHookSubscriber } from "./hook-subscriber.js";
 import type { DispatchRequest, Permission } from "../../../ai-runtime-adapter/platforms/platforms.js";
 import { accessFor } from "./session-mode.js";
@@ -179,8 +179,9 @@ async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: ()
   const promptFile = join(dispatchDir(id), "prompt.md");
   writeFileSync(promptFile, a.req.prompt);
 
-  const exe = resolveExe(override.command ?? platform.command);
-  const isShim = process.platform === "win32" && /\.(cmd|bat)$/i.test(exe);
+  const runtime = a.runtime ?? (a.kind === "verify" ? localRuntime : selectRuntime(override.runtime, cfg.container));
+  const exe = runtime.isolated ? (override.command ?? platform.command) : resolveExe(override.command ?? platform.command);
+  const isShim = !runtime.isolated && process.platform === "win32" && /\.(cmd|bat)$/i.test(exe);
   let via = override.prompt_via ?? platform.promptVia;
   if (via === "arg" && isShim) via = "file"; // shims go through cmd.exe, where multi-line args cannot be quoted safely
   if (via === "arg" && a.req.prompt.length > 8000) via = "file";
@@ -217,7 +218,6 @@ async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: ()
     if (verifying) for (const f of VERIFY_TEXT_FIELDS) if (meta[f]) meta[f] = redactSecrets(meta[f]!).text;
     save(meta);
   };
-  const runtime = a.runtime ?? localRuntime;
   const timeoutMinutes = a.timeoutMs ? a.timeoutMs / 60_000 : cfg.dispatch_timeout_minutes;
   if (cancelled()) { slot.release(); return meta; }
   await startExecution({
@@ -227,7 +227,8 @@ async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: ()
     process: () => {
       const cwd = a.session?.cwd ?? root;
       if (a.session) mkdirSync(cwd, { recursive: true });
-      return { command: exe, args: inv.args, cwd, shell: isShim, stdin: inv.stdin, ...(a.session ? { env: { ...process.env, ...a.session.env(meta) } } : {}) };
+      const workspace = { root, readRoots: [...new Set([...req.extraReadRoots, dirname(promptFile)])], writable: grantsWrite };
+      return { command: exe, args: inv.args, cwd, shell: isShim, stdin: inv.stdin, workspace, ...(a.session ? { env: { ...process.env, ...a.session.env(meta) } } : {}) };
     },
     save: persist,
     started: () => {

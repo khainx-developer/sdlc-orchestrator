@@ -16,6 +16,7 @@ export interface LiveRecord {
   progress_tail?: string;
   pid?: number;
   pid_started_at?: string;
+  runtime_enforcement?: string[];
   error?: string;
 }
 
@@ -70,6 +71,7 @@ export async function startExecution<M extends LiveRecord>(job: ExecutionJob<M>)
     },
   });
   childPid = proc.pid;
+  if (proc.enforcement?.length) rec.runtime_enforcement = proc.enforcement;
   rec.pid = proc.pid;
   job.save(meta);
   job.started(meta);

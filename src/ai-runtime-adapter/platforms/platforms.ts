@@ -11,6 +11,7 @@ export interface PlatformOverride {
   limit_patterns?: string[];
   mcp_client?: boolean;
   max_concurrent?: number;
+  runtime?: "local" | "container";
 }
 
 export type Permission = "read-only" | "read-write";

@@ -74,6 +74,7 @@ export interface DispatchMeta {
   secrets_in_output?: Record<string, number>;
   secrets_in_files?: Record<string, Record<string, number>>;
   restrictions?: { applied: string[]; not_enforced: string[] };
+  runtime_enforcement?: string[];
   usage?: DispatchUsage;
   budget_warning?: string;
   files_touched?: string[];
