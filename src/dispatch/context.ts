@@ -1,4 +1,4 @@
-import { nextGroupStart } from "../stores/group-cursor.js";
+import { rotatedOrder } from "../core/groups/rotation.js";
 import { loadConfig, knowledgeInPrompts, repoInstructionsMax, rolePlatform, roleGroup, roleModels, type ModelRole, type GroupMember, type ResolvedGroup } from "../config/config.js";
 import { knowledgeIndex } from "../stores/knowledge-index.js";
 import { learningsText } from "../stores/learnings.js";
@@ -21,8 +21,7 @@ export function modelSource(root: string, role: ModelRole, explicitModel?: strin
 }
 
 export function orderedMembers(group: ResolvedGroup): GroupMember[] {
-  const start = group.strategy === "rotate" ? nextGroupStart(group.name, group.members.length) : 0;
-  return [...group.members.slice(start), ...group.members.slice(0, start)];
+  return rotatedOrder(group.name, group.strategy, group.members);
 }
 
 export function memberPlan(root: string, role: ModelRole, explicit: { platform?: string | null; model?: string | null }, single: () => PlannedMember): PlannedMember[] {

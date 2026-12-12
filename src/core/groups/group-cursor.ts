@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, renameSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { dataDir } from "../shared/paths.js";
+import { dataDir } from "../../shared/paths.js";
 
 const file = () => join(dataDir(), "group-cursors.json");
 

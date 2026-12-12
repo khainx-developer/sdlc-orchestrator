@@ -236,7 +236,7 @@ test("a model is required by default: with require_model unset a session with no
 });
 
 test("rotate: each plan starts one member further along and wraps; sequence always starts at the first; one member never moves", async () => {
-  const { nextGroupStart } = await import("../stores/group-cursor.js");
+  const { nextGroupStart } = await import("../core/groups/group-cursor.js");
   assert.deepEqual([0, 1, 2, 3].map(() => nextGroupStart("cycle", 3)), [0, 1, 2, 0]);
   assert.equal(nextGroupStart("solo", 1), 0);
   assert.ok(!existsSync(join(dir, "group-cursors.json")) || !("solo" in JSON.parse(readFileSync(join(dir, "group-cursors.json"), "utf8"))), "a group of one keeps no state");
