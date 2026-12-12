@@ -1,12 +1,24 @@
 import { writeFileSync, renameSync, mkdirSync, rmSync, statSync } from "node:fs";
 
+const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+const BUSY_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
+const RENAME_ATTEMPTS = 20;
+
+function renameWhenFree(from: string, to: string): void {
+  for (let attempt = 1; ; attempt++) {
+    try { renameSync(from, to); return; } catch (e: any) {
+      if (!BUSY_CODES.has(e?.code) || attempt >= RENAME_ATTEMPTS) { rmSync(from, { force: true }); throw e; }
+      sleep(10 + attempt * 10);
+    }
+  }
+}
+
 export function writeFileAtomic(file: string, data: string): void {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   writeFileSync(tmp, data);
-  renameSync(tmp, file);
+  renameWhenFree(tmp, file);
 }
-
-const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 export function withFileLock<T>(file: string, fn: () => T, staleMs = 10_000, waitMs = 15_000): T {
   const lock = `${file}.lock`;
