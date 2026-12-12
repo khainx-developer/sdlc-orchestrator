@@ -9,6 +9,7 @@ import { registerAutonomyTools } from "./autonomy-tools.js";
 import { registerPrFeedbackTools } from "./pr-feedback-tools.js";
 import { registerBugTools } from "./bug-tools.js";
 import { registerDbSchemaTools } from "./db-schema-tools.js";
+import { registerEngineTools } from "./engine-tools.js";
 
 try { wf.backup(); } catch (e) { console.error("backup failed:", e); }
 
@@ -21,5 +22,6 @@ registerAutonomyTools(server);
 registerPrFeedbackTools(server);
 registerBugTools(server);
 registerDbSchemaTools(server);
+registerEngineTools(server);
 
 await server.connect(new StdioServerTransport());

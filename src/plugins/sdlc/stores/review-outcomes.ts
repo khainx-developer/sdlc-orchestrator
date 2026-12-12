@@ -36,6 +36,10 @@ export function recordReviewStarted(r: { task_id: string; dispatch_id: string; p
   append({ type: "review", at: new Date().toISOString(), ...r, project_root: normRoot(r.project_root) });
 }
 
+export function startedReviews(task_id: string): ReviewStarted[] {
+  return readLines().filter((l): l is ReviewStarted => l.type === "review" && l.task_id === task_id);
+}
+
 export function recordHumanDecision(task_id: string, decision: Decision, reason: string): DecisionMade | null {
   try {
     const lines = readLines();

@@ -1,11 +1,14 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { loadConfig, repoSettings, verifySettingsView, e2eSettings, featureStates, ticketSource, modelFor, roleModels, roleGroups, rolesWithoutModel } from "../../config/config.js";
+import { repoSettings, verifySettingsView, e2eSettings, featureStates, ticketSource, modelFor, roleModels, roleGroups, rolesWithoutModel } from "../../config/config.js";
 import { frozenFilesFrom } from "../../plugins/sdlc/stores/dispatch-store.js";
 import { budgetStatus } from "../../plugins/sdlc/stores/budget.js";
 import { usageSummary } from "../../plugins/sdlc/stores/usage.js";
 import { requireGitRepo } from "../../plugins/sdlc/dispatch/target.js";
-import { analysisPrompt, codingPrompt, testAuthoringPrompt, e2ePrompt, loadSkill, bundledSkillsDir } from "../../plugins/sdlc/dispatch/prompt.js";
+import { codingPrompt, e2ePrompt } from "../../plugins/sdlc/dispatch/prompt.js";
+import { startCodingSession } from "../../plugins/sdlc/dispatch/coding-session.js";
+import { startTestAuthoringSession } from "../../plugins/sdlc/dispatch/test-authoring-session.js";
+import { startAnalysisSession } from "../../plugins/sdlc/dispatch/analysis-session.js";
 import { pickPlatform, sessionContext, memberPlan, modelSource, type PlannedMember } from "../../plugins/sdlc/dispatch/context.js";
 import { startVerify, type VerifyReader } from "../../plugins/sdlc/dispatch/verify-session.js";
 import { startReview } from "../../plugins/sdlc/dispatch/review-session.js";
@@ -37,22 +40,7 @@ export function registerSessionTools(server: McpServer): void {
       task_id: z.string(), project_root: z.string(), stage: z.string().optional().describe("informational only (the workflow stage this call belongs to); the server does not need it"), skill: z.string(), instructions: z.string(),
       additional_read_roots: z.array(z.string()).optional(), platform: platformArg, override_budget: overrideBudgetArg, model: z.string().optional().describe("one-off override of projects.<root>.model and platforms.<id>.model"),
     },
-    (a) => run(async () => {
-      const cfg = loadConfig();
-      const skill = loadSkill(a.skill, cfg.skills_dir ?? bundledSkillsDir);
-      const roots = a.additional_read_roots ?? [];
-      const role = a.skill === "triage-analysis" ? "triage" : "analysis";
-      const plan = memberPlan(a.project_root, role, a, () => ({ platform: pickPlatform("analysis", a.project_root, a.platform ?? undefined, role), model: modelFor(a.project_root, role, a.model), source: modelSource(a.project_root, role, a.model) }));
-      const build = (mem: PlannedMember): StartArgs => {
-        const ctx = sessionContext({ projectRoot: a.project_root, platformId: mem.platform, extraReadRoots: roots, withRepoInstructions: true }); // a workspace's analysis runs at its root and may read every child
-        return {
-          kind: "analysis", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, skill_version: skill.version, repos: ctx.repos, repoInstructions: ctx.repoInstructionsMode,
-          req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: analysisPrompt({ skill: a.skill, skillBody: skill.body, instructions: a.instructions, projectRoot: a.project_root, readRoots: roots, learnings: ctx.learnings, knowledge: ctx.knowledge, repoInstructions: ctx.repoInstructions }) },
-        };
-      };
-      const m = await factoryClient.submitSession({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
-      return { dispatch_id: m.dispatch_id, platform: m.platform, skill_version: skill.version, status: m.status };
-    })
+    (a) => run(() => startAnalysisSession({ ...a, platform: a.platform ?? undefined }))
   );
   
   server.tool(
@@ -97,24 +85,9 @@ export function registerSessionTools(server: McpServer): void {
       test_paths: z.array(z.string()).optional().describe("where tests belong (files, dirs or globs). Files written elsewhere are reported as scope_violation; those inside become the frozen set"),
       additional_read_roots: z.array(z.string()).optional(), platform: platformArg, override_budget: overrideBudgetArg, model: z.string().optional().describe("a smaller model is usually enough for this step"),
     },
-    (a) => run(async () => {
-      if (/^(main|master)$/.test(a.branch)) throw new Error("refusing to dispatch work onto main/master");
-      requireGitRepo(a.project_root);
-      const workDir = await prepareWorkDir(a.project_root, a.branch, a.task_id, a.base_branch, a.test_paths);
-      const roots = a.additional_read_roots ?? [];
-      const plan = memberPlan(a.project_root, "test", a, () => ({ platform: pickPlatform("coding", a.project_root, a.platform ?? undefined, "test"), model: modelFor(a.project_root, "test", a.model), source: modelSource(a.project_root, "test", a.model) }));
-      const build = (mem: PlannedMember): StartArgs => {
-        const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots });
-        return {
-          workDir: workDir === a.project_root ? undefined : workDir, kind: "test-authoring", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, branch: a.branch, testPaths: a.test_paths,
-          req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: testAuthoringPrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, testPaths: a.test_paths, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
-        };
-      };
-      const m = await factoryClient.submitSession({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
-      return { dispatch_id: m.dispatch_id, platform: m.platform, branch: a.branch, status: m.status, worktree: m.worktree };
-    })
+    (a) => run(() => startTestAuthoringSession(a))
   );
-  
+
   server.tool(
     "dispatch_e2e_task",
     "Start a read+write session that verifies an IMPLEMENTED change end to end: it writes e2e tests for the acceptance criteria, runs them against the running stack, and reports per criterion. Use it after the code is done (not instead of tests-first, which writes failing tests before the code). Needs the repo's e2e_command and e2e_paths (config set); refuses without them. The session may only write inside e2e_paths: anything else fails the dispatch (scope_violation, scope_check fail). After a clean session the SERVER runs e2e_command itself: the result has e2e_passed, e2e_exit_code and an e2e_output tail, so do not trust the agent's own claim. e2e_passed=false is a finding about the change, not a failed dispatch: show the human the per-criterion table from `summary` and the output tail. The app and its backend must already be running; the session is told to stop and ask rather than fake a result. Same branch and worktree rules as dispatch_coding_task. Returns a dispatch_id immediately; poll get_dispatch_result.",
@@ -164,23 +137,10 @@ export function registerSessionTools(server: McpServer): void {
       const bug = bugFixGuard(wfr, a.task_id, a);
       let retrying = false;
       try { retrying = (wfr?.getTask(a.task_id).retry_count ?? 0) > 0; } catch { /* unknown task: not a retry */ }
-      const frozenId = bug ? bug.frozen_from_dispatch : a.frozen_from_dispatch;
       const instructions = bug ? `${bug.instructions_prefix}
 
 ${a.instructions}` : a.instructions;
-      const frozenFiles = frozenId ? frozenFilesFrom(a.task_id, frozenId) : undefined;
-      const workDir = await prepareWorkDir(a.project_root, a.branch, a.task_id, a.base_branch, a.target_files);
-      const roots = a.additional_read_roots ?? [];
-      const plan = memberPlan(a.project_root, "coding", a, () => ({ platform: pickPlatform("coding", a.project_root, a.platform ?? undefined), model: modelFor(a.project_root, "coding", a.model, { retry: retrying }), source: modelSource(a.project_root, "coding", a.model, retrying) }));
-      const build = (mem: PlannedMember): StartArgs => {
-        const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots, taskFiles: a.target_files });
-        return {
-          workDir: workDir === a.project_root ? undefined : workDir, kind: "coding", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, branch: a.branch, targetFiles: a.target_files, frozenFiles, scopeCheck: bug?.scope_check,
-          req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: codingPrompt({ instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, targetFiles: a.target_files, frozenFiles, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
-        };
-      };
-      const m = await factoryClient.submitSession({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
-      return { dispatch_id: m.dispatch_id, platform: m.platform, branch: a.branch, status: m.status, worktree: m.worktree, frozen_files: frozenFiles ?? [] };
+      return startCodingSession({ ...a, instructions, frozen_from_dispatch: bug ? bug.frozen_from_dispatch : a.frozen_from_dispatch, scope_check: bug?.scope_check, retrying, platform: a.platform ?? undefined });
     })
   );
   

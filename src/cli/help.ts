@@ -21,6 +21,8 @@ sdlc-orchestrator install [options]
   --dry-run           show what would be written, change nothing
   -h, --help
 
+sdlc-orchestrator advance <task_id|jira-key|pr#> [--follow] [--wait N] [--dry-run] [--review] [--json]
+                                                                     do the next requirement/design/plan step the server chooses (one action; --follow repeats until a human is needed; --wait N seconds for a running dispatch, max 55; --dry-run only shows the action; --review starts the optional independent AI review at the review stage)
 sdlc-orchestrator ui [--port N] [--open] [--read-only]              local dashboard (inbox, tasks, documents, cost, autopilot) on 127.0.0.1; approve a gate and answer open questions from it unless --read-only; Ctrl+C stops it
 sdlc-orchestrator repos list | add <path>... | remove <path>...   manage registered repos in the global config
 sdlc-orchestrator model show [--repo <path>]                        AI model per repo and per role (a role's model beats the repo's, which beats the platform's; a one-off model on a dispatch beats all)
@@ -63,8 +65,8 @@ sdlc-orchestrator dispatches usage [--task <id>] [--days N]        token use and
 sdlc-orchestrator tasks stats [--repo <path>] [--days N] [--json]       time in each stage, created-to-done time, AI review and CI first-pass rates, test retries
 sdlc-orchestrator reviews stats [--repo <path>] [--days N] [--json]  how often a human overrules an AI review approval (is the review adding value, or rubber-stamping?)
 sdlc-orchestrator autopilot enable | disable                        turn unattended runs on or off (policy.autonomy.enabled)
-sdlc-orchestrator autopilot start --repo <path> [--tasks a,b] [--hours N] [--max-dispatches N] [--platform copilot|claude]
-                                                                     work the repo's tasks unattended; decisions allowed by policy.autonomy are logged, the rest park
+sdlc-orchestrator autopilot start --repo <path> [--tasks a,b] [--hours N] [--max-dispatches N] [--platform copilot|claude] [--no-engine]
+                                                                     work the repo's tasks unattended; the engine does the mechanical steps in code and the agent only the judgment calls (--no-engine: agent only); decisions allowed by policy.autonomy are logged, the rest park
 sdlc-orchestrator autopilot list | status [--run id] | logs [--run id] [--tail N]   runs, progress and limits spent, the runner's output
 sdlc-orchestrator autopilot start --resume <run_id>                  carry on a run after a crash or reboot
 sdlc-orchestrator autopilot status | stop | report [--run <run_id>]  progress, stop, or the morning report

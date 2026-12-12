@@ -89,6 +89,40 @@ Each document is a Markdown file you can read in any editor (`artifacts/<task>/<
 
 The orchestrator never copies a document through the chat. It tells the server "store the result of dispatch X", and shows you a short summary.
 
+**Server-driven steps.** For these three stages the server can choose and perform the next step itself (`advance_task`, or `sdlc-orchestrator advance <task>`; code in `src/plugins/sdlc/engine/`). One call does one action, decided from the task's stage, documents, gates and dispatch status:
+
+| State | Action |
+|---|---|
+| No document for the stage | `dispatch` the stage skill (`requirement-analysis`, `design-analysis`, `plan-creation`); the server builds the instructions from the ticket, the earlier documents, the change log and the kind lines (bug, refactor) |
+| A dispatch is running | `wait_dispatch`; when it finishes the document is recorded with `input_refs`, skill version and platform |
+| The dispatch failed | `dispatch` again, until `max_dispatch_retries + 1` attempts for the stage, then `needs_judgment` |
+| The session changed files although read-only | `needs_judgment`: the output is untrusted and nothing is recorded |
+| The document has open questions | `await_human_answer` |
+| The requirement fails its quality gate, or the plan fails the test levels gate | `dispatch` a revision with the previous document and the gate's problems |
+| The plan needs approval and has none | `await_human_approval` (the engine never approves) |
+| Nothing is open | `transition` to the next stage, only if `Gates.blockReason` allows it |
+| The task is parked, in a later stage, or an investigation | `needs_judgment` |
+
+The agent still talks to you, shows and records answers to open questions, waives a gate on your say-so and decides the judgment calls. The engine also drives implementation and test:
+
+| State | Action |
+|---|---|
+| Implementation, no coding session yet | `dispatch` a coding session on the task branch. Its instructions are the requirement, the plan, the change log and, after failed tests, the failure output (from the second failed run it also asks for the shared assumption to be named). The plan's `Files touched` is the allowed scope |
+| `tests_first` is on (feature tasks), no tests written yet | `dispatch` a test-writing session (only failing tests, no production code); a session that wrote no files is retried |
+| Tests written | `run_tests` with `expect_fail`; only a `red` verdict goes on, `vacuous` or `broken` is `needs_judgment`; files outside the test paths are `needs_judgment` |
+| Tests proved red | the coding session starts with those test files frozen |
+| Refactor, before the first coding session | `run_tests` as a baseline; a red baseline is `needs_judgment` ("not a safe refactor") and no change is started |
+| The coding session failed | `dispatch` again, up to `max_dispatch_retries + 1` attempts, then `needs_judgment` |
+| The session reports `spec_wrong`, asks a question or edited a frozen test | `needs_judgment` (the agent calls `report_spec_wrong` or asks you) |
+| The session finished | `transition` to test |
+| Test, no run yet | `run_tests` |
+| Tests passed | `transition` to review |
+| Tests failed | back to implementation, until `max_test_retries`; then to review with `needs_attention` |
+
+At review the engine handles a finished independent AI review with the server's own rule (`handle_review_result`: a verdict that asks for changes sends the task back to implementation, the findings go into the coding session, up to `review_retry_limit`). It starts a review only when asked (`start_review`, your say-so), never in an autonomous run, and it never moves a task to done: it reports what blocks done (the CI gate result the agent reads from GitHub, PR feedback, coordinated release).
+
+Browser and end-to-end verification, the CI result itself and PR feedback are not driven by the engine yet; the agent keeps doing those with the stage tools.
+
 ### Test levels (option `test_levels`)
 
 Off by default. When it is on for a repo, the plan's Test Plan must label every test with its level and the criterion it covers, one item per line:
@@ -263,3 +297,7 @@ Whatever you change, these hold ([AGENTS.md](../AGENTS.md), [security.md](securi
 | Implementation | Starts, reports | Branch, scope and frozen-test checks | Writes the code | Review the result |
 | Test | Runs and reports | Runs the command, counts retries | | Decide when it needs attention |
 | Review | Finds the PR and CI | | | Merge it yourself |
+
+## Agent prompt and the engine
+
+`SYSTEM_PROMPT.md` sends the requirement, design, plan, implementation and test stages through `advance_task`. The agent keeps breakdown, `record_cannot_reproduce`, `record_root_cause` for a fixed bug, the optional review offer, the CI gate and PR feedback. The server enforces every rule; the prompt only says when to call it. After editing agent files, rerun `sdlc-orchestrator install --target <tool>` and open a new chat. The token saving is not measured yet: it needs a real run (`dispatches usage --task` or `evals run`).

@@ -1,0 +1,35 @@
+import { loadConfig, modelFor } from "../../../config/config.js";
+import { analysisPrompt, loadSkill, bundledSkillsDir } from "./prompt.js";
+import { pickPlatform, sessionContext, memberPlan, modelSource, type PlannedMember } from "./context.js";
+import { factoryClient } from "./factory-client.js";
+import type { StartArgs } from "./runner.js";
+
+export interface AnalysisSessionArgs {
+  task_id: string;
+  project_root: string;
+  skill: string;
+  instructions: string;
+  additional_read_roots?: string[];
+  platform?: string;
+  override_budget?: boolean;
+  model?: string;
+  request_metadata?: Record<string, unknown>;
+}
+
+export async function startAnalysisSession(a: AnalysisSessionArgs) {
+  const cfg = loadConfig();
+  const skill = loadSkill(a.skill, cfg.skills_dir ?? bundledSkillsDir);
+  const roots = a.additional_read_roots ?? [];
+  const role = a.skill === "triage-analysis" ? "triage" : "analysis";
+  const plan = memberPlan(a.project_root, role, a, () => ({ platform: pickPlatform("analysis", a.project_root, a.platform, role), model: modelFor(a.project_root, role, a.model), source: modelSource(a.project_root, role, a.model) }));
+  const build = (mem: PlannedMember): StartArgs => {
+    const ctx = sessionContext({ projectRoot: a.project_root, platformId: mem.platform, extraReadRoots: roots, withRepoInstructions: true });
+    return {
+      kind: "analysis", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, skill_version: skill.version, repos: ctx.repos, repoInstructions: ctx.repoInstructionsMode,
+      requestMetadata: a.request_metadata,
+      req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: analysisPrompt({ skill: a.skill, skillBody: skill.body, instructions: a.instructions, projectRoot: a.project_root, readRoots: roots, learnings: ctx.learnings, knowledge: ctx.knowledge, repoInstructions: ctx.repoInstructions }) },
+    };
+  };
+  const m = await factoryClient.submitSession({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
+  return { dispatch_id: m.dispatch_id, platform: m.platform, skill_version: skill.version, status: m.status };
+}
