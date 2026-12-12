@@ -2,14 +2,17 @@
 
 Step-by-step plan to move from the current code to the target in [ai-factory-architecture-vision.md](../ai-factory-architecture-vision.md). Core is general-purpose. The SDLC logic becomes a plugin.
 
-**Status:** Plan. No code has changed yet.
+**Status:** Phases 0 and 1 and steps 2.1 to 2.5 are done. Paths in the step table are the ones of the time; where a folder moved, the table says where it lives now.
 
 ## Goal
 
-Split the code into two folders in this repository:
+Split the code into three product layers in this repository (the plan first said two folders, `src/core/` and `src/sdlc/`; the layout below is the one that shipped):
 
-- `src/core/`: runs AI workers for any plugin. It knows platforms, models, processes, usage, cost limits and events. It knows nothing about tasks, stages, git or tickets.
-- `src/sdlc/`: the plugin. It keeps the workflow, gates, prompts, guards, knowledge, autopilot and evals, and calls Core to run workers.
+- `src/ai-factory-core/` (layer 2, Core): runs AI workers for any plugin. It knows models, usage, cost limits, events and execution records. It knows nothing about tasks, stages, git or tickets.
+- `src/plugins/sdlc/` (layer 1, the plugin). It keeps the workflow, gates, prompts, guards, knowledge, autopilot and evals, and calls Core to run workers.
+- `src/ai-runtime-adapter/` (layer 3): platform adapters, the `Runtime` interface and `LocalRuntime`, process helpers and restriction rules. Core runs workers through it.
+
+Interfaces (`src/mcp`, `src/cli`, `src/ui`), `src/config` and `src/shared` stay in `src/`, beside the layers.
 
 The outside behaviour does not change. The MCP tools, the CLI, the dashboard and the data under `~/.ai-sdlc-orchestrator/` keep working.
 
@@ -18,7 +21,7 @@ The outside behaviour does not change. The MCP tools, the CLI, the dashboard and
 - One step is one reviewable change. `npm test` passes before and after it.
 - A test comes first (see [AGENTS.md](../AGENTS.md)). A rule that moves keeps its refusal test.
 - No tool, CLI or stored-data change is visible to a user, unless the step says so.
-- Imports go down only. Core imports only from `shared/` and itself.
+- Imports go down only. Core imports only from `ai-runtime-adapter/`, `shared/` and itself. The adapter layer imports only `shared/` and itself.
 - Update the docs the step touches, and record shipped work in [features.md](features.md).
 - No comments, no new dependencies, no real names.
 
@@ -26,22 +29,28 @@ The outside behaviour does not change. The MCP tools, the CLI, the dashboard and
 
 ```
 src/
-  core/
-    execution/    ExecutionRecord, submit, get, cancel, list; ties an adapter to a runtime
-    adapters/     platforms (one per AI CLI): build command, parse output and usage
-    runtime/      Runtime interface and LocalRuntime: spawn, timer, kill tree, lost-process recovery
-    restrictions/ sandbox and deny rules, applied by the runtime
-    routing/      platform, model and group choice, rotation on limits
-    store/        execution store, usage, retention
+  plugins/
+    sdlc/         layer 1, the plugin
+      workflow/   stages, gates, autonomy, approvals, policy
+      dispatch/   prompt building, checkout, guards, review, verify, FactoryClient implementation
+      knowledge/ autopilot/ evals/ stores/
+  ai-factory-core/   layer 2
+    execution/    ExecutionRecord, execute, run-command
+    groups/       model group choice and rotation on limits
+    usage/        usage totals and cost limits
     events/       in-process event bus
+    config/       the Core part of the config
     client.ts     FactoryClient, the only entry for plugins
-  sdlc/
-    workflow/     stages, gates, autonomy, approvals, policy
-    dispatch/     prompt building, checkout, guards, review, verify
-    knowledge/ autopilot/ evals/ stores/
-  interfaces/     mcp, cli, ui
+  ai-runtime-adapter/   layer 3
+    platforms/    one adapter per AI CLI: build command, parse output and usage
+    runtime/      Runtime interface and LocalRuntime: spawn, timer, kill tree
+    restrictions/ sandbox and deny rules, applied by the runtime
+  mcp/ cli/ ui/  interfaces
+  config/        settings
   shared/
 ```
+
+In the first version of this plan the layout was `src/core/` (with `adapters/`, `runtime/`, `restrictions/`, `routing/`, `store/`, `events/`, `client.ts`), `src/sdlc/` and `src/interfaces/`. Later steps (2.1 to 2.5) moved it to the layout above.
 
 ## Contract (first version)
 
@@ -86,34 +95,34 @@ Runtime { start(invocation, workspace, limits) -> RuntimeHandle,
 |---|---|---|
 | 0.1 | Add a test that scans imports under `src/` and fails on a cycle between the workflow, dispatch and knowledge folders. List today's known violations as a fixed allow-list in the test | The test runs in `npm test` and lists the 6 known violations |
 | 0.2 | Break each violation: move the shared function down to `shared/` or `stores/`, or pass it in as a parameter. Violations: `workflow/service` to `dispatch/verification-doc`; `workflow/hooks` to `dispatch/process`; `workflow/overlaps` to `dispatch/repo-instructions` and `knowledge/storage`; `dispatch/runner` to `workflow/hooks`; `dispatch/review-session` to `workflow/test-levels`; `dispatch/context` to `knowledge/index-block` | The allow-list is empty |
-| 0.3 | Create `src/core/` with the files that have no SDLC imports: `process.ts`, `work-clock.ts`, `copilot-trust.ts`, `e2e-run.ts`. Add a test that `src/core/` imports only `shared/` and itself | Boundary test passes. Imports updated |
+| 0.3 | Create the Core folder (then `src/core/`, now `src/ai-factory-core/` and `src/ai-runtime-adapter/runtime/`) with the files that have no SDLC imports: `process.ts`, `work-clock.ts`, `copilot-trust.ts`, `e2e-run.ts`. Add a test that Core imports only `shared/` and itself | Boundary test passes. Imports updated |
 
 ### Phase 1. Execution in Core
 
 | Step | Change | Done when |
 |---|---|---|
 | 1.1 | Define `ExecutionRecord` and an adapter from the existing `DispatchMeta`. Fields that are SDLC (task id, branch, skill and requirement version, kind) move into `metadata`. The store reads both the old and the new shape and writes the new shape | A test loads an old `meta.json` and a new one and both read the same |
-| 1.2 | Move `platforms.ts` into `core/adapters/` and `restrictions.ts` into `core/restrictions/`. Replace the request `mode` (`analysis`, `coding`, `verify`) with `permission` and keep a small mapping in the plugin. Tests keep using fake worker CLIs | Every platform test passes, and Core has no `analysis` or `coding` word |
+| 1.2 | Move `platforms.ts` into `core/adapters/` and `restrictions.ts` into `core/restrictions/` (now `ai-runtime-adapter/platforms/` and `ai-runtime-adapter/restrictions/`). Replace the request `mode` (`analysis`, `coding`, `verify`) with `permission` and keep a small mapping in the plugin. Tests keep using fake worker CLIs | Every platform test passes, and Core has no `analysis` or `coding` word |
 | 1.3 | Move usage and group rotation into Core (`stores/usage.ts`, `group-cursor.ts`, the platform and model choice in `dispatch/context.ts`). Add a generic `maxCostUsd` per request. The per-task budget stays in the plugin and is computed from Core's usage | A request over its cost limit is refused, and the refusal has a test |
 | 1.4 | Add the in-process event bus and the events `execution.queued`, `started`, `completed`, `failed`, `cancelled`. Hooks become a plugin subscriber, replacing the direct calls in the runner | Hooks still fire at the same moments, and a hook can still refuse a dispatch |
 | 1.5 | Split `runner.ts` in two. First, lift the SDLC parts out: git (`ensureBranch`, `resolveBase`), the per-kind `verify*` calls, the per-task budget check and the hook calls. Second, move spawn, timer, kill tree and lost-process detection behind a `Runtime` interface with `LocalRuntime` as the only implementation (`process.ts`, `work-clock.ts`, `copilot-trust.ts` and `e2e-run.ts` from 0.3 become its helpers). The execution service picks an adapter and a runtime and records the result. The plugin's pipeline wraps `submit` and runs the checks when `completed` arrives | Core has no git, no task id and no stage, and nothing outside `core/runtime/` calls `spawn`. A test runs the same adapter through a fake runtime. The old combined statuses (for example `read_only_violation`) are unchanged for the orchestrator |
 | 1.6 | Add `FactoryClient` and switch the plugin's dispatch layer to call it. The `dispatch_*` MCP tools keep their names and results | Existing dispatch tests pass unchanged. A new contract test runs the client against a fake worker |
 | 1.7 | Make the test dispatch (`startTestDispatch`) a generic "run a command" execution so Core also runs plain commands | The test-run tool works as before |
 
-### Phase 2. Move the SDLC code under `src/sdlc/`
+### Phase 2. Move the SDLC code under `src/plugins/sdlc/`
 
 | Step | Change | Done when |
 |---|---|---|
-| 2.1 | Move `workflow/`, `knowledge/`, `autopilot/`, `evals/` and the SDLC parts of `dispatch/` and `stores/` under `src/sdlc/`. Pure moves, no logic change, one folder per commit | Tests pass after each move |
+| 2.1 | Move `workflow/`, `knowledge/`, `autopilot/`, `evals/` and the SDLC parts of `dispatch/` and `stores/` under `src/sdlc/` (now `src/plugins/sdlc/`). Pure moves, no logic change, one folder per commit | Tests pass after each move |
 | 2.2 | Split `config.ts`: the Core part (platforms, models, groups, timeouts, budget, restrictions) and the plugin part (repos, branches, CI, per-repo settings). Keep one file for the user and a tool to read it as before | `docs/configuration.md` updated. Old config files still load |
-| 2.3 | Extend the boundary test: `src/core/` imports nothing from `src/sdlc/` or `src/interfaces/`, and `src/sdlc/` reaches Core only through `core/client.ts` and its exported types | The test passes and runs in `npm test` |
+| 2.3 | Extend the boundary test: `src/core/` imports nothing from `src/sdlc/` or `src/interfaces/`, and `src/sdlc/` reaches Core only through `core/client.ts` (now `src/ai-factory-core/` imports nothing from `src/plugins/sdlc/` or the interfaces, and the plugin reaches Core only through `ai-factory-core/client.ts`), and its exported types | The test passes and runs in `npm test` |
 | 2.4 | Update `docs/architecture.md`, the layer table in `AGENTS.md`, `docs/mcp-servers.md` (only if a name changed) and the skills in `.claude/skills/` that name paths | Docs match the code |
 
 ### Phase 3. Prove it with a second consumer
 
 | Step | Change | Done when |
 |---|---|---|
-| 3.1 | Write a very small second plugin in the tests (for example: summarise a folder, read-only) that uses only `FactoryClient`. It lives in `src/test/`, not in the product | It runs on a fake worker without importing anything from `src/sdlc/` |
+| 3.1 | Write a very small second plugin in the tests (for example: summarise a folder, read-only) that uses only `FactoryClient`. It lives in `src/test/`, not in the product | It runs on a fake worker without importing anything from `src/plugins/sdlc/` |
 | 3.2 | List what the second plugin needed that Core lacked (tasks, artifacts, approvals, a queue). Decide from that list whether Task Management and the guarded state machine move into Core | A short decision note is added to the vision doc |
 
 ### Phase 4. Later, each on its own need
@@ -132,7 +141,7 @@ Runtime { start(invocation, workspace, limits) -> RuntimeHandle,
 | Old `meta.json` files in `~/.ai-sdlc-orchestrator/dispatches/` stop loading | Step 1.1 reads both shapes. Tests use a temporary data dir with an old record |
 | A big move hides a logic change | Phase 2 moves are pure moves in separate commits. Logic changes happen only in Phase 1 |
 | Hooks fire in a different order or twice | Step 1.4 keeps the existing hook tests and adds one for order and for refusal |
-| Core grows SDLC words again | The boundary test (0.3, 2.3) and a search for `task`, `stage`, `branch` and `ticket` inside `src/core/` in the checklist |
+| Core grows SDLC words again | The boundary test (0.3, 2.3) and a search for `task`, `stage`, `branch` and `ticket` inside `src/ai-factory-core/` in the checklist |
 | The `verify` session needs a live handover that one-shot `submit` cannot give | It stays in the plugin and keeps using the runner directly until the `lease` request exists (Phase 4). The plan does not move it earlier |
 | The runtime interface is shaped only by the local case and does not fit containers | Keep it to start, cancel, status and output, with the workspace and limits passed in. The fake runtime test in 1.5 checks that no adapter reaches around it. Phase 4 adjusts it when the container runtime is real |
 | Windows path and process differences | Process helpers move as they are. Tests keep using `node:path` and fake `.mjs` workers |
@@ -143,10 +152,10 @@ The order is 0.1, 0.2, 0.3, then 1.1 to 1.7, then Phase 2, then Phase 3. Phase 0
 
 ## Definition of done for the migration
 
-- `src/core/` has no import from `src/sdlc/` or `src/interfaces/`, and a test proves it.
+- `src/ai-factory-core/` has no import from `src/plugins/sdlc/` or the interfaces, and a test proves it.
 - The SDLC plugin starts every worker through `FactoryClient`.
-- Only `core/runtime/` starts a process, and adapters never do.
-- `grep` for `task_id`, `stage`, `branch`, `skill_version` in `src/core/` finds nothing.
+- Only `ai-runtime-adapter/runtime/` starts a process, and adapters never do.
+- `grep` for `task_id`, `stage`, `branch`, `skill_version` in `src/ai-factory-core/` finds nothing.
 - All existing tests and `evals check` pass. No user-visible change in the tools, CLI, dashboard or stored data.
 - A second plugin in the tests runs against Core without touching SDLC code.
 - `docs/architecture.md` and `AGENTS.md` describe the new layout.

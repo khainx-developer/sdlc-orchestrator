@@ -1,6 +1,6 @@
 ---
 name: add-platform
-description: Add or change a built-in AI platform (a worker CLI) in this repo's core layer.
+description: Add or change a built-in AI platform (a worker CLI) in this repo's adapter layer.
 ---
 # add-platform
 
