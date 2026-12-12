@@ -10,8 +10,8 @@ process.env.SDLC_CONFIG = join(dir, "config.json");
 writeFileSync(process.env.SDLC_CONFIG, JSON.stringify({ default_platform: "x" }));
 
 const { findOverlaps, sim, wordSet } = await import("../sdlc/workflow/overlaps.js");
-const { writeKnowledgeDocument } = await import("../stores/knowledge-storage.js");
-const L = await import("../stores/learnings.js");
+const { writeKnowledgeDocument } = await import("../sdlc/stores/knowledge-storage.js");
+const L = await import("../sdlc/stores/learnings.js");
 
 const repo = join(dir, "shop");
 mkdirSync(repo, { recursive: true });

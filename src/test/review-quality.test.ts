@@ -14,8 +14,8 @@ writeCfg();
 
 const { extractAcceptanceCriteria, changedSymbols, relatedFiles, branchDiff, reviewInstructions } = await import("../sdlc/dispatch/review.js");
 const { runPrecheck, detectLintCommand, detectTypecheckCommand } = await import("../sdlc/dispatch/precheck.js");
-const { parseVerdict, recordReviewStarted, recordHumanDecision, reviewStats, formatStats } = await import("../stores/review-outcomes.js");
-const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
+const { parseVerdict, recordReviewStarted, recordHumanDecision, reviewStats, formatStats } = await import("../sdlc/stores/review-outcomes.js");
+const { dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
 const { Workflow } = await import("../sdlc/workflow/service.js");
 
 

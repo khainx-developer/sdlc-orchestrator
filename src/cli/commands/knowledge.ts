@@ -3,7 +3,7 @@ import { optionOf } from "../args.js";
 import { extractClaims, formatClaims, parseVerdicts, summariseVerdicts, formatVerdictReport, repairBlock } from "../../sdlc/knowledge/claims.js";
 import { checkModule, formatModuleReport } from "../../sdlc/knowledge/module-check.js";
 import { checkFreshness, formatFreshness } from "../../shared/knowledge-freshness.js";
-import { listKnowledgeDocuments, readKnowledgeDocument } from "../../stores/knowledge-storage.js";
+import { listKnowledgeDocuments, readKnowledgeDocument } from "../../sdlc/stores/knowledge-storage.js";
 
 export function knowledgeCommand(argv: string[]): void {
   const oi = (n: string) => optionOf(argv, n);

@@ -8,7 +8,7 @@ process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-bug-"));
 const { Workflow } = await import("../sdlc/workflow/service.js");
 const { bugFixGuard } = await import("../sdlc/workflow/bug.js");
 const { FeatureOffError } = await import("../sdlc/workflow/features.js");
-const { metaFile, dispatchDir } = await import("../stores/dispatch-store.js");
+const { metaFile, dispatchDir } = await import("../sdlc/stores/dispatch-store.js");
 
 const ROOT = "D:/work/BugRepo";
 const cfgFile = join(process.env.SDLC_DATA_DIR!, "config.json");

@@ -1,7 +1,7 @@
 import { redactSettings, type repoSettings } from "../../config/config.js";
 import { redactForRepo, scanFilesForSecrets } from "../../config/redact.js";
 import { runE2eCommand } from "../../core/e2e-run.js";
-import type { DispatchMeta } from "../../stores/dispatch-store.js";
+import type { DispatchMeta } from "../stores/dispatch-store.js";
 import { changedFiles, porcelainAll } from "./git.js";
 import { fingerprintFile, hashFiles, touchedSince, snapshotFrozen } from "./guards.js";
 import { verifyAnalysis, codingResult, verifyCoding, verifyTestAuthoring, verifyE2e } from "./verify.js";

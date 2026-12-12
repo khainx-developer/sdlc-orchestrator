@@ -26,7 +26,7 @@ execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q"
 
 const { PLATFORMS } = await import("../core/adapters/platforms.js");
 const { startAgentDispatch, getDispatch } = await import("../sdlc/dispatch/runner.js");
-const { usageSummary, estimateTokens, formatRow } = await import("../stores/usage.js");
+const { usageSummary, estimateTokens, formatRow } = await import("../sdlc/stores/usage.js");
 const { checkArtifact } = await import("../sdlc/evals/checks.js");
 const { loadCases, goldenFor, checkGoldens, runCase, runEvals } = await import("../sdlc/evals/run.js");
 

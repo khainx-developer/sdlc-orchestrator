@@ -1,4 +1,4 @@
-import { loadConfig, projectConfig, type BudgetConfig } from "../config/config.js";
+import { loadConfig, projectConfig, type BudgetConfig } from "../../config/config.js";
 import { usageSummary } from "./usage.js";
 import type { DispatchUsage } from "./dispatch-store.js";
 

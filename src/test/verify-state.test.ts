@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DispatchStatus } from "../stores/dispatch-store.js";
+import type { DispatchStatus } from "../sdlc/stores/dispatch-store.js";
 
 const dir = mkdtempSync(join(tmpdir(), "sdlc-vst-"));
 process.env.SDLC_DATA_DIR = dir;
 
-const { isRunning } = await import("../stores/dispatch-store.js");
+const { isRunning } = await import("../sdlc/stores/dispatch-store.js");
 const {
   effectiveStatus,
   expiredDeadline,
@@ -16,11 +16,11 @@ const {
   profileDir,
   updateVerifyState,
   readVerifyState,
-} = await import("../stores/verify-state.js");
+} = await import("../sdlc/stores/verify-state.js");
 const { repoKey } = await import("../shared/paths.js");
 const { worktreePath } = await import("../sdlc/dispatch/checkout.js");
-const { usageSummary } = await import("../stores/usage.js");
-const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
+const { usageSummary } = await import("../sdlc/stores/usage.js");
+const { dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
 
 const repo = join(dir, "my-api");
 mkdirSync(repo, { recursive: true });

@@ -223,7 +223,7 @@ test("repo instructions: children share one size budget, labelled by path under 
 });
 
 test("completedArtifact hands a finished analysis document to the workflow server, and refuses everything else", async () => {
-  const { completedArtifact } = await import("../stores/dispatch-store.js");
+  const { completedArtifact } = await import("../sdlc/stores/dispatch-store.js");
   writeCfg("none");
   const ok = await wait((await startAgentDispatch({ kind: "analysis", task_id: "t9", platformId: "fake", skill_version: "requirement-analysis@abc12345", req: { projectRoot: repo, extraReadRoots: [], prompt: "READ-ONLY please" } })).dispatch_id);
   const got = completedArtifact("t9", ok.dispatch_id, "plan");
@@ -291,7 +291,7 @@ test("test-first: test-authoring freezes the tests it wrote; stubs outside test_
   assert.equal(t.kind, "test-authoring");
   assert.deepEqual(t.frozen_files, ["tests/a.test.js"]);
   assert.deepEqual(t.scope_violation, ["stub.js"]);
-  const { frozenFilesFrom } = await import("../stores/dispatch-store.js");
+  const { frozenFilesFrom } = await import("../sdlc/stores/dispatch-store.js");
   assert.deepEqual(frozenFilesFrom("g", t.dispatch_id), ["tests/a.test.js"]);
   assert.throws(() => frozenFilesFrom("other", t.dispatch_id), /belongs to task/);
 });
@@ -302,7 +302,7 @@ test("test-first: a session that writes no tests fails visibly", async () => {
     req: { projectRoot: repo, extraReadRoots: [], prompt: "write the tests" } })).dispatch_id);
   assert.equal(t.status, "failed");
   assert.match(t.error!, /wrote no test files/);
-  const { frozenFilesFrom } = await import("../stores/dispatch-store.js");
+  const { frozenFilesFrom } = await import("../sdlc/stores/dispatch-store.js");
   assert.throws(() => frozenFilesFrom("g", t.dispatch_id), /is failed/);
 });
 
@@ -385,7 +385,7 @@ test("cancel_dispatch kills a hung session, records why, and the stage can be re
 });
 
 test("pruneDispatches removes only old finished dispatches; dry run deletes nothing; in-flight are kept", async () => {
-  const { pruneDispatches, dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
+  const { pruneDispatches, dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
   const mk = (id: string, status: string, finishedDaysAgo?: number) => {
     mkdirSync(dispatchDir(id), { recursive: true });
     const finished_at = finishedDaysAgo === undefined ? undefined : new Date(Date.now() - finishedDaysAgo * 86_400_000).toISOString();
@@ -432,7 +432,7 @@ test("verify: analysis, coding result and test-authoring checks work on their ow
 
 test("a dispatch whose pid was reused by another process is reported lost, and cancel does not kill the stranger", async () => {
   const { processStartTime, checkProcess } = await import("../core/process.js");
-  const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
+  const { dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
   const { spawn } = await import("node:child_process");
   const stranger = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { stdio: "ignore" });
   try {

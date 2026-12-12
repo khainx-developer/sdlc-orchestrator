@@ -86,7 +86,7 @@ test("cancel stops a running execution and returns its record; the request's tim
 });
 
 test("a request over its cost limit is refused by submit", async () => {
-  const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
+  const { dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
   mkdirSync(dispatchDir("d_c0570002"), { recursive: true });
   writeFileSync(metaFile("d_c0570002"), JSON.stringify({
     dispatch_id: "d_c0570002", kind: "analysis", task_id: "T-cost", platform: "claude", project_root: repo, status: "completed",

@@ -1,4 +1,4 @@
-import { isExecutionRecord, type ExecutionRecord, type ExecutionStatus } from "../core/execution/record.js";
+import { isExecutionRecord, type ExecutionRecord, type ExecutionStatus } from "../../core/execution/record.js";
 import type { DispatchMeta, DispatchStatus } from "./dispatch-store.js";
 
 export const PLUGIN_ID = "sdlc";

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { normRoot } from "../../shared/paths.js";
 import { redactForRepo, redactSecrets } from "../../config/redact.js";
-import { listKnowledgeDocuments, readKnowledgeDocument, writeKnowledgeDocument } from "../../stores/knowledge-storage.js";
+import { listKnowledgeDocuments, readKnowledgeDocument, writeKnowledgeDocument } from "../stores/knowledge-storage.js";
 import { requireFeature } from "./features.js";
 import { WorkflowError } from "../../shared/errors.js";
 import type { Workflow } from "./service.js";

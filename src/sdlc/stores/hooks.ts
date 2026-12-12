@@ -1,11 +1,11 @@
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BLOCKING_HOOK_EVENTS, loadConfig, projectConfig, type HookDef, type HookEvent } from "../config/config.js";
-import { redactSecrets } from "../config/redact.js";
-import { dataDir } from "../shared/paths.js";
-import { killTree } from "../core/process.js";
-import { WorkflowError } from "../shared/errors.js";
+import { BLOCKING_HOOK_EVENTS, loadConfig, projectConfig, type HookDef, type HookEvent } from "../../config/config.js";
+import { redactSecrets } from "../../config/redact.js";
+import { dataDir } from "../../shared/paths.js";
+import { killTree } from "../../core/process.js";
+import { WorkflowError } from "../../shared/errors.js";
 
 export class HookBlockedError extends WorkflowError {}
 

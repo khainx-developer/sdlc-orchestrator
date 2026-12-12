@@ -38,7 +38,7 @@ process.env.SDLC_CONFIG = cfgPath;
 writeCfg({ first: platform("first", "limit"), second: platform("second", "limit"), third: platform("third", "ok"), good: platform("good", "ok") });
 
 const { startAgentDispatch, getDispatch } = await import("../sdlc/dispatch/runner.js");
-const { readDispatchMeta, readDispatchRecord } = await import("../stores/dispatch-store.js");
+const { readDispatchMeta, readDispatchRecord } = await import("../sdlc/stores/dispatch-store.js");
 const { detectLimit } = await import("../core/adapters/platforms.js");
 const { memberPlan } = await import("../sdlc/dispatch/context.js");
 const ce = await import("../config/config-edit.js");
@@ -178,7 +178,7 @@ test("review group: independent members go first, a limit rotates only among ind
   g("checkout", "-q", "-b", "story/rv");
   writeFileSync(join(repo, "feature.js"), "export const a = 1;\n");
   g("add", "feature.js"); g("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "feature");
-  const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
+  const { dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
   mkdirSync(dispatchDir("d_00000abc"), { recursive: true });
   writeFileSync(metaFile("d_00000abc"), JSON.stringify({ dispatch_id: "d_00000abc", kind: "coding", task_id: "t-rv", platform: "claude", model: "same", project_root: rootKey, status: "completed", started_at: "2026-01-01T00:00:00Z", finished_at: "2026-01-01T00:01:00Z" }));
   const { startReview } = await import("../sdlc/dispatch/review-session.js");

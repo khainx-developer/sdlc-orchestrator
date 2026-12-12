@@ -5,8 +5,8 @@ import { basename, join } from "node:path";
 import { dataDir, normRoot } from "../../shared/paths.js";
 import { loadConfig, verifySettings } from "../../config/config.js";
 import { redactSecrets } from "../../config/redact.js";
-import { dispatchDir, isRunning, readDispatchMeta, type DispatchMeta } from "../../stores/dispatch-store.js";
-import { ensureProfileDir, evidenceDir, expiredDeadline, openHandover, profileDir, readVerifyState, updateVerifyState, verifyFile, type VerifyState } from "../../stores/verify-state.js";
+import { dispatchDir, isRunning, readDispatchMeta, type DispatchMeta } from "../stores/dispatch-store.js";
+import { ensureProfileDir, evidenceDir, expiredDeadline, openHandover, profileDir, readVerifyState, updateVerifyState, verifyFile, type VerifyState } from "../stores/verify-state.js";
 import { hashFiles, touchedSince } from "./guards.js";
 import { processStartTimeAsync } from "../../core/process.js";
 import { mcpClientPlatforms, resolvePlatform } from "../../core/adapters/platforms.js";
@@ -14,7 +14,7 @@ import { bundledSkillsDir, extractArtifact, loadSkill, verifyPrompt } from "./pr
 import { prepareWorkDir } from "./checkout.js";
 import { changedFiles, getDispatch, git, startAgentDispatch, stopStartCommand, type SessionControl, type SessionHooks } from "./runner.js";
 import { requireGitRepo } from "./target.js";
-import { checkVerification } from "../../stores/verification-doc.js";
+import { checkVerification } from "../stores/verification-doc.js";
 
 export type Actor = string;
 

@@ -1,6 +1,6 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
-import { redactSecrets } from "../config/redact.js";
+import { redactSecrets } from "../../config/redact.js";
 import type { Handover } from "./verify-state.js";
 
 export type Verdict = "met" | "not met" | "not verifiable";

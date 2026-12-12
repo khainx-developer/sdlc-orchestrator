@@ -1,4 +1,4 @@
-import { reviewStats, formatStats } from "../../stores/review-outcomes.js";
+import { reviewStats, formatStats } from "../../sdlc/stores/review-outcomes.js";
 import { optionOf } from "../args.js";
 
 export function reviewsCommand(argv: string[]): void {

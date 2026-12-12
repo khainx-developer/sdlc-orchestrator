@@ -9,7 +9,7 @@ process.env.SDLC_DATA_DIR = dir;
 process.env.SDLC_CONFIG = join(dir, "config.json");
 writeFileSync(process.env.SDLC_CONFIG, JSON.stringify({ default_platform: "x", projects: { "D:/work/Named": { slug: "named" } } }));
 
-const L = await import("../stores/learnings.js");
+const L = await import("../sdlc/stores/learnings.js");
 const { repoInstructionsText } = await import("../sdlc/dispatch/repo-instructions.js");
 const { analysisPrompt, codingPrompt } = await import("../sdlc/dispatch/prompt.js");
 const { Workflow } = await import("../sdlc/workflow/service.js");

@@ -14,7 +14,7 @@ function worker(clone: string, n: number): Promise<number> {
   const cfg = join(root, clone, "config.json");
   writeFileSync(cfg, JSON.stringify({ shared_dir: shared, projects: { "/work/api": { slug: "api" } } }));
   const code = `
-    const { writeLearning } = await import(${JSON.stringify(new URL("../stores/learnings.js", import.meta.url).href)});
+    const { writeLearning } = await import(${JSON.stringify(new URL("../sdlc/stores/learnings.js", import.meta.url).href)});
     const { updatePolicy, loadPolicy } = await import(${JSON.stringify(new URL("../sdlc/workflow/policy.js", import.meta.url).href)});
     for (let i = 0; i < ${n}; i++) {
       writeLearning("${clone} note " + i, "/work/api");

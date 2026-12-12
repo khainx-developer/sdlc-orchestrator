@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { readLearnings, writeLearning, removeLearning } from "../../stores/learnings.js";
-import { readPlaybook } from "../../stores/playbooks.js";
+import { readLearnings, writeLearning, removeLearning } from "../../sdlc/stores/learnings.js";
+import { readPlaybook } from "../../sdlc/stores/playbooks.js";
 import { CANDIDATE_ACTIONS, CANDIDATE_TARGETS } from "../../sdlc/workflow/candidates.js";
 import { findOverlaps } from "../../sdlc/workflow/overlaps.js";
 import { wf, run } from "./shared.js";

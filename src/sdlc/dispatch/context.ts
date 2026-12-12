@@ -1,7 +1,7 @@
 import { rotatedOrder } from "../../core/groups/rotation.js";
 import { loadConfig, knowledgeInPrompts, repoInstructionsMax, rolePlatform, roleGroup, roleModels, type ModelRole, type GroupMember, type ResolvedGroup } from "../../config/config.js";
-import { knowledgeIndex } from "../../stores/knowledge-index.js";
-import { learningsText } from "../../stores/learnings.js";
+import { knowledgeIndex } from "../stores/knowledge-index.js";
+import { learningsText } from "../stores/learnings.js";
 import { repoInstructionsText, loadsItself } from "./repo-instructions.js";
 import { projectRepos } from "./target.js";
 

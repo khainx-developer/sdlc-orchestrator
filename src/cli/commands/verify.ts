@@ -1,4 +1,4 @@
-import { readVerifyState, openHandover } from "../../stores/verify-state.js";
+import { readVerifyState, openHandover } from "../../sdlc/stores/verify-state.js";
 import { redactSecrets } from "../../config/redact.js";
 import { clearProfile, pauseVerify, resumeVerify, runningVerifySessions, signalHandoverDone } from "../../sdlc/dispatch/verify-session.js";
 import { getDispatch } from "../../sdlc/dispatch/runner.js";

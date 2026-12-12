@@ -1,5 +1,5 @@
 import { basename, normalize } from "node:path";
-import { listKnowledgeDocuments, readKnowledgeDocument, writeKnowledgeDocument } from "../../stores/knowledge-storage.js";
+import { listKnowledgeDocuments, readKnowledgeDocument, writeKnowledgeDocument } from "../stores/knowledge-storage.js";
 import { parseHeader, checkFreshness } from "../../shared/knowledge-freshness.js";
 
 export const INDEX_PATH = "_index.md";

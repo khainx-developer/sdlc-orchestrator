@@ -50,11 +50,11 @@ const { prepareCheckout } = await import("../sdlc/dispatch/checkout.js");
 const { accessFor } = await import("../sdlc/dispatch/session-mode.js");
 const { PLATFORMS, resolvePlatform, mcpClientPlatforms } = await import("../core/adapters/platforms.js");
 const { verifyPrompt } = await import("../sdlc/dispatch/prompt.js");
-const { dispatchDir, metaFile, isRunning, readDispatchMeta } = await import("../stores/dispatch-store.js");
-const { updateVerifyState, readVerifyState, openHandover } = await import("../stores/verify-state.js");
+const { dispatchDir, metaFile, isRunning, readDispatchMeta } = await import("../sdlc/stores/dispatch-store.js");
+const { updateVerifyState, readVerifyState, openHandover } = await import("../sdlc/stores/verify-state.js");
 
 type Hooks = import("../sdlc/dispatch/runner.js").SessionHooks;
-type Meta = import("../stores/dispatch-store.js").DispatchMeta;
+type Meta = import("../sdlc/stores/dispatch-store.js").DispatchMeta;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const live: ChildProcess[] = [];

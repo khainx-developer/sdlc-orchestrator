@@ -1,7 +1,7 @@
 import { dependencyChanges } from "./security.js";
 import { coverageLines } from "../../shared/test-levels.js";
 import { projectConfig, repoSettings, roleModel, roleGroup, featureState, } from "../../config/config.js";
-import { recordReviewStarted } from "../../stores/review-outcomes.js";
+import { recordReviewStarted } from "../stores/review-outcomes.js";
 import { branchDiff, chooseReviewer, type ReviewChoice, reviewInstructions, relatedFiles, extractAcceptanceCriteria } from "./review.js";
 import { runPrecheck } from "./precheck.js";
 import { analysisPrompt, loadSkill, bundledSkillsDir } from "./prompt.js";

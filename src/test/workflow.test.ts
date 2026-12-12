@@ -366,7 +366,7 @@ test("change log: small changes are logged, shown in task state, folded later, a
   assert.equal(wf.db.prepare("SELECT COUNT(*) AS n FROM change_requests WHERE task_id=?").get(t.task_id)?.n, 0);
 });
 
-const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
+const { dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
 const { mkdirSync, writeFileSync, readFileSync } = await import("node:fs");
 const { dataDir } = await import("../shared/paths.js");
 function fakeTriage(id: string, artifact: string | undefined, o: Record<string, unknown> = {}) {
@@ -426,7 +426,7 @@ test("triage dispatch: an unusable dispatch is refused with a way forward", () =
 });
 
 {
-  const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
+  const { dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
   const { mkdirSync, writeFileSync } = await import("node:fs");
   const seedReview = (id: string, task_id: string, verdict: "approve" | "changes-requested", findings = "") =>
     { mkdirSync(dispatchDir(id), { recursive: true });

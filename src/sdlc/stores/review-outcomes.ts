@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { dataDir, normRoot } from "../shared/paths.js";
+import { dataDir, normRoot } from "../../shared/paths.js";
 import { readDispatchMeta } from "./dispatch-store.js";
 
 export type Verdict = "approve" | "changes-requested";

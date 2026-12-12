@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { dataDir, repoKey } from "../shared/paths.js";
-import { writeFileAtomic, withFileLock } from "../shared/fs-safe.js";
+import { dataDir, repoKey } from "../../shared/paths.js";
+import { writeFileAtomic, withFileLock } from "../../shared/fs-safe.js";
 import { dispatchDir, type DispatchMeta, type DispatchStatus } from "./dispatch-store.js";
 
 export type HandoverOutcome = "open" | "done" | "timed_out" | "cancelled";

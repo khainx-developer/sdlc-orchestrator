@@ -118,7 +118,7 @@ test("the page script is valid JavaScript and holds no raw HTML insertion", asyn
 });
 
 test("cost view adds up finished sessions per task, marks estimates, and the task view carries the task's cost", async () => {
-  const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
+  const { dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
   const { mkdirSync, writeFileSync } = await import("node:fs");
   const put = (id: string, usage: object, extra: object = {}) => {
     mkdirSync(dispatchDir(id), { recursive: true });

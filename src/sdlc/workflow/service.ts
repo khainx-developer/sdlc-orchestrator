@@ -1,4 +1,4 @@
-import { checkHooks, fireHooks } from "../../stores/hooks.js";
+import { checkHooks, fireHooks } from "../stores/hooks.js";
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -11,7 +11,7 @@ import { evaluateChecks, ciFailureInstructions, redactCi, type CiCheckInput, typ
 import { loadPolicy, policyVersion, type Policy } from "./policy.js";
 import { SCHEMA } from "./schema.js";
 import { WorkflowError, ConflictError } from "../../shared/errors.js";
-import { recordHumanDecision, parseVerdict } from "../../stores/review-outcomes.js";
+import { recordHumanDecision, parseVerdict } from "../stores/review-outcomes.js";
 import { redactSecrets } from "../../config/redact.js";
 import { Autonomy, AUTONOMOUS_PREFIX } from "./autonomy.js";
 import { Candidates } from "./candidates.js";
@@ -20,12 +20,12 @@ import { Bugs, type TaskKind } from "./bug.js";
 import { checkRequirement } from "./requirement-gate.js";
 import { checkTestLevels, type TestLevel } from "../../shared/test-levels.js";
 import { DbSchema } from "./db-schema.js";
-import { readDispatchMeta, completedArtifact } from "../../stores/dispatch-store.js";
-import { readVerifyState, evidenceDir } from "../../stores/verify-state.js";
+import { readDispatchMeta, completedArtifact } from "../stores/dispatch-store.js";
+import { readVerifyState, evidenceDir } from "../stores/verify-state.js";
 import { extractAcceptanceCriteria } from "../../shared/criteria.js";
-import { checkVerification } from "../../stores/verification-doc.js";
-import { usageSummary } from "../../stores/usage.js";
-import { budgetStatus } from "../../stores/budget.js";
+import { checkVerification } from "../stores/verification-doc.js";
+import { usageSummary } from "../stores/usage.js";
+import { budgetStatus } from "../stores/budget.js";
 import { routeFor, parseTriageAnalysis, type ComputedTriage, type TriageRules } from "./triage.js";
 import { parseOpenQuestions, renderGuidance, applyAnswers, addOpenQuestion, type Answer, type OpenQuestion } from "./questions.js";
 

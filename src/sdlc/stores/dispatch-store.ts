@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { dataDir } from "../shared/paths.js";
+import { dataDir } from "../../shared/paths.js";
 import { parseDispatchFile, toExecutionRecord } from "./dispatch-record.js";
 
 export const dispatchDir = (id: string) => join(dataDir(), "dispatches", id);

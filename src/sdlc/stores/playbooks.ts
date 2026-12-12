@@ -3,7 +3,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const bundledPlaybooksDir = join(here, "..", "..", "orchestrator-agent", "playbooks");
+export const bundledPlaybooksDir = join(here, "..", "..", "..", "orchestrator-agent", "playbooks");
 
 export function listPlaybooks(dir = bundledPlaybooksDir): string[] {
   return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)).sort() : [];

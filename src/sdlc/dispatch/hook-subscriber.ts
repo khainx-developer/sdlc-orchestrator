@@ -1,5 +1,5 @@
 import { executionEvents, type EventBus, type ExecutionEvent } from "../../core/events/bus.js";
-import { checkHooks, fireHooks } from "../../stores/hooks.js";
+import { checkHooks, fireHooks } from "../stores/hooks.js";
 
 const ctxOf = (e: ExecutionEvent) => ({
   project_root: String(e.metadata.project_root),
