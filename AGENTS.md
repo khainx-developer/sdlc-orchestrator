@@ -20,8 +20,8 @@ A control plane for AI-assisted delivery: two MCP servers (`workflow-state`, `di
 |---|---|
 | Interfaces (outside world only, no rules) | `src/mcp/workflow`, `src/mcp/dispatch`, `src/cli`, `src/ui` |
 | Domains | `src/workflow`, `src/dispatch`, `src/knowledge`, `src/autopilot`, `src/evals` |
-| Core (imports only `src/shared` and itself) | `src/core` |
 | Stores and settings | `src/stores`, `src/config` |
+| Core (imports only `src/shared` and itself) | `src/core` |
 | Shared | `src/shared` |
 
 Where a change goes ([docs/architecture.md](docs/architecture.md#code-layers)):
