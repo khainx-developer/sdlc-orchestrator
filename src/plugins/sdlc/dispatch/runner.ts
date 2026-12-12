@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { dispatchDir, writeDispatchRecord, readDispatchMeta, isRunning, type DispatchMeta, type RotationAttempt } from "../stores/dispatch-store.js";
+import { PLUGIN_ID } from "../stores/dispatch-record.js";
 import { readVerifyState, updateVerifyState, effectiveStatus, expiredDeadline, openHandover } from "../stores/verify-state.js";
 import { workClock, type WorkClock } from "../../../ai-runtime-adapter/runtime/work-clock.js";
 import { loadConfig, projectConfig, repoSettings, requireModel } from "../../../config/config.js";
@@ -97,7 +98,7 @@ installHookSubscriber();
 function dispatchEvent(name: ExecutionEvent["name"], a: StartArgs, meta: DispatchMeta | undefined, more: Partial<ExecutionEvent>): ExecutionEvent {
   return {
     name, executionId: meta?.dispatch_id, worker: { platform: meta?.platform ?? a.platformId, model: meta?.model ?? a.req.model },
-    metadata: { project_root: a.req.projectRoot, task_id: a.task_id, kind: a.kind }, ...more,
+    metadata: { ...a.requestMetadata, plugin_id: a.pluginId ?? PLUGIN_ID, project_root: a.req.projectRoot, task_id: a.task_id, kind: a.kind }, ...more,
   };
 }
 
@@ -277,7 +278,7 @@ export function cancelDispatch(requested: string, reason = "cancelled by user"):
   const id = m.dispatch_id;
   if (!isRunning(m.status)) return m;
   const live = running.get(id);
-  executionEvents.publish({ name: "execution.cancelled", executionId: id, worker: { platform: m.platform, model: m.model }, status: "cancelled", metadata: { project_root: m.project_root, task_id: m.task_id, kind: m.kind } });
+  executionEvents.publish({ name: "execution.cancelled", executionId: id, worker: { platform: m.platform, model: m.model }, status: "cancelled", metadata: { ...m.request_metadata, plugin_id: m.plugin_id ?? PLUGIN_ID, project_root: m.project_root, task_id: m.task_id, kind: m.kind } });
   if (live) { live.meta.error = reason; live.runtime.kill(live.pid); return getDispatch(m.dispatch_id); } // the close handler finishes the record
   const who = m.pid ? checkProcess(m.pid, m.pid_started_at) : "dead";
   if (who === "alive") killTree(m.pid);
