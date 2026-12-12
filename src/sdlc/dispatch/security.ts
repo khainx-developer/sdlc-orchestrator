@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { projectConfig } from "../config/config.js";
+import { projectConfig } from "../../config/config.js";
 
 const execFileP = promisify(execFile);
 const DISABLED = /^(none|off|false)$/i;

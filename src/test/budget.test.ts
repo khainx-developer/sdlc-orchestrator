@@ -19,7 +19,7 @@ mkdirSync(repo);
 execFileSync("git", ["init", "-q"], { cwd: repo });
 execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo });
 
-const { startAgentDispatch, getDispatch } = await import("../dispatch/runner.js");
+const { startAgentDispatch, getDispatch } = await import("../sdlc/dispatch/runner.js");
 const { budgetStatus, budgetFor } = await import("../stores/budget.js");
 const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
 

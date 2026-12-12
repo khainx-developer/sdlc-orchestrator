@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { childRepos } from "../config/config.js";
+import { childRepos } from "../../config/config.js";
 
 export function projectRepos(root: string): string[] {
   const kids = childRepos(root);

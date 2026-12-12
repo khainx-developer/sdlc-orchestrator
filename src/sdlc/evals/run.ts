@@ -6,9 +6,9 @@ import { randomUUID } from "node:crypto";
 import { dataDir } from "../../shared/paths.js";
 import { loadConfig } from "../../config/config.js";
 import type { DispatchUsage } from "../../stores/dispatch-store.js";
-import { analysisPrompt, loadSkill, bundledSkillsDir } from "../../dispatch/prompt.js";
-import { getDispatch } from "../../dispatch/runner.js";
-import { factoryClient } from "../../dispatch/factory-client.js";
+import { analysisPrompt, loadSkill, bundledSkillsDir } from "../dispatch/prompt.js";
+import { getDispatch } from "../dispatch/runner.js";
+import { factoryClient } from "../dispatch/factory-client.js";
 import { checkArtifact, type EvalCase } from "./checks.js";
 
 const here = dirname(fileURLToPath(import.meta.url));

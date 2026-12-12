@@ -2,9 +2,9 @@ import { existsSync, readdirSync, mkdirSync } from "node:fs";
 import { join, basename } from "node:path";
 import { createHash } from "node:crypto";
 import { execSync } from "node:child_process";
-import { dataDir, normRoot } from "../shared/paths.js";
-import { worktreeSettings } from "../config/config.js";
-import { isRunning } from "../stores/dispatch-store.js";
+import { dataDir, normRoot } from "../../shared/paths.js";
+import { worktreeSettings } from "../../config/config.js";
+import { isRunning } from "../../stores/dispatch-store.js";
 import { ensureBranch, getDispatch, git, resolveBase, changedFiles } from "./runner.js";
 
 function otherWriteSession(root: string, taskId: string, sameTask = false): { task_id: string; kind: string; dispatch_id: string } | null {

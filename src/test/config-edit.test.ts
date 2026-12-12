@@ -107,7 +107,7 @@ test("retry_model: a coding session after failed tests uses it, other roles and 
 
 test("nested roles: analysis: { platform, model } routes and picks the model; nested beats flat, repo beats global, null means the default platform", async () => {
   const { rolePlatform, modelFor, roleModels } = await import("../config/config.js");
-  const { pickPlatform } = await import("../dispatch/context.js");
+  const { pickPlatform } = await import("../sdlc/dispatch/context.js");
   const root = "D:/work/NestedRepo";
   writeFileSync(cfgPath, JSON.stringify({ default_platform: "cursor", platforms: { claude: {}, copilot: {}, cursor: {} }, projects: { [root]: {} } }));
   assert.equal(pickPlatform("analysis", root), "cursor", "nothing set: the default platform");

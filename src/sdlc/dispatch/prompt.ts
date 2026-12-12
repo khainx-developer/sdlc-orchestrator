@@ -4,7 +4,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const bundledSkillsDir = join(here, "..", "..", "orchestrator-agent", "skills");
+export const bundledSkillsDir = join(here, "..", "..", "..", "orchestrator-agent", "skills");
 
 export function loadSkill(name: string, skillsDir = bundledSkillsDir) {
   if (!/^[a-z0-9-]+$/.test(name)) throw new Error(`invalid skill name '${name}'`);

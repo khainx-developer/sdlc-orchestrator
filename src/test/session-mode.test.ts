@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accessFor, permissionFor } from "../dispatch/session-mode.js";
+import { accessFor, permissionFor } from "../sdlc/dispatch/session-mode.js";
 import { PLATFORMS } from "../core/adapters/platforms.js";
 
 const base = { prompt: "p", promptFile: "/p.md", projectRoot: "/r", extraReadRoots: [] as string[] };

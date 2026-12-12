@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { rolePlatform } from "../config/config.js";
-import { latestDispatch } from "../stores/dispatch-store.js";
+import { rolePlatform } from "../../config/config.js";
+import { latestDispatch } from "../../stores/dispatch-store.js";
 
 const execFileP = promisify(execFile);
 
@@ -47,7 +47,7 @@ export async function branchDiff(root: string, branch: string, base?: string): P
 }
 
 
-import { extractAcceptanceCriteria } from "../shared/criteria.js";
+import { extractAcceptanceCriteria } from "../../shared/criteria.js";
 export { extractAcceptanceCriteria };
 
 

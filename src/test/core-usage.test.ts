@@ -18,7 +18,7 @@ const repo = join(dir, "repo");
 mkdirSync(repo);
 execFileSync("git", ["init", "-q"], { cwd: repo });
 execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo });
-const { startAgentDispatch } = await import("../dispatch/runner.js");
+const { startAgentDispatch } = await import("../sdlc/dispatch/runner.js");
 const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
 
 const entry = (tags: Record<string, string>, cost?: number, at = 1000): UsageEntry => ({

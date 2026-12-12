@@ -1,7 +1,7 @@
 import { readVerifyState, openHandover } from "../../stores/verify-state.js";
 import { redactSecrets } from "../../config/redact.js";
-import { clearProfile, pauseVerify, resumeVerify, runningVerifySessions, signalHandoverDone } from "../../dispatch/verify-session.js";
-import { getDispatch } from "../../dispatch/runner.js";
+import { clearProfile, pauseVerify, resumeVerify, runningVerifySessions, signalHandoverDone } from "../../sdlc/dispatch/verify-session.js";
+import { getDispatch } from "../../sdlc/dispatch/runner.js";
 import { optionOf } from "../args.js";
 
 const USAGE = `usage: verify done <dispatch-id> [--note "<text>"]

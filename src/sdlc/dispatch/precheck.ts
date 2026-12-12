@@ -2,8 +2,8 @@ import { exec, execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { projectConfig, type ScopeCheck } from "../config/config.js";
-import { redactForRepo } from "../config/redact.js";
+import { projectConfig, type ScopeCheck } from "../../config/config.js";
+import { redactForRepo } from "../../config/redact.js";
 import { checkShapes, formatHits } from "./shape-check.js";
 import { detectAuditCommand, detectStaticCommand, foundDespiteExitZero, cannotRun } from "./security.js";
 

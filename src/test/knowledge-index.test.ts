@@ -10,7 +10,7 @@ process.env.SDLC_CONFIG = join(dataRoot, "config.json");
 
 const { writeKnowledgeDocument } = await import("../stores/knowledge-storage.js");
 const { knowledgeIndex } = await import("../stores/knowledge-index.js");
-const { analysisPrompt, codingPrompt, testAuthoringPrompt } = await import("../dispatch/prompt.js");
+const { analysisPrompt, codingPrompt, testAuthoringPrompt } = await import("../sdlc/dispatch/prompt.js");
 const { knowledgeInPrompts } = await import("../config/config.js");
 
 const repo = join(dataRoot, "shop");

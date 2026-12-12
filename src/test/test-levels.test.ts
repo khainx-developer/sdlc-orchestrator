@@ -8,7 +8,7 @@ process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-tl-"));
 const { Workflow } = await import("../sdlc/workflow/service.js");
 const { FeatureOffError } = await import("../sdlc/workflow/features.js");
 const { parseTestPlan, checkTestLevels, coverageLines } = await import("../shared/test-levels.js");
-const { reviewInstructions } = await import("../dispatch/review.js");
+const { reviewInstructions } = await import("../sdlc/dispatch/review.js");
 
 const ROOT = "D:/work/TlRepo";
 const cfgFile = join(process.env.SDLC_DATA_DIR!, "config.json");

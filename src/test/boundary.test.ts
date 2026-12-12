@@ -101,7 +101,7 @@ test("src/core has no SDLC words", () => {
 test("the scanner reports a cross-folder import and a core import of another layer", () => {
   const files = {
     [join("workflow", "a.ts")]: `import { x } from "../dispatch/b.js";`,
-    [join("dispatch", "b.ts")]: `const m = await import("../sdlc/knowledge/c.js");`,
+    [join("dispatch", "b.ts")]: `const m = await import("../knowledge/c.js");`,
     [join("knowledge", "c.ts")]: `import { y } from "../shared/d.js";`,
     [join("core", "e.ts")]: `import { z } from "../config/f.js";\nimport { w } from "./g.js";\nimport { v } from "../shared/h.js";`,
   };

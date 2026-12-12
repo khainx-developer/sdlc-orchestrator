@@ -18,7 +18,7 @@ const {
   readVerifyState,
 } = await import("../stores/verify-state.js");
 const { repoKey } = await import("../shared/paths.js");
-const { worktreePath } = await import("../dispatch/checkout.js");
+const { worktreePath } = await import("../sdlc/dispatch/checkout.js");
 const { usageSummary } = await import("../stores/usage.js");
 const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
 

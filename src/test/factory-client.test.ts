@@ -25,7 +25,7 @@ const repo = join(dir, "repo");
 mkdirSync(repo);
 execFileSync("git", ["init", "-q"], { cwd: repo });
 execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo });
-const { factoryClient } = await import("../dispatch/factory-client.js");
+const { factoryClient } = await import("../sdlc/dispatch/factory-client.js");
 
 const request = (key: string, extra: Partial<ExecutionRequest> = {}): ExecutionRequest => ({
   idempotencyKey: key, pluginId: "demo", prompt: "do the thing", workspace: { root: repo }, permission: "read-only", metadata: { label: "x" }, ...extra,

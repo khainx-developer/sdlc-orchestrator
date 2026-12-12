@@ -1,11 +1,11 @@
 import { dependencyChanges } from "./security.js";
-import { coverageLines } from "../shared/test-levels.js";
-import { projectConfig, repoSettings, roleModel, roleGroup, featureState, } from "../config/config.js";
-import { recordReviewStarted } from "../stores/review-outcomes.js";
+import { coverageLines } from "../../shared/test-levels.js";
+import { projectConfig, repoSettings, roleModel, roleGroup, featureState, } from "../../config/config.js";
+import { recordReviewStarted } from "../../stores/review-outcomes.js";
 import { branchDiff, chooseReviewer, type ReviewChoice, reviewInstructions, relatedFiles, extractAcceptanceCriteria } from "./review.js";
 import { runPrecheck } from "./precheck.js";
 import { analysisPrompt, loadSkill, bundledSkillsDir } from "./prompt.js";
-import { loadConfig } from "../config/config.js";
+import { loadConfig } from "../../config/config.js";
 import { existingWorktree } from "./checkout.js";
 import type { StartArgs } from "./runner.js";
 import { factoryClient } from "./factory-client.js";

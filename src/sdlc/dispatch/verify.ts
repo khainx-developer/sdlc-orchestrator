@@ -1,5 +1,5 @@
-import { repoSettings, worktreeSettings } from "../config/config.js";
-import type { DispatchMeta } from "../stores/dispatch-store.js";
+import { repoSettings, worktreeSettings } from "../../config/config.js";
+import type { DispatchMeta } from "../../stores/dispatch-store.js";
 import { isSparse, sparseList, inSparseSet, sparseDirs, widenSparse } from "./checkout.js";
 import { parseCodingResult, extractArtifact } from "./prompt.js";
 import { pathAllowed, outsideScope, frozenViolations } from "./guards.js";
