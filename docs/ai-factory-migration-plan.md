@@ -2,7 +2,7 @@
 
 Step-by-step plan to move from the current code to the target in [ai-factory-architecture-vision.md](../ai-factory-architecture-vision.md). Core is general-purpose. The SDLC logic becomes a plugin.
 
-**Status:** Phases 0, 1 and 2 are done. Phase 3 is done: step 3.1 (a second plugin in the tests) and step 3.2 (the decision note, section 18.3 of the vision document). Task Management and the guarded state machine stay in the SDLC plugin. Paths in the step table are the ones of the time; where a folder moved, the table says where it lives now.
+**Status:** Phases 0, 1 and 2 are done, with the leftovers of Phase 1 closed (issues #44 and #52): a Core entry point for the client, explicit request fields, one execution service in Core, no process spawn outside the runtime folder, groups and health in the client. Phase 3 is done: step 3.1 (a second plugin in the tests) and step 3.2 (the decision note, section 18.3 of the vision document). Task Management and the guarded state machine stay in the SDLC plugin. Paths in the step table are the ones of the time; where a folder moved, the table says where it lives now.
 
 ## Goal
 
@@ -130,7 +130,7 @@ Runtime { start(invocation, workspace, limits) -> RuntimeHandle,
 - Concurrency limits and a queue per worker (Scheduler).
 - Container runtime as a second `Runtime` implementation. The interface and `LocalRuntime` already exist from step 1.5. The container runtime must run the same adapters without changes to them.
 - Routing from evidence (the usage and review-outcome stores already hold some).
-- The `lease` request for interactive sessions such as verify, once the one-shot path is stable.
+- The `lease` request for interactive sessions such as verify. The one-shot path is stable; the open question is in vision 18.2 and waits for a second interactive consumer.
 - A local transport so Core can run as its own process.
 
 ## Risks and how the plan handles them

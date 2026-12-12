@@ -1358,14 +1358,14 @@ What it needed that Core lacked:
 |---|---|
 | Plugin id on events and usage | Needed. Fixed in 3.1, small: events carry `plugin_id` and the caller's metadata, usage entries carry a `plugin_id` tag |
 | A way to get a client | Needed. Fixed in issue #44 (client entry): `createFactoryClient()` in `ai-factory-core/client.ts` returns the client a plugin registered with `registerFactoryClient()`. The SDLC plugin registers its client once at startup (`src/bootstrap.ts`). With none registered, Core refuses |
-| Generic request fields | Needed. Fixed in issue #44 (generic fields). `kind` and `task_id` are explicit optional fields in the request metadata. Without them a request runs as kind `generic` with no task: it gets neither the analysis nor the coding checks, and its cost limit is scoped to the plugin. An unknown `kind` is refused. The execution service split (issue #44, item 1) is partly done: Core's `settleExecution` owns the completed or failed rule and takes the plugin's review as a callback. The process start, the clock and the record writes are still in `runner.ts` |
+| Generic request fields | Needed. Fixed in issue #44 (generic fields). `kind` and `task_id` are explicit optional fields in the request metadata. Without them a request runs as kind `generic` with no task: it gets neither the analysis nor the coding checks, and its cost limit is scoped to the plugin. An unknown `kind` is refused. The execution service split is done (issues #44 and #52): Core's `startExecution` owns the clock, the process start, the heartbeat, the finish fields and the completed or failed rule, and takes the plugin's checks as a review callback |
 | Tasks, artifacts, approvals | Not needed. The plugin used the idempotency key, the metadata and the `output` text |
 | A queue | Not needed. One run at a time was enough |
-| Health in `workers()`, `requirements.group` | Not needed. The plugin named a platform |
+| Health in `workers()`, `requirements.group` | Not needed by the plugin, but added anyway in issue #44 (item 3): a request can name a model group, and `workers()` reports whether each command is found |
 
 Decision. Task Management and the guarded state machine do **not** move into Core now. Nothing the second plugin did needed them. The evidence is weak in one way: a one-shot read-only plugin has no steps, no review and no human approval, so it cannot show that they are SDLC-only. Revisit when a plugin needs durable multi-step state or approvals. Do it then from that plugin's needs, not from the SDLC shape. Until then tasks, stages, gates and approvals stay in the SDLC plugin, as written in section 18.
 
-Next for Core, in order: the generic request fields and the execution service split (issue #44).
+Phase 1 and 3 leftovers are closed (issues #44 and #52). What is left is Phase 4 of the migration plan, each on its own need: a queue per worker, a container runtime, routing from evidence, the `lease` request (see 18.2) and a local transport. The SDLC verify session is the one worker start that still goes through the runner directly, for the `lease` reason.
 
 ------------------------------------------------------------------------
 
