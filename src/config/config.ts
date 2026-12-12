@@ -1,11 +1,11 @@
-import { readFileSync, existsSync } from "node:fs";
-import { join, resolve, isAbsolute } from "node:path";
+import { resolve, isAbsolute } from "node:path";
 import { dataDir, normRoot } from "../shared/paths.js";
 import { redactSecrets } from "./redact.js";
-import type { RestrictionsConfig } from "../core/restrictions/restrictions.js";
 import type { PlatformOverride } from "../core/adapters/platforms.js";
+import { DEFAULT_CORE_CONFIG, GROUP_STRATEGIES, normalizeGroup, readConfigFile, withCoreDefaults, type CoreConfig, type CoreProjectConfig, type GroupDef, type GroupMember, type GroupStrategy, type ResolvedGroup } from "../core/config/core-config.js";
 
-export type { PlatformOverride };
+export type { PlatformOverride, GroupDef, GroupMember, GroupStrategy, ResolvedGroup };
+export { GROUP_STRATEGIES, normalizeGroup };
 
 export type ScopeCheck = "off" | "warn" | "fail";
 
@@ -50,23 +50,6 @@ export interface RoleConfig {
   model_group?: string | null;
 }
 
-export interface GroupMember {
-  platform: string;
-  model?: string;
-}
-
-export const GROUP_STRATEGIES = ["sequence", "rotate"] as const;
-export type GroupStrategy = (typeof GROUP_STRATEGIES)[number];
-export type GroupDef = GroupMember[] | { strategy?: GroupStrategy; members: GroupMember[] };
-export interface ResolvedGroup { name: string; members: GroupMember[]; strategy: GroupStrategy }
-
-export function normalizeGroup(name: string, def: GroupDef | undefined): ResolvedGroup | undefined {
-  if (!def) return undefined;
-  const members = Array.isArray(def) ? def : def.members;
-  if (!members?.length) return undefined;
-  return { name, members, strategy: !Array.isArray(def) && def.strategy === "rotate" ? "rotate" : "sequence" };
-}
-
 export interface AutopilotConfig {
   platform?: string;
   agent?: string;
@@ -77,11 +60,10 @@ export interface AutopilotConfig {
   max_concurrent_turns?: number;
 }
 
-export interface OrchestratorConfig {
-  default_platform: string;
+export interface OrchestratorConfig extends CoreConfig {
   analysis_platform?: string;
   coding_platform?: string;
-  projects?: Record<string, { model?: string; branch_pattern?: string; slug?: string; analysis_platform?: string; coding_platform?: string; test_command?: string;
+  projects?: Record<string, CoreProjectConfig & { branch_pattern?: string; slug?: string; analysis_platform?: string; coding_platform?: string; test_command?: string;
     lint_command?: string;
     typecheck_command?: string;
     dependency_audit_command?: string;
@@ -92,8 +74,6 @@ export interface OrchestratorConfig {
     scope_allow?: string[];
     redact_secrets?: boolean;
     budget?: BudgetConfig;
-    restrictions?: RestrictionsConfig;
-    require_model?: boolean;
     repo_instructions_max_chars?: number;
     knowledge_in_prompts?: boolean;
     worktree?: boolean;
@@ -139,8 +119,6 @@ export interface OrchestratorConfig {
   redact_secrets?: boolean;
   redact_extra?: string[];
   budget?: BudgetConfig;
-  restrictions?: RestrictionsConfig;
-  require_model?: boolean;
   hooks?: HookDef[];
   features?: FeaturesConfig;
   triage?: RoleConfig;
@@ -157,19 +135,10 @@ export interface OrchestratorConfig {
   retry_model?: string;
   autopilot?: AutopilotConfig;
   shared_dir?: string;
-  platforms: Record<string, PlatformOverride>;
-  model_groups?: Record<string, GroupDef>;
-  dispatch_timeout_minutes: number;
-  dispatch_retention_days?: number;
   skills_dir?: string;
 }
 
-export const DEFAULT_CONFIG: OrchestratorConfig = {
-  default_platform: "claude",
-  platforms: {},
-  dispatch_timeout_minutes: 30,
-  dispatch_retention_days: 14,
-};
+export const DEFAULT_CONFIG: OrchestratorConfig = { ...DEFAULT_CORE_CONFIG };
 
 export function teamDir(): string {
   const s = loadConfig().shared_dir;
@@ -177,10 +146,8 @@ export function teamDir(): string {
 }
 
 export function loadConfig(): OrchestratorConfig {
-  const file = process.env.SDLC_CONFIG ?? join(dataDir(), "config.json");
-  if (!existsSync(file)) return DEFAULT_CONFIG;
-  const user = JSON.parse(readFileSync(file, "utf8"));
-  return { ...DEFAULT_CONFIG, ...user, platforms: { ...DEFAULT_CONFIG.platforms, ...(user.platforms ?? {}) } };
+  const user = readConfigFile();
+  return user ? withCoreDefaults(user) as OrchestratorConfig : DEFAULT_CONFIG;
 }
 
 type ProjectEntry = NonNullable<OrchestratorConfig["projects"]>[string];

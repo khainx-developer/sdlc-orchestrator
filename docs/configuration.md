@@ -14,6 +14,17 @@ Everything lives in `~/.ai-sdlc-orchestrator/` (override with `SDLC_DATA_DIR`):
 | `evidence/<task_id>/<dispatch_id>/` | Screenshots and traces a verify session saved as evidence. Binary files; they are not redacted |
 | `verify-profiles/<repo>/` | The saved browser profile of a repo for verify sessions. It may hold the developer's logins. The server creates the folder and never reads it. Delete it with `sdlc-orchestrator verify profile clear --repo <path>` |
 
+## One file, two readers
+
+`config.json` is still one file, and every old file loads as it is. In code it has two readers:
+
+| Reader | Keys |
+|---|---|
+| Core (`src/core/config/`) | `default_platform`, `platforms`, `model_groups`, `dispatch_timeout_minutes`, `dispatch_retention_days`, `restrictions`, `require_model`, and in a repo entry `model`, `restrictions`, `require_model` |
+| SDLC plugin (`src/config/config.ts`) | everything else: `projects` and its repo settings, branches, tickets, CI, the per-task `budget`, roles and their models, hooks, features, `autopilot`, `shared_dir` |
+
+The plugin reader returns the Core keys too, so the `get_config` tool and the `config` and `model` CLI commands show the same data as before. Core ignores keys it does not own, so a new plugin key never reaches it. The per-task `budget` stays with the plugin because it counts per task; Core only gets a cost limit on a request.
+
 ## Two stories from different branches
 
 Every task has a `base_branch`: the branch its work starts from and is reviewed against. You normally do not set it. Check out the branch you want, open the chat and say "start story A": the task records what is checked out (`dev`). Later switch to `release` and say "start story B": that one records `release`. To say it in words instead, "start story B based on `release`". If you left the checkout on a story branch, the next story takes that story's base, never the story branch itself. The orchestrator tells you which base it picked, and "base it on X" changes it before work starts.
