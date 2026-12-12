@@ -5,9 +5,9 @@ const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(
 const BUSY_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
 const RENAME_ATTEMPTS = 20;
 
-function renameWhenFree(from: string, to: string): void {
+export function renameWhenFree(from: string, to: string, rename: (from: string, to: string) => void = renameSync): void {
   for (let attempt = 1; ; attempt++) {
-    try { renameSync(from, to); return; } catch (e: any) {
+    try { rename(from, to); return; } catch (e: any) {
       if (!BUSY_CODES.has(e?.code) || attempt >= RENAME_ATTEMPTS) { rmSync(from, { force: true }); throw e; }
       sleep(10 + attempt * 10);
     }
