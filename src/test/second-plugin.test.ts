@@ -27,7 +27,9 @@ mkdirSync(folder);
 writeFileSync(join(folder, "a.txt"), "a");
 writeFileSync(join(folder, "b.txt"), "b");
 
-const { factoryClient } = await import("../plugins/sdlc/dispatch/factory-client.js");
+await import("../bootstrap.js");
+const { createFactoryClient } = await import("../ai-factory-core/client.js");
+const factoryClient = createFactoryClient();
 const { FolderSummaryPlugin, PLUGIN_ID } = await import("./second-plugin/folder-summary.js");
 const plugin = new FolderSummaryPlugin(factoryClient, "fake");
 
