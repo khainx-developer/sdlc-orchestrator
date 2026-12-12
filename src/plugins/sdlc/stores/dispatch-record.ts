@@ -1,4 +1,5 @@
-import { isExecutionRecord, type ExecutionRecord, type ExecutionStatus } from "../../../ai-factory-core/execution/record.js";
+import { isExecutionRecord } from "../../../ai-factory-core/client.js";
+import type { ExecutionRecord, ExecutionStatus } from "../../../ai-factory-core/execution/record.js";
 import type { DispatchMeta, DispatchStatus } from "./dispatch-store.js";
 
 export const PLUGIN_ID = "sdlc";

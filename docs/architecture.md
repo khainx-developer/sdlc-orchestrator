@@ -42,7 +42,7 @@ The source has three product layers, each a folder under [src/](../src/), and th
 
 | Product layer | Folder | What it is |
 |---|---|---|
-| 1. Plugins | [plugins/](../src/plugins/) | `plugins/sdlc/` is the SDLC plugin. A second plugin would be a sibling folder. A plugin reaches the factory only through `ai-factory-core/client.ts` and its types (27 older direct imports are pinned in `boundary.test.ts`). A plugin gets a client from `createFactoryClient()`; the SDLC plugin registers its own at startup through `src/bootstrap.ts`. |
+| 1. Plugins | [plugins/](../src/plugins/) | `plugins/sdlc/` is the SDLC plugin. A second plugin would be a sibling folder. A plugin reaches the factory only through `ai-factory-core/client.ts` and its types (`boundary.test.ts` pins no direct imports). A plugin gets a client from `createFactoryClient()`; the SDLC plugin registers its own at startup through `src/bootstrap.ts`. |
 | 2. AI Factory Core | [ai-factory-core/](../src/ai-factory-core/) | Runs workers for any plugin: the client, execution records, events, usage and cost limits, model groups, the Core part of the config. It imports only the adapter layer, `shared/` and itself. |
 | 3. AI runtime adapter | [ai-runtime-adapter/](../src/ai-runtime-adapter/) | How a worker is started and protected: platform adapters (one per AI CLI), the `Runtime` interface and `LocalRuntime`, process helpers, the Copilot trust file and the restriction rules. It imports only `shared/` and itself. |
 
@@ -79,7 +79,7 @@ The finer layering below is the SDLC plugin's own structure plus the interfaces.
 
 The domains and the SDLC stores are the SDLC plugin, and they live under [src/plugins/sdlc/](../src/plugins/sdlc/): `workflow/`, `dispatch/`, `knowledge/`, `autopilot/`, `evals/` and `stores/`. `ai-factory-core/`, `ai-runtime-adapter/`, `config/`, `shared/` and the interfaces (`mcp/`, `cli/`, `ui/`) stay beside it. In the diagram and the table, a folder name without a prefix means the folder of that name under `src/plugins/sdlc/`.
 
-`workflow/`, `dispatch/` and `knowledge/` do not import each other. Code two of them need lives in `stores/`, `shared/` or `ai-factory-core/`. `src/test/boundary.test.ts` fails on a new cross-import, on a Core import outside the adapter layer, `shared/` and itself, on the words analysis, coding, verify, task, stage or branch in `ai-factory-core/`, and on a `src/plugins/sdlc/` import of anything in `ai-factory-core/` other than `client.ts` or a type. Today 23 such imports are pinned in the test (the runner still uses the runtime, events and process helpers directly); the list may only shrink.
+`workflow/`, `dispatch/` and `knowledge/` do not import each other. Code two of them need lives in `stores/`, `shared/` or `ai-factory-core/`. `src/test/boundary.test.ts` fails on a new cross-import, on a Core import outside the adapter layer, `shared/` and itself, on the words analysis, coding, verify, task, stage or branch in `ai-factory-core/`, and on a `src/plugins/sdlc/` import of anything in `ai-factory-core/` other than `client.ts` or a type. No such import is pinned any more.
 
 Where a change goes: a new tool is a file in `mcp/` plus a method in a domain; a new rule is in a domain and is then reachable from the tool, the CLI and the tests alike; a new AI platform is one entry in `ai-runtime-adapter/platforms/platforms.ts` (and its id in `config/builtin-platforms.ts`).
 

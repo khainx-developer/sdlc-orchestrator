@@ -139,35 +139,7 @@ const KNOWN_PLUGIN_CHILD_PROCESS_IMPORTERS: string[] = [
   "workflow/service",
 ];
 
-const KNOWN_PLUGIN_BELOW_IMPORTS: string[] = [
-  "autopilot/agent -> ai-runtime-adapter/runtime/process",
-  "autopilot/agent -> ai-runtime-adapter/runtime/spawn",
-  "autopilot/runner-log -> ai-runtime-adapter/runtime/spawn",
-  "dispatch/context -> ai-factory-core/groups/rotation",
-  "dispatch/factory-client -> ai-runtime-adapter/platforms/platforms",
-  "dispatch/factory-client -> ai-factory-core/events/bus",
-  "dispatch/factory-client -> ai-factory-core/groups/resolve",
-  "dispatch/factory-client -> ai-runtime-adapter/runtime/process",
-  "dispatch/factory-client -> ai-factory-core/usage/usage",
-  "dispatch/hook-subscriber -> ai-factory-core/events/bus",
-  "dispatch/pipeline -> ai-factory-core/e2e-run",
-  "dispatch/repo-instructions -> ai-runtime-adapter/platforms/platforms",
-  "dispatch/runner -> ai-runtime-adapter/platforms/copilot-trust",
-  "dispatch/runner -> ai-runtime-adapter/platforms/platforms",
-  "dispatch/runner -> ai-runtime-adapter/runtime/local",
-  "dispatch/runner -> ai-runtime-adapter/runtime/process",
-  "dispatch/runner -> ai-factory-core/events/bus",
-  "dispatch/runner -> ai-factory-core/execution/service",
-  "dispatch/runner -> ai-factory-core/execution/run-command",
-  "dispatch/runner -> ai-factory-core/usage/usage",
-  "dispatch/verify-session -> ai-runtime-adapter/platforms/platforms",
-  "dispatch/verify-session -> ai-runtime-adapter/runtime/process",
-  "dispatch/verify-session -> ai-runtime-adapter/runtime/spawn",
-  "stores/dispatch-record -> ai-factory-core/execution/record",
-  "stores/hooks -> ai-runtime-adapter/runtime/spawn",
-  "stores/knowledge-storage -> ai-runtime-adapter/restrictions/restrictions",
-  "stores/usage -> ai-factory-core/usage/usage",
-];
+const KNOWN_PLUGIN_BELOW_IMPORTS: string[] = [];
 
 test("workflow, dispatch and knowledge do not import each other beyond the known list", () => {
   assert.deepEqual(peerViolations(load()), KNOWN_PEER_IMPORTS);
@@ -203,7 +175,7 @@ test("ai-factory-core and ai-runtime-adapter have no workflow words", () => {
   assert.deepEqual(wordViolations(load()), []);
 });
 
-test("a plugin reaches Core and the ai-runtime-adapter only through ai-factory-core/client and type imports, beyond the known list", () => {
+test("a plugin reaches Core and the ai-runtime-adapter only through ai-factory-core/client and type imports", () => {
   assert.deepEqual(pluginBelowImports(load()), [...KNOWN_PLUGIN_BELOW_IMPORTS].sort());
 });
 

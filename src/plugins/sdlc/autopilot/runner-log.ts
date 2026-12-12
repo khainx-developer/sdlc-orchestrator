@@ -2,7 +2,7 @@ import { mkdirSync, existsSync, readFileSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dataDir } from "../../../shared/paths.js";
-import { startBackground } from "../../../ai-runtime-adapter/runtime/spawn.js";
+import { startBackground } from "../../../ai-factory-core/client.js";
 
 export const runnerLogPath = (run_id: string) => join(dataDir(), "autopilot", `${run_id}.log`);
 

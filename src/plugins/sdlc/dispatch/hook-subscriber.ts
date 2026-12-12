@@ -1,4 +1,4 @@
-import { executionEvents, type EventBus, type ExecutionEvent } from "../../../ai-factory-core/events/bus.js";
+import { executionEvents, type EventBus, type ExecutionEvent } from "../../../ai-factory-core/client.js";
 import { checkHooks, fireHooks } from "../stores/hooks.js";
 
 const ctxOf = (e: ExecutionEvent) => ({
