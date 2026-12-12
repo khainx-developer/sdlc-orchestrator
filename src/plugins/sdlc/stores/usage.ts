@@ -2,6 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../../../shared/paths.js";
 import { readDispatchRecord, isRunning, type DispatchMeta, type DispatchUsage } from "./dispatch-store.js";
+import { PLUGIN_ID } from "./dispatch-record.js";
 import { executionUsage, summarizeUsage, estimateTokens, formatRow, type UsageEntry, type UsageRow } from "../../../ai-factory-core/usage/usage.js";
 
 export { estimateTokens, formatRow, type UsageRow };
@@ -25,7 +26,7 @@ export function usageEntries(): UsageEntry[] {
     let m: DispatchMeta;
     try { m = readDispatchRecord(id); } catch { continue; }
     if (m.kind === "test" || isRunning(m.status)) continue;
-    out.push({ at: Date.parse(m.finished_at ?? m.started_at) || 0, duration_ms: m.duration_ms, usage: m.usage, tags: { kind: m.kind, platform: m.platform, task_id: m.task_id } });
+    out.push({ at: Date.parse(m.finished_at ?? m.started_at) || 0, duration_ms: m.duration_ms, usage: m.usage, tags: { kind: m.kind, platform: m.platform, task_id: m.task_id, plugin_id: m.plugin_id ?? PLUGIN_ID } });
   }
   return out;
 }
