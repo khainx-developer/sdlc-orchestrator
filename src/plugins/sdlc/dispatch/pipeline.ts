@@ -43,6 +43,8 @@ export async function runChecks(c: CheckContext): Promise<void> {
     if (a.session) {
       try { await a.session.onFinish(meta, { code, text }); }
       catch (e: any) { meta.error = `verify finalize failed: ${String(e?.message ?? e)}`; }
+    } else if (a.kind === "generic") {
+      return;
     } else if (a.kind === "analysis") {
       const after = await porcelainAll(root, repos);
       Object.assign(meta, verifyAnalysis({ text, changed: after.filter((f) => fingerprintsBefore[f] !== fingerprintFile(root, f)) }));

@@ -34,7 +34,7 @@ export interface DispatchMeta {
   idempotency_key?: string;
   plugin_id?: string;
   request_metadata?: Record<string, unknown>;
-  kind: "analysis" | "coding" | "test-authoring" | "e2e" | "test" | "verify";
+  kind: "analysis" | "coding" | "test-authoring" | "e2e" | "test" | "verify" | "generic";
   task_id: string;
   platform: string;
   model?: string;
