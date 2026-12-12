@@ -8,6 +8,8 @@ import { requireGitRepo } from "../dispatch/target.js";
 import { factoryClient } from "../dispatch/factory-client.js";
 import { getDispatch, cancelDispatch, detectTestCommand, startTestDispatch } from "../dispatch/runner.js";
 import { dispatchesSince, allDispatches } from "../stores/dispatch-store.js";
+import { startedReviews } from "../stores/review-outcomes.js";
+import { startReview } from "../dispatch/review-session.js";
 import { Engine } from "./engine.js";
 import { ENGINE_SOURCE, type InputRef } from "./next-action.js";
 import type { ArtifactInfo, DispatchPort, DispatchView, GateInfo, PipelineInfo, TaskInfo, WorkflowPort } from "./ports.js";
@@ -43,6 +45,19 @@ function workflowPort(wf: Workflow): WorkflowPort {
     },
     changes: (task_id) => wf.listChanges(task_id).map((c) => ({ request: c.request, affects: c.affects ?? null })),
     testLevelsOn: (root) => featureState(root, "test_levels").on,
+    pendingReview(task_id, since) {
+      const handled = new Set(wf.reviewHistory(task_id).map((c) => c.review_dispatch_id));
+      return startedReviews(task_id).filter((r) => r.at >= since && !handled.has(r.dispatch_id)).at(-1)?.dispatch_id ?? null;
+    },
+    reviewFeedback(task_id, afterCoding) {
+      const last = wf.reviewHistory(task_id).at(-1);
+      if (last?.action !== "retry_coding" || (afterCoding && last.created_at <= afterCoding)) return null;
+      return `An independent code review of your change asked for changes. Fix every finding below, keep to the plan's scope, and do not weaken or delete tests.\n\nREVIEW FINDINGS TO FIX:\n${last.findings}`;
+    },
+    handleReview(task_id, review_dispatch_id) {
+      const r = wf.handleReviewResult(task_id, review_dispatch_id);
+      return { action: r.action, message: r.message };
+    },
     testsFirst: (root) => repoSettings(root).tests_first,
     setDispatch: (task_id, dispatch_id, status, target_files) => { wf.setDispatch(task_id, dispatch_id, status, target_files); },
     linkPr: (task_id, pr_number) => { wf.updateLinkedRefs(task_id, { pr_number }); },
@@ -90,6 +105,11 @@ const dispatchPort: DispatchPort = {
     const hits = allDispatches().filter((m) => m.task_id === task_id && m.kind === kind && m.started_at >= since && !m.rotated_from?.length && !m.superseded_by);
     hits.sort((x, y) => y.started_at.localeCompare(x.started_at));
     return hits[0] ? viewOf(getDispatch(hits[0].dispatch_id)) : null;
+  },
+  async startReview(a) {
+    const r = await startReview({ task_id: a.task_id, project_root: a.project_root, branch: a.branch, base_branch: a.base_branch ?? undefined, context: a.context });
+    if (r.status === "precheck_failed") return { started: false, report: `${(r as { report: string }).report}\n${(r as { next: string }).next}` };
+    return { started: true, dispatch_id: (r as { dispatch_id: string }).dispatch_id, platform: (r as { platform: string }).platform, report: "" };
   },
   async startCoding(a) {
     const r = await startCodingSession({

@@ -110,6 +110,13 @@ export interface CodingInput {
   retryCount: number;
 }
 
+export function reviewContext(requirement: PriorDocument | null, plan: PriorDocument | null): string {
+  return [
+    requirement ? `REQUIREMENT (v${requirement.version})\n${requirement.content.trim()}` : null,
+    plan ? `PLAN (v${plan.version})\n${plan.content.trim()}` : null,
+  ].filter(Boolean).join("\n\n") || "No requirement or plan document exists for this task; judge the change on its own merits.";
+}
+
 export function planScope(plan: string): string[] {
   const lines = plan.split(/\r?\n/);
   const at = lines.findIndex((l) => /^##\s+Files touched\s*$/i.test(l));

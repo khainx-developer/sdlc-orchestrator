@@ -115,7 +115,9 @@ The agent still talks to you, shows and records answers to open questions, waive
 | Tests passed | `transition` to review |
 | Tests failed | back to implementation, until `max_test_retries`; then to review with `needs_attention` |
 
-Tests-first, bug and refactor tasks, the independent AI review, browser and end-to-end verification, the CI gate and PR feedback are not driven by the engine yet; the agent keeps doing those with the stage tools.
+At review the engine handles a finished independent AI review with the server's own rule (`handle_review_result`: a verdict that asks for changes sends the task back to implementation, the findings go into the coding session, up to `review_retry_limit`). It starts a review only when asked (`start_review`, your say-so), never in an autonomous run, and it never moves a task to done: it reports what blocks done (the CI gate result the agent reads from GitHub, PR feedback, coordinated release).
+
+Tests-first, bug and refactor tasks, browser and end-to-end verification, the CI result itself and PR feedback are not driven by the engine yet; the agent keeps doing those with the stage tools.
 
 ### Test levels (option `test_levels`)
 

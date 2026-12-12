@@ -45,6 +45,13 @@ export interface WorkState {
   coding: CodingOutcome | null;
   tests: TestOutcome | null;
   failed_tests_output: string | null;
+  review_feedback: string | null;
+}
+
+export interface ReviewState {
+  pending: { dispatch_id: string; running: boolean } | null;
+  requested: boolean;
+  done_block: string | null;
 }
 
 export interface TaskState {
@@ -59,6 +66,7 @@ export interface TaskState {
   last_dispatch: LastDispatch | null;
   attempts: number;
   work: WorkState;
+  review: ReviewState;
   gates: {
     requirement: GateView;
     test_levels: GateView;
@@ -85,6 +93,8 @@ export type Action =
   | { kind: "await_human_approval"; stage: string }
   | { kind: "await_human_answer"; stage: string; questions: OpenQuestionView[] }
   | { kind: "run_tests" }
+  | { kind: "start_review" }
+  | { kind: "review_result"; dispatch_id: string }
   | { kind: "transition"; target: string; reason: string; needs_attention?: boolean }
   | { kind: "needs_judgment"; why: string }
   | { kind: "done"; why: string };
@@ -112,7 +122,7 @@ export function taskKind(kind: string, description: string | null): TaskKind {
 
 const judgment = (why: string): Action => ({ kind: "needs_judgment", why });
 
-const ENGINE_STAGES = ["implementation", "test"];
+const ENGINE_STAGES = ["implementation", "test", "review"];
 
 function tooManyAttempts(s: TaskState, p: EnginePolicy, feedback: string[]): Action | null {
   if (s.attempts < p.max_attempts) return null;
@@ -156,7 +166,7 @@ function implementationFlow(s: TaskState, p: EnginePolicy, a: Artifacts): Action
   if (c?.frozen_test_violation.length) return judgment(`the coding session edited a frozen test (${c.frozen_test_violation.slice(0, 3).join(", ")}); restore it or treat it as a wrong spec`);
   if (c?.spec_wrong) return judgment(`the coding session found the spec wrong: ${c.spec_issue ?? "(no detail)"}. Call report_spec_wrong`);
   if (c?.needs_clarification) return judgment(`the coding session needs an answer: ${c.question ?? "(no question given)"}`);
-  const failure = w.failed_tests_output ? [`the last test run failed:\n${w.failed_tests_output}`] : [];
+  const failure = [...(w.failed_tests_output ? [`the last test run failed:\n${w.failed_tests_output}`] : []), ...(w.review_feedback ? [w.review_feedback] : [])];
   if (!c) return dispatchCodingAction(s, p, a, failure, w.retry_count ? `fix after failed tests (retry ${w.retry_count})` : "no coding session yet");
   if (c.status === "failed" || c.success === false) return dispatchCodingAction(s, p, a, failure, `retry after a failed coding session${c.error ? `: ${c.error}` : ""}`);
   return { kind: "transition", target: "test", reason: `coding session ${c.dispatch_id} finished: ${c.summary ?? "done"}` };
@@ -181,13 +191,22 @@ function testFlow(s: TaskState): Action {
   return { kind: "transition", target: "implementation", reason: `tests failed (${t.dispatch_id}); retry ${w.retry_count + 1} of ${w.max_test_retries}` };
 }
 
+function reviewFlow(s: TaskState): Action {
+  const r = s.review;
+  if (r.pending) return r.pending.running ? { kind: "wait_dispatch", dispatch_id: r.pending.dispatch_id } : { kind: "review_result", dispatch_id: r.pending.dispatch_id };
+  if (r.requested && !s.autonomous) return { kind: "start_review" };
+  const why = r.done_block ? `moving to done is blocked: ${r.done_block}` : "nothing blocks done; the human says when it is done (the engine never moves a task to done)";
+  return judgment(`review: ${why}. The independent AI review is optional and costs a session: offer it, and advance with start_review only when the human accepts`);
+}
+
 export function nextAction(s: TaskState, p: EnginePolicy, a: Artifacts): Action {
   if (s.terminal) return { kind: "done", why: `the task is ${s.stage}` };
   if (s.parked_reason) return judgment(`the task is parked: ${s.parked_reason}`);
   const inPipeline = p.pipeline.includes(s.stage);
-  if (!inPipeline && !ENGINE_STAGES.includes(s.stage)) return judgment(`stage '${s.stage}' is outside the requirement, design, plan, implementation and test stages, which is all the engine drives so far; continue with the agent flow`);
+  if (!inPipeline && !ENGINE_STAGES.includes(s.stage)) return judgment(`stage '${s.stage}' is outside the requirement, design, plan, implementation, test and review stages, which is all the engine drives so far; continue with the agent flow`);
   if (s.kind === "investigation") return judgment("an investigation task has no pipeline: one read-only question is dispatched and answered by the agent");
   if (s.dispatch_status === "in-flight") return { kind: "wait_dispatch", dispatch_id: s.dispatch_id };
   if (inPipeline) return analysisFlow(s, p, a);
-  return s.stage === "implementation" ? implementationFlow(s, p, a) : testFlow(s);
+  if (s.stage === "implementation") return implementationFlow(s, p, a);
+  return s.stage === "test" ? testFlow(s) : reviewFlow(s);
 }

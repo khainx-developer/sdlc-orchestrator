@@ -28,7 +28,9 @@ if (!skill) {
 const good = "# Requirement: retry\\n\\n## Acceptance Criteria\\n1. a failing send is retried 3 times\\n2. a permanent failure returns false\\n\\n## Open Questions\\nNone.\\n";
 const weak = "# Requirement: retry\\n\\n## Acceptance Criteria\\n1. the page is fast\\n\\n## Open Questions\\nNone.\\n";
 const asking = good.replace("None.", "- **Q1.** Which tenant?\\n  - Why it matters: scope\\n  - Suggested default: all tenants");
+const review = behaviour === "changes" ? "## Verdict\\nchanges-requested\\n\\n## Findings\\n1. [major] src/send.ts: no retry\\n" : "## Verdict\\napprove\\n\\n## Findings\\nNone.\\n";
 const docs = {
+  "code-review": review,
   "requirement-analysis": behaviour === "weak-then-good" ? (prompt.includes("=== REVISION ===") ? good : weak) : behaviour === "questions" ? asking : good,
   "design-analysis": "# Design: retry\\n\\n## Chosen Approach\\nA queue.\\n",
   "plan-creation": "# Plan: retry\\n\\n## Steps\\n1. src/send.ts\\n\\n## Files touched\\n- src/\\n\\n## Test Plan\\n- retries 3 times\\n",
@@ -438,4 +440,72 @@ test("the engine refuses to code on a task that is not at implementation and nev
   assert.equal(light.stage, "implementation");
   const { startCodingSession } = await import("../plugins/sdlc/dispatch/coding-session.js");
   await assert.rejects(() => startCodingSession({ task_id: light.task_id, project_root: light.project_root, branch: "main", instructions: "x" }), /main\/master/);
+});
+
+function atReview() {
+  const t = atImplementation();
+  wf.transition(t.task_id, "test", "coded");
+  wf.transition(t.task_id, "review", "tests passed");
+  return t;
+}
+
+async function agentStartedReview(t: { task_id: string; project_root: string }) {
+  const { startAnalysisSession } = await import("../plugins/sdlc/dispatch/analysis-session.js");
+  const { recordReviewStarted } = await import("../plugins/sdlc/stores/review-outcomes.js");
+  const r = await startAnalysisSession({ task_id: t.task_id, project_root: t.project_root, skill: "code-review", instructions: "review it" });
+  recordReviewStarted({ task_id: t.task_id, dispatch_id: r.dispatch_id, project_root: t.project_root, platform: r.platform, independent: false });
+  await finish(r.dispatch_id);
+  return r.dispatch_id;
+}
+
+test("review: nothing runs unasked; the engine says what blocks done and never moves to done", async () => {
+  writeCfg("none");
+  const t = atReview();
+  const r = await engine.step(t.task_id);
+  assert.equal(r.outcome, "none");
+  assert.equal(r.action.kind, "needs_judgment");
+  assert.match(r.detail, /optional and costs a session/);
+  assert.equal(dispatchCount(t.task_id), 0);
+  assert.equal(wf.getTask(t.task_id).stage, "review");
+});
+
+test("start_review is refused as a blocked step when the branch has no changes to review", async () => {
+  writeCfg("none");
+  const t = atReview();
+  const r = await engine.step(t.task_id, { start_review: true });
+  assert.equal(r.action.kind, "start_review");
+  assert.equal(r.outcome, "blocked");
+  assert.match(r.detail, /review was refused/);
+  assert.equal(dispatchCount(t.task_id), 0);
+});
+
+test("a review that asks for changes sends the task back and the findings reach the coding session", async () => {
+  writeCfg("changes");
+  const t = atReview();
+  await agentStartedReview(t);
+  const handled = await engine.step(t.task_id);
+  assert.equal(handled.action.kind, "review_result");
+  assert.equal(handled.outcome, "reviewed");
+  assert.match(handled.detail, /^retry_coding/);
+  assert.equal(handled.stage_after, "implementation");
+  const code = await engine.step(t.task_id);
+  assert.equal(code.outcome, "dispatched", code.detail);
+  assert.match(promptOf(code.dispatch_id!), /REVIEW FINDINGS TO FIX:[\s\S]*src\/send\.ts: no retry/);
+  await finish(code.dispatch_id!);
+  const done = await engine.step(t.task_id);
+  assert.equal(done.outcome, "coded");
+  assert.equal(done.next?.kind, "transition");
+});
+
+test("an approving review is recorded and the task stays in review for the human", async () => {
+  writeCfg("none");
+  const t = atReview();
+  await agentStartedReview(t);
+  const handled = await engine.step(t.task_id);
+  assert.match(handled.detail, /^clean/);
+  assert.equal(wf.getTask(t.task_id).stage, "review");
+  assert.equal(handled.next?.kind, "needs_judgment");
+  assert.equal(wf.reviewHistory(t.task_id).length, 1);
+  const again = await engine.step(t.task_id);
+  assert.equal(again.action.kind, "needs_judgment");
 });

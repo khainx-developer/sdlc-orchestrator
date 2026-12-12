@@ -1,9 +1,9 @@
 import { redactForRepo } from "../../../config/redact.js";
 import { nextAction, taskKind, type Action, type Artifacts, type EnginePolicy, type InputRef, type TaskState } from "./next-action.js";
-import { BUILDERS, codingInstructions, planScope, type PriorDocument } from "./instructions.js";
+import { BUILDERS, codingInstructions, planScope, reviewContext, type PriorDocument } from "./instructions.js";
 import type { ArtifactInfo, DispatchPort, DispatchView, TaskInfo, WorkflowPort } from "./ports.js";
 
-export type Outcome = "planned" | "coded" | "tested" | "dispatched" | "waiting" | "recorded" | "dispatch_failed" | "transitioned" | "blocked" | "none";
+export type Outcome = "planned" | "reviewed" | "coded" | "tested" | "dispatched" | "waiting" | "recorded" | "dispatch_failed" | "transitioned" | "blocked" | "none";
 
 export interface StepResult {
   task_id: string;
@@ -19,6 +19,7 @@ export interface StepResult {
 }
 
 export interface StepOptions {
+  start_review?: boolean;
   wait_seconds?: number;
   dry_run?: boolean;
 }
@@ -38,7 +39,7 @@ const RUNNING = new Set(["in-flight", "waiting_for_developer", "paused"]);
 export class Engine {
   constructor(private wf: WorkflowPort, private dx: DispatchPort) {}
 
-  async observe(task_id: string): Promise<Observation> {
+  async observe(task_id: string, opts: StepOptions = {}): Promise<Observation> {
     const info = this.wf.task(task_id);
     const pipe = this.wf.pipeline();
     const policy: EnginePolicy = { pipeline: pipe.stages, after_pipeline: pipe.after, max_attempts: pipe.max_attempts };
@@ -55,7 +56,7 @@ export class Engine {
       kind: taskKind(info.kind, info.description), dispatch_id: info.dispatch_id, dispatch_status: info.dispatch_status,
       last_dispatch: last ? { dispatch_id: last.dispatch_id, status: last.status, error: last.error, read_only_violation: last.read_only_violation } : null,
       attempts: this.dx.attempts(task_id, info.stage, info.stage_entered_at),
-      work, gates: this.wf.gates(task_id),
+      work, gates: this.wf.gates(task_id), review: await this.reviewState(info, !!opts.start_review),
     };
     return { info, state, artifacts, policy, docs };
   }
@@ -64,14 +65,28 @@ export class Engine {
     const implementing = info.stage === "implementation";
     const coding = implementing ? await this.dx.latest(info.task_id, "coding", info.stage_entered_at) : null;
     const tests = info.stage === "test" ? await this.dx.latest(info.task_id, "test", info.stage_entered_at) : null;
+    const lastCoding = implementing ? await this.dx.latest(info.task_id, "coding", "") : null;
     const earlier = implementing && info.retry_count > 0 ? await this.dx.latest(info.task_id, "test", "") : null;
     return {
       branch: info.branch, branch_error: info.branch_error, retry_count: info.retry_count, max_test_retries,
       tests_first: this.wf.testsFirst(info.project_root), test_command: !!this.dx.testCommand(info.project_root),
       coding: coding ? { dispatch_id: coding.dispatch_id, status: coding.status, success: coding.facts.success, error: coding.error, summary: coding.facts.summary, spec_wrong: coding.facts.spec_wrong, spec_issue: coding.facts.spec_issue, needs_clarification: coding.facts.needs_clarification, question: coding.facts.question, frozen_test_violation: coding.facts.frozen_test_violation } : null,
       tests: tests ? { dispatch_id: tests.dispatch_id, status: tests.status, passed: tests.facts.passed, error: tests.status === "failed" && tests.facts.passed === null ? tests.error : null } : null,
+      review_feedback: implementing && !coding ? this.wf.reviewFeedback(info.task_id, lastCoding?.started_at ?? null) : null,
       failed_tests_output: earlier && earlier.facts.passed === false ? (earlier.facts.output_tail ?? "").slice(-TAIL) : null,
     };
+  }
+
+  private async reviewState(info: TaskInfo, requested: boolean): Promise<TaskState["review"]> {
+    if (info.stage !== "review") return { pending: null, requested, done_block: null };
+    const id = this.wf.pendingReview(info.task_id, info.stage_entered_at);
+    let pending: TaskState["review"]["pending"] = null;
+    if (id) {
+      let running = false;
+      try { running = RUNNING.has((await this.dx.view(id, 0)).status); } catch { running = false; }
+      pending = { dispatch_id: id, running };
+    }
+    return { pending, requested, done_block: this.wf.transitionBlock(info.task_id, "done") };
   }
 
   async next(task_id: string): Promise<Action> {
@@ -80,7 +95,7 @@ export class Engine {
   }
 
   async step(task_id: string, opts: StepOptions = {}): Promise<StepResult> {
-    const o = await this.observe(task_id);
+    const o = await this.observe(task_id, opts);
     const action = nextAction(o.state, o.policy, o.artifacts);
     const done = await this.perform(o, action, opts);
     const after = this.wf.task(task_id);
@@ -102,6 +117,8 @@ export class Engine {
       case "await_human_approval": return { outcome: "none", detail: `the ${action.stage} needs the human's approval (approve_stage); advance never approves a gate` };
       case "await_human_answer": return { outcome: "none", detail: `${action.questions.length} open question(s) in the ${action.stage} wait for an answer` };
       case "run_tests": return this.runTests(o);
+      case "start_review": return this.startReview(o);
+      case "review_result": return this.reviewResult(o, action.dispatch_id);
       case "needs_judgment": return { outcome: "none", detail: action.why };
       case "done": return { outcome: "none", detail: action.why };
     }
@@ -141,7 +158,7 @@ export class Engine {
     const target = plan ? planScope(plan.content) : [];
     const instructions = codingInstructions({
       task: { title: info.title, description: info.description, kind: o.state.kind, flags: info.flags },
-      requirement: doc("requirement"), plan, changes: this.wf.changes(info.task_id), failure: action.feedback[0] ?? null, retryCount: info.retry_count,
+      requirement: doc("requirement"), plan, changes: this.wf.changes(info.task_id), failure: action.feedback.join("\n\n") || null, retryCount: info.retry_count,
     });
     let started: { dispatch_id: string; platform: string };
     try {
@@ -157,6 +174,27 @@ export class Engine {
     }
     const overlaps = this.wf.overlaps(info.task_id, target).map((x) => `${x.task_id} also touches ${x.files.join(", ")} (${x.same_base ? "same base branch" : "a different base branch: the stories only meet if both are merged into one branch later"})`);
     return { outcome: "dispatched" as const, detail: `started a coding session on ${started.platform}, branch ${info.branch} (${action.why})`, dispatch_id: started.dispatch_id, warnings: overlaps };
+  }
+
+  private async startReview(o: Observation) {
+    const { info } = o;
+    const doc = (s: string): PriorDocument | null => (o.docs[s] ? { stage: s, version: o.docs[s].version, content: o.docs[s].content } : null);
+    try {
+      const r = await this.dx.startReview({ task_id: info.task_id, project_root: info.project_root, branch: info.branch!, base_branch: info.base_branch, context: reviewContext(doc("requirement"), doc("plan")) });
+      if (!r.started) return { outcome: "blocked" as const, detail: r.report };
+      return { outcome: "dispatched" as const, detail: `started the independent AI review on ${r.platform}`, dispatch_id: r.dispatch_id };
+    } catch (e: any) {
+      return { outcome: "blocked" as const, detail: `the review was refused: ${String(e?.message ?? e)}` };
+    }
+  }
+
+  private reviewResult(o: Observation, dispatch_id: string) {
+    try {
+      const r = this.wf.handleReview(o.info.task_id, dispatch_id);
+      return { outcome: "reviewed" as const, detail: `${r.action}: ${r.message}`, dispatch_id };
+    } catch (e: any) {
+      return { outcome: "blocked" as const, detail: `the review result could not be handled: ${String(e?.message ?? e)}`, dispatch_id };
+    }
   }
 
   private runTests(o: Observation) {
@@ -175,6 +213,7 @@ export class Engine {
     try { v = await this.dx.view(dispatch_id, Math.min(MAX_WAIT_SECONDS, Math.max(0, Math.floor(wait)))); }
     catch (e: any) { return { outcome: "blocked" as const, detail: `cannot read dispatch ${dispatch_id}: ${String(e?.message ?? e)}; if it is gone, fix the status with set_dispatch_status` }; }
     if (RUNNING.has(v.status)) return { outcome: "waiting" as const, detail: `dispatch ${v.dispatch_id} is ${v.status}`, dispatch_id: v.dispatch_id };
+    if (o.state.review.pending?.dispatch_id === dispatch_id) return { outcome: "reviewed" as const, detail: `the review ${v.dispatch_id} finished; advance again to handle its verdict`, dispatch_id: v.dispatch_id };
     if (v.kind === "coding" || v.kind === "test") return this.settleWork(info, v);
     const foreign = this.foreign(info, v);
     if (foreign) return { outcome: "blocked" as const, detail: foreign, dispatch_id: v.dispatch_id };

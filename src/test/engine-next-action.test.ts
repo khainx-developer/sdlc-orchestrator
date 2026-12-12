@@ -8,7 +8,7 @@ const clear = { state: "passed" as const, problems: [] as string[] };
 
 const work = (over: Partial<WorkState> = {}): WorkState => ({
   branch: "story/x", branch_error: null, retry_count: 0, max_test_retries: 3, tests_first: false, test_command: true,
-  coding: null, tests: null, failed_tests_output: null, ...over,
+  coding: null, tests: null, failed_tests_output: null, review_feedback: null, ...over,
 });
 const coded = (over: Partial<NonNullable<WorkState["coding"]>> = {}) => ({
   dispatch_id: "d_c", status: "completed" as const, success: true, error: null, summary: "edited", spec_wrong: false, spec_issue: null,
@@ -19,7 +19,7 @@ const ran = (passed: boolean | null, error: string | null = null) => ({ dispatch
 function state(over: Partial<TaskState> = {}): TaskState {
   return {
     task_id: "task_1", stage: "requirement", terminal: false, parked_reason: null, autonomous: false, kind: "feature",
-    dispatch_id: null, dispatch_status: null, last_dispatch: null, attempts: 0, work: work(),
+    dispatch_id: null, dispatch_status: null, last_dispatch: null, attempts: 0, work: work(), review: { pending: null, requested: false, done_block: null },
     gates: { requirement: clear, test_levels: { state: "off", problems: [] }, approval: { required: false, approved: false } },
     ...over,
   };
@@ -32,7 +32,7 @@ interface Row { name: string; state: Partial<TaskState>; artifacts: Artifacts; p
 const rows: Row[] = [
   { name: "a finished task is done", state: { stage: "done", terminal: true }, artifacts: {}, expect: { kind: "done" } },
   { name: "a parked task needs judgment, even with work waiting", state: { parked_reason: "no suggested answer" }, artifacts: {}, expect: { kind: "needs_judgment" }, match: /parked: no suggested answer/ },
-  { name: "a stage after test is not driven yet", state: { stage: "review" }, artifacts: { requirement: doc(), design: doc(), plan: doc() }, expect: { kind: "needs_judgment" }, match: /outside the requirement, design, plan, implementation and test stages/ },
+  { name: "a stage after review is not driven yet", state: { stage: "verification" }, artifacts: { requirement: doc(), design: doc(), plan: doc() }, expect: { kind: "needs_judgment" }, match: /outside the requirement, design, plan, implementation, test and review stages/ },
   { name: "a stage in the pipeline without a skill needs judgment", state: { stage: "triage" }, artifacts: {}, policy: { pipeline: ["triage"] }, expect: { kind: "needs_judgment" }, match: /no skill for stage 'triage'/ },
   { name: "an investigation task has no pipeline", state: { kind: "investigation" }, artifacts: {}, expect: { kind: "needs_judgment" }, match: /investigation/ },
   { name: "no requirement yet: dispatch the requirement skill with no inputs", state: {}, artifacts: {}, expect: { kind: "dispatch", stage: "requirement", skill: "requirement-analysis", inputs: [], feedback: [] } },
@@ -77,6 +77,13 @@ const rows: Row[] = [
   { name: "failing tests go back to implementation while retries remain", state: { stage: "test", work: work({ tests: ran(false), retry_count: 1 }) }, artifacts: {}, expect: { kind: "transition", target: "implementation" } },
   { name: "failing tests at max_test_retries go to review flagged for attention", state: { stage: "test", work: work({ tests: ran(false), retry_count: 3 }) }, artifacts: {}, expect: { kind: "transition", target: "review", needs_attention: true } },
   { name: "a test run that could not complete needs judgment", state: { stage: "test", work: work({ tests: ran(null, "could not start") }) }, artifacts: {}, expect: { kind: "needs_judgment" }, match: /could not start/ },
+  { name: "a review with nothing pending only offers the optional review", state: { stage: "review" }, artifacts: {}, expect: { kind: "needs_judgment" }, match: /nothing blocks done.*optional and costs a session/s },
+  { name: "a review blocked from done says why", state: { stage: "review", review: { pending: null, requested: false, done_block: "ci_gate is on: no CI result yet" } }, artifacts: {}, expect: { kind: "needs_judgment" }, match: /no CI result yet/ },
+  { name: "start_review starts the independent review", state: { stage: "review", review: { pending: null, requested: true, done_block: null } }, artifacts: {}, expect: { kind: "start_review" } },
+  { name: "start_review is ignored in an autonomous run", state: { stage: "review", autonomous: true, review: { pending: null, requested: true, done_block: null } }, artifacts: {}, expect: { kind: "needs_judgment" } },
+  { name: "a review still running is waited for", state: { stage: "review", review: { pending: { dispatch_id: "d_r", running: true }, requested: true, done_block: null } }, artifacts: {}, expect: { kind: "wait_dispatch", dispatch_id: "d_r" } },
+  { name: "a finished review is handled by the server", state: { stage: "review", review: { pending: { dispatch_id: "d_r", running: false }, requested: false, done_block: null } }, artifacts: {}, expect: { kind: "review_result", dispatch_id: "d_r" } },
+  { name: "findings of a review that asked for changes go into the coding session", state: { stage: "implementation", work: work({ review_feedback: "REVIEW FINDINGS TO FIX:\n1. no retry" }) }, artifacts: { plan: doc() }, expect: { kind: "dispatch", mode: "coding", feedback: ["REVIEW FINDINGS TO FIX:\n1. no retry"] } },
   { name: "a test run in flight is waited for", state: { stage: "test", dispatch_id: "d_t", dispatch_status: "in-flight" }, artifacts: {}, expect: { kind: "wait_dispatch", dispatch_id: "d_t" } },
 ];
 

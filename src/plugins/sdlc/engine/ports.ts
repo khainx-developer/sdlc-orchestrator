@@ -55,6 +55,9 @@ export interface WorkflowPort {
   linkPr(task_id: string, pr_number: number): void;
   overlaps(task_id: string, files: string[]): { task_id: string; same_base: boolean; files: string[] }[];
   recordArtifact(task_id: string, stage: string, content: string, input_refs: InputRef[], skill_version: string | undefined, platform: string): { version: number; path: string };
+  pendingReview(task_id: string, since: string): string | null;
+  reviewFeedback(task_id: string, afterCoding: string | null): string | null;
+  handleReview(task_id: string, review_dispatch_id: string): { action: string; message: string };
   transitionBlock(task_id: string, target: string): string | null;
   transition(task_id: string, target: string, reason: string, needs_attention: boolean): void;
 }
@@ -112,7 +115,16 @@ export interface CodingStart {
   retrying: boolean;
 }
 
+export interface ReviewStart {
+  task_id: string;
+  project_root: string;
+  branch: string;
+  base_branch: string | null;
+  context: string;
+}
+
 export interface DispatchPort {
+  startReview(a: ReviewStart): Promise<{ started: boolean; dispatch_id?: string; platform?: string; report: string }>;
   startCoding(a: CodingStart): Promise<{ dispatch_id: string; platform: string }>;
   startTests(task_id: string, project_root: string): { dispatch_id: string; command: string };
   testCommand(project_root: string): string | null;

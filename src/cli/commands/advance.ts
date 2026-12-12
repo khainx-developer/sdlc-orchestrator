@@ -11,7 +11,7 @@ function line(r: StepResult): string {
 
 export async function advanceCommand(a: string[]): Promise<void> {
   const ref = a.find((x, i) => !x.startsWith("--") && !(i > 0 && a[i - 1] === "--wait"));
-  if (!ref) { console.error("usage: advance <task_id|jira-key|pr#> [--follow] [--wait N] [--dry-run] [--json]"); process.exitCode = 1; return; }
+  if (!ref) { console.error("usage: advance <task_id|jira-key|pr#> [--follow] [--wait N] [--dry-run] [--review] [--json]"); process.exitCode = 1; return; }
   const wait = optionOf(a, "wait");
   if (wait !== undefined && (!Number.isInteger(Number(wait)) || Number(wait) < 0 || Number(wait) > 55)) { console.error("--wait must be a whole number from 0 to 55"); process.exitCode = 1; return; }
   const wf = new Workflow();
@@ -20,7 +20,7 @@ export async function advanceCommand(a: string[]): Promise<void> {
   const follow = a.includes("--follow") && !a.includes("--dry-run");
   const results: StepResult[] = [];
   for (;;) {
-    const r = await engine.step(task_id, { wait_seconds: wait === undefined ? (follow ? 30 : 0) : Number(wait), dry_run: a.includes("--dry-run") });
+    const r = await engine.step(task_id, { wait_seconds: wait === undefined ? (follow ? 30 : 0) : Number(wait), dry_run: a.includes("--dry-run"), start_review: a.includes("--review") });
     results.push(r);
     if (!a.includes("--json")) console.log(line(r));
     const stopped = r.outcome === "blocked" || r.outcome === "none" || r.outcome === "planned" || !r.next || HUMAN.has(r.next.kind);
