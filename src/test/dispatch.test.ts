@@ -474,3 +474,16 @@ test("a running dispatch records its process start time", async () => {
   cancelDispatch(m.dispatch_id, "done");
   await wait(m.dispatch_id);
 });
+
+test("a test dispatch whose child exited before its result was saved is not reported as lost", async () => {
+  const { startTestDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
+  const m = startTestDispatch("g", repo, 'node -e "console.error(\'AssertionError: expected 1 to equal 2\'); process.exit(1)"', true);
+  const until = Date.now() + 1500;
+  while (Date.now() < until) {}
+  const early = getDispatch(m.dispatch_id);
+  assert.equal(early.status, "in-flight", "an unfinished dispatch of this process is still running");
+  const done = await wait(m.dispatch_id);
+  assert.equal(done.status, "failed");
+  assert.equal(done.verdict, "red");
+  assert.equal(done.error, undefined);
+});

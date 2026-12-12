@@ -279,6 +279,7 @@ export function startTestDispatch(task_id: string, root: string, command: string
   const run = runCommand(localRuntime, { command, cwd: workDir ?? root });
   meta.pid = run.pid;
   save(meta);
+  running.set(id, { meta, pid: run.pid, runtime: localRuntime });
   void run.done.then((r) => {
     meta.finished_at = new Date().toISOString();
     meta.duration_ms = Date.parse(meta.finished_at) - Date.parse(meta.started_at);
@@ -289,6 +290,7 @@ export function startTestDispatch(task_id: string, root: string, command: string
     if (expectFail) meta.verdict = r.error ? "broken" : classifyTestRun(r.code === 0, r.output);
     meta.status = r.code === 0 ? "completed" : "failed";
     save(meta);
+    running.delete(id);
   });
   return meta;
 }
