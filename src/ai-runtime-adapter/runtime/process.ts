@@ -1,6 +1,6 @@
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, extname, join } from "node:path";
+import { existsSync, statSync, readFileSync } from "node:fs";
+import { delimiter, dirname, extname, isAbsolute, join } from "node:path";
 
 export function resolveExe(cmd: string): string {
   if (process.platform !== "win32" || extname(cmd)) return cmd;
@@ -61,4 +61,14 @@ export function checkProcess(pid: number, startedAt?: string): "alive" | "dead" 
   if (!startedAt) return "alive";
   const now = processStartTime(pid);
   return now === null || now === startedAt ? "alive" : "reused";
+}
+
+const isFile = (p: string) => { try { return statSync(p).isFile(); } catch { return false; } };
+
+export function findCommand(cmd: string): string | null {
+  if (!cmd) return null;
+  const exts = process.platform === "win32" && !extname(cmd) ? ["", ...(process.env.PATHEXT ?? ".EXE;.CMD;.BAT").split(";").filter(Boolean)] : [""];
+  const dirs = isAbsolute(cmd) || /[\\/]/.test(cmd) ? [""] : (process.env.PATH ?? "").split(delimiter).filter(Boolean);
+  for (const d of dirs) for (const e of exts) { const p = d ? join(d, cmd + e) : cmd + e; if (isFile(p)) return p; }
+  return null;
 }

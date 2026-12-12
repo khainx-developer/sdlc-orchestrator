@@ -9,7 +9,7 @@ export interface ExecutionRequest {
   prompt: string;
   workspace: { root: string; readRoots?: string[] };
   permission: Permission;
-  requirements?: { platform?: string; model?: string };
+  requirements?: { platform?: string; model?: string; group?: string };
   limits?: { timeoutMs?: number; maxCostUsd?: number };
   metadata?: Record<string, unknown>;
 }
@@ -29,6 +29,7 @@ export interface WorkerInfo {
   builtIn: boolean;
   enforcesReadOnly: boolean;
   model?: string;
+  health: { status: "ready" | "missing"; detail: string };
 }
 
 export interface UsageFilter {
