@@ -44,6 +44,9 @@ export interface DispatchMeta {
   pid?: number;
   pid_started_at?: string;
   started_at: string;
+  queued?: boolean;
+  queued_at?: string;
+  queue_wait_ms?: number;
   finished_at?: string;
   last_activity_at?: string;
   output_bytes?: number;

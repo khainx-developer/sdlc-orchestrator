@@ -808,6 +808,8 @@ Core should own the lifecycle and persist state transitions.
 -   Support cancellation and graceful shutdown.
 -   Recover or mark executions whose runtime disappears.
 
+Status: concurrency limits per worker and a first-in-first-out queue exist (issue #56): in memory, one limit per platform, queue timeout and cancel while queued. Priorities, dependencies and a durable queue are not built.
+
 ### 9.2 Idempotency and recovery
 
 Long-running AI executions can be interrupted by process crashes, host
@@ -1372,7 +1374,7 @@ What it needed that Core lacked:
 
 Decision. Task Management and the guarded state machine do **not** move into Core now. Nothing the second plugin did needed them. The evidence is weak in one way: a one-shot read-only plugin has no steps, no review and no human approval, so it cannot show that they are SDLC-only. Revisit when a plugin needs durable multi-step state or approvals. Do it then from that plugin's needs, not from the SDLC shape. Until then tasks, stages, gates and approvals stay in the SDLC plugin, as written in section 18.
 
-Phase 1 and 3 leftovers are closed (issues #44 and #52). What is left is Phase 4 of the migration plan, each on its own need: a queue per worker, a container runtime, routing from evidence, the `lease` request (see 18.2) and a local transport. The SDLC verify session is the one worker start that still goes through the runner directly, for the `lease` reason.
+Phase 1 and 3 leftovers are closed (issues #44 and #52). What is left is Phase 4 of the migration plan, each on its own need: (the queue per worker was built later, issue #56), a container runtime, routing from evidence, the `lease` request (see 18.2) and a local transport. The SDLC verify session is the one worker start that still goes through the runner directly, for the `lease` reason.
 
 ------------------------------------------------------------------------
 

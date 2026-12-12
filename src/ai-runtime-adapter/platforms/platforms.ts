@@ -10,6 +10,7 @@ export interface PlatformOverride {
   loads_repo_instructions?: boolean;
   limit_patterns?: string[];
   mcp_client?: boolean;
+  max_concurrent?: number;
 }
 
 export type Permission = "read-only" | "read-write";

@@ -12,7 +12,8 @@ import { restrictionsFor } from "../../../config/restrictions.js";
 import { dispatchUsage, usageEntries } from "../stores/usage.js";
 import type { Runtime } from "../../../ai-runtime-adapter/runtime/runtime.js";
 import { snapshotBefore, reviewSession } from "./pipeline.js";
-import { promptAccessRequest, resolvePlatform, detectLimit, localRuntime, resolveExe, killTree, checkProcess, assertWithinCostLimit, executionEvents, startExecution, runCommand, trustCopilotFolder, type ExecutionEvent } from "../../../ai-factory-core/client.js";
+import type { Slot } from "../../../ai-factory-core/client.js";
+import { promptAccessRequest, resolvePlatform, detectLimit, localRuntime, resolveExe, killTree, checkProcess, assertWithinCostLimit, executionEvents, startExecution, scheduler, runCommand, trustCopilotFolder, type ExecutionEvent } from "../../../ai-factory-core/client.js";
 import { installHookSubscriber } from "./hook-subscriber.js";
 import type { DispatchRequest, Permission } from "../../../ai-runtime-adapter/platforms/platforms.js";
 import { accessFor } from "./session-mode.js";
@@ -62,6 +63,7 @@ export interface StartArgs {
   rotatedFrom?: RotationAttempt[];
   runtime?: Runtime;
   timeoutMs?: number;
+  queueTimeoutMs?: number;
   idempotencyKey?: string;
   pluginId?: string;
   requestMetadata?: Record<string, unknown>;
@@ -115,6 +117,59 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   }
   executionEvents.publish(dispatchEvent("execution.queued", a, undefined, {}));
   const id = `d_${randomUUID().slice(0, 8)}`;
+  const workerId = resolvePlatform(a.platformId, cfg.platforms).platform.id;
+  const claim = scheduler.request(workerId, platformOverride.max_concurrent ?? cfg.max_concurrent, a.queueTimeoutMs);
+  return claim.slot ? launchDispatch(a, id, claim.slot) : enqueueDispatch(a, id, workerId, claim);
+}
+
+const waiting = new Map<string, (reason: string) => void>();
+
+function enqueueDispatch(a: StartArgs, id: string, workerId: string, claim: { ready: Promise<Slot>; cancel(reason: string): void }): DispatchMeta {
+  const queuedAt = new Date().toISOString();
+  const meta: DispatchMeta = {
+    dispatch_id: id, kind: a.kind, task_id: a.task_id ?? "", platform: workerId, project_root: a.req.projectRoot, model: a.req.model,
+    status: "in-flight", started_at: queuedAt, queued: true, queued_at: queuedAt,
+    ...(a.idempotencyKey ? { idempotency_key: a.idempotencyKey } : {}), ...(a.pluginId ? { plugin_id: a.pluginId } : {}), ...(a.requestMetadata ? { request_metadata: a.requestMetadata } : {}),
+  };
+  mkdirSync(dispatchDir(id), { recursive: true });
+  save(meta);
+  let cancelled = false;
+  waiting.set(id, (reason) => { cancelled = true; claim.cancel(reason); });
+  const fail = (message: string) => {
+    meta.status = "failed"; meta.error = message; meta.finished_at = new Date().toISOString();
+    save(meta);
+  };
+  void claim.ready.then(
+    async (slot) => {
+      try {
+        if (cancelled) { slot.release(); return; }
+        await launchDispatch(a, id, slot, () => cancelled, queuedAt);
+      } catch (e: any) {
+        fail(redactSecrets(String(e?.message ?? e)).text);
+        executionEvents.publish(dispatchEvent("execution.failed", a, meta, { status: "failed" }));
+      } finally { waiting.delete(id); }
+    },
+    (e: Error) => {
+      waiting.delete(id);
+      if (cancelled) return;
+      fail(e.message);
+      executionEvents.publish(dispatchEvent("execution.failed", a, meta, { status: "failed" }));
+    },
+  );
+  return meta;
+}
+
+async function launchDispatch(a: StartArgs, id: string, slot: Slot, cancelled: () => boolean = () => false, queuedAt?: string): Promise<DispatchMeta> {
+  try {
+    return await startLaunched(a, id, slot, cancelled, queuedAt);
+  } catch (e) {
+    slot.release();
+    throw e;
+  }
+}
+
+async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: () => boolean, queuedAt?: string): Promise<DispatchMeta> {
+  const cfg = loadConfig();
   if (a.session) a = { ...a, req: { ...a.req, prompt: a.session.prompt(id) } };
   const redaction = redactForRepo(a.req.projectRoot, a.req.prompt);
   if (redaction) a = { ...a, req: { ...a.req, prompt: redaction.text } };
@@ -150,6 +205,7 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
     status: "in-flight", started_at: new Date().toISOString(), skill_version: a.skill_version, branch: a.branch,
     worktree: a.workDir, prompt_chars: a.req.prompt.length, repo_instructions: a.repoInstructions, model: a.req.model ?? override.model, model_source: a.req.model ? (a.modelSource ?? "set") : override.model ? `platforms.${platform.id}.model` : "CLI default",
   };
+  if (queuedAt) { meta.queued_at = queuedAt; meta.queue_wait_ms = Date.parse(meta.started_at) - Date.parse(queuedAt); }
   if (a.rotatedFrom?.length) meta.rotated_from = a.rotatedFrom;
   if (a.idempotencyKey) meta.idempotency_key = a.idempotencyKey;
   if (a.pluginId) meta.plugin_id = a.pluginId;
@@ -163,6 +219,7 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   };
   const runtime = a.runtime ?? localRuntime;
   const timeoutMinutes = a.timeoutMs ? a.timeoutMs / 60_000 : cfg.dispatch_timeout_minutes;
+  if (cancelled()) { slot.release(); return meta; }
   await startExecution({
     meta, runtime, timeoutMinutes, maxCapture: MAX_CAPTURE,
     prepare: a.session ? (ctl) => a.session!.prepare(meta, ctl) : undefined,
@@ -193,6 +250,7 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
     finished: (m) => {
       executionEvents.publish(dispatchEvent(m.status === "completed" ? "execution.completed" : "execution.failed", a, m, { status: m.status, exitCode: m.exit_code }));
       running.delete(id);
+      slot.release();
     },
   });
   return meta;
@@ -251,6 +309,7 @@ export function cancelDispatch(requested: string, reason = "cancelled by user"):
   const id = m.dispatch_id;
   if (!isRunning(m.status)) return m;
   const live = running.get(id);
+  waiting.get(id)?.(reason);
   executionEvents.publish({ name: "execution.cancelled", executionId: id, worker: { platform: m.platform, model: m.model }, status: "cancelled", metadata: { ...m.request_metadata, plugin_id: m.plugin_id ?? PLUGIN_ID, project_root: m.project_root, task_id: m.task_id, kind: m.kind } });
   if (live) { live.meta.error = reason; live.runtime.kill(live.pid); return getDispatch(m.dispatch_id); } // the close handler finishes the record
   const who = m.pid ? checkProcess(m.pid, m.pid_started_at) : "dead";
@@ -263,6 +322,9 @@ export function cancelDispatch(requested: string, reason = "cancelled by user"):
 export function getDispatch(requested: string): DispatchMeta {
   const m = readDispatchMeta(requested);
   const id = m.dispatch_id;
+  if (m.queued && m.status === "in-flight" && !waiting.has(id)) {
+    m.status = "failed"; m.error = "lost while queued: the dispatch server restarted before a place came free"; m.finished_at = new Date().toISOString(); save(m);
+  }
   if (isRunning(m.status) && m.pid && !running.has(id)) { // sessions this process started finish via their own close handler
     const who = checkProcess(m.pid, m.pid_started_at);
     if (who !== "alive") { // owning process is gone and never wrote a result (e.g. the server restarted mid-run), or its pid now belongs to another process

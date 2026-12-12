@@ -14,7 +14,7 @@ export interface ExecutionRecord {
   status: ExecutionStatus;
   workspace: { root: string };
   worker: { platform: string; model?: string; source?: string };
-  timings: { started_at: string; finished_at?: string; last_activity_at?: string; duration_ms?: number };
+  timings: { started_at: string; queued_at?: string; queue_wait_ms?: number; finished_at?: string; last_activity_at?: string; duration_ms?: number };
   process?: { pid?: number; pid_started_at?: string };
   progress?: { output_bytes?: number; progress_tail?: string };
   output?: string;

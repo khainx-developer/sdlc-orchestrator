@@ -14,7 +14,7 @@ Checked against the code on 2026-12-12.
 | 1. Execution in Core | Done | #27, #44, #52 | `ai-factory-core/client.ts`, `execution/service.ts`, events, usage, groups; no SDLC words in Core; worker processes start only in `ai-runtime-adapter/runtime/` |
 | 2. SDLC under `plugins/sdlc/` | Done | #28, #6 | Three product layers in `src/`; Core config split out |
 | 3. Second consumer | Done | #29 | `src/test/second-plugin/`; decision note in vision 18.3 |
-| 4. Later | Open, each on its own need | #56 to #60 | Queue per worker, container runtime, routing from evidence, `lease`, local transport |
+| 4. Later | In progress, each on its own need | #56 to #60 | Queue per worker is done (#56): `execution/scheduler.ts`, `max_concurrent`. Open: container runtime, routing from evidence, `lease`, local transport |
 | Cleanup | Open | #61, #62 | Plugin imports of Core all go through `client.ts` (#61, done in 6 batches). Make the spawn rule precise (#62, wording and boundary checks done) |
 
 The epic (#25) is closed. Phase 4 items are not started and each waits for a concrete need. Left from the definition of done: no direct plugin import of Core is pinned in `boundary.test.ts` any more (#61), the spawn rule is now worded as the code holds it: workers start only in the runtime folder (#62), and the verify session still starts through the runner (the `lease` item).
@@ -142,7 +142,7 @@ Runtime { start(invocation, workspace, limits) -> RuntimeHandle,
 
 ### Phase 4. Later, each on its own need
 
-- Concurrency limits and a queue per worker (Scheduler).
+- Concurrency limits and a queue per worker (Scheduler). Done (#56): an in-memory queue, first in first out, with a limit per platform (`platforms.<id>.max_concurrent`, or a global `max_concurrent`), a queue timeout and cancel while queued. Left out: priorities, dependencies, a durable queue.
 - Container runtime as a second `Runtime` implementation. The interface and `LocalRuntime` already exist from step 1.5. The container runtime must run the same adapters without changes to them.
 - Routing from evidence (the usage and review-outcome stores already hold some).
 - The `lease` request for interactive sessions such as verify. The one-shot path is stable; the open question is in vision 18.2 and waits for a second interactive consumer.
