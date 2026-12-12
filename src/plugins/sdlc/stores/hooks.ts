@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { BLOCKING_HOOK_EVENTS, loadConfig, projectConfig, type HookDef, type HookEvent } from "../../../config/config.js";
 import { redactSecrets } from "../../../config/redact.js";
 import { dataDir } from "../../../shared/paths.js";
-import { runProcess, runShellSync } from "../../../ai-runtime-adapter/runtime/spawn.js";
+import { runProcess, runShellSync } from "../../../ai-factory-core/client.js";
 import { WorkflowError } from "../../../shared/errors.js";
 
 export class HookBlockedError extends WorkflowError {}

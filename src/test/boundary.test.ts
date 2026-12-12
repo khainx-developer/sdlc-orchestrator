@@ -141,8 +141,6 @@ const KNOWN_PLUGIN_CHILD_PROCESS_IMPORTERS: string[] = [
 
 const KNOWN_PLUGIN_BELOW_IMPORTS: string[] = [
   "autopilot/agent -> ai-runtime-adapter/runtime/process",
-  "autopilot/agent -> ai-runtime-adapter/runtime/spawn",
-  "autopilot/runner-log -> ai-runtime-adapter/runtime/spawn",
   "dispatch/factory-client -> ai-runtime-adapter/platforms/platforms",
   "dispatch/factory-client -> ai-runtime-adapter/runtime/process",
   "dispatch/repo-instructions -> ai-runtime-adapter/platforms/platforms",
@@ -151,8 +149,6 @@ const KNOWN_PLUGIN_BELOW_IMPORTS: string[] = [
   "dispatch/runner -> ai-runtime-adapter/runtime/process",
   "dispatch/verify-session -> ai-runtime-adapter/platforms/platforms",
   "dispatch/verify-session -> ai-runtime-adapter/runtime/process",
-  "dispatch/verify-session -> ai-runtime-adapter/runtime/spawn",
-  "stores/hooks -> ai-runtime-adapter/runtime/spawn",
   "stores/knowledge-storage -> ai-runtime-adapter/restrictions/restrictions",
 ];
 

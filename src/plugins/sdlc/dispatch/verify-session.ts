@@ -8,7 +8,7 @@ import { dispatchDir, isRunning, readDispatchMeta, type DispatchMeta } from "../
 import { ensureProfileDir, evidenceDir, expiredDeadline, openHandover, profileDir, readVerifyState, updateVerifyState, verifyFile, type VerifyState } from "../stores/verify-state.js";
 import { hashFiles, touchedSince } from "./guards.js";
 import { processStartTimeAsync } from "../../../ai-runtime-adapter/runtime/process.js";
-import { startBackground } from "../../../ai-runtime-adapter/runtime/spawn.js";
+import { startBackground } from "../../../ai-factory-core/client.js";
 import { mcpClientPlatforms, resolvePlatform } from "../../../ai-runtime-adapter/platforms/platforms.js";
 import { bundledSkillsDir, extractArtifact, loadSkill, verifyPrompt } from "./prompt.js";
 import { prepareWorkDir } from "./checkout.js";

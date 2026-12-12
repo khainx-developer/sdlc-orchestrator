@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { extname } from "node:path";
 import type { AutopilotConfig } from "../../../config/config.js";
 import { resolveExe } from "../../../ai-runtime-adapter/runtime/process.js";
-import { runProcess } from "../../../ai-runtime-adapter/runtime/spawn.js";
+import { runProcess } from "../../../ai-factory-core/client.js";
 
 export interface AgentInvocation {
   command: string;
