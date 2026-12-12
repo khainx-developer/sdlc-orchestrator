@@ -74,6 +74,8 @@ Still unverified: Cursor Agent (nothing run; `--sandbox enabled` is taken from i
 
 Regressions in what the adapters pass to the CLIs are caught by `src/test/restrictions.test.ts`, which runs each adapter's output through a rule-enforcing fake CLI. The fake models the behaviour above, so it guards the adapters, not the CLIs: the real-CLI check is manual, and should be repeated when a CLI is upgraded.
 
+A platform can also run in a Docker container (`platforms.<id>.runtime`, see [configuration.md](configuration.md)). The container sees only the mounted folders, mounted read-only unless the session may write, and receives only the environment variables named in `container.env`. It does not hide files inside the work folder, so `deny_read` is no stronger there. The runtime refuses a folder that holds your home folder.
+
 ## Browser verification
 
 A verify session ([workflow.md](workflow.md#verification-stage)) drives a real browser, so it has a few more things to know.

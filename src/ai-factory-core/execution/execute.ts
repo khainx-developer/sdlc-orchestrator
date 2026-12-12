@@ -22,6 +22,7 @@ export interface ExecuteOptions {
 
 export interface RunningExecution {
   pid?: number;
+  enforcement?: string[];
   done: Promise<ExecutionOutcome>;
 }
 
@@ -41,7 +42,7 @@ export function execute(runtime: Runtime, spec: ProcessSpec, opts: ExecuteOption
       resolveDone({ code, spawnError: error, stdout, stderr, combined, bytes });
     },
   });
-  return { pid: proc.pid, done };
+  return { pid: proc.pid, enforcement: proc.enforcement, done };
 }
 
 export interface ExecutionReview { rejected: boolean }

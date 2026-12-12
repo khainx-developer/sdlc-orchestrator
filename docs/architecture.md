@@ -44,7 +44,7 @@ The source has three product layers, each a folder under [src/](../src/), and th
 |---|---|---|
 | 1. Plugins | [plugins/](../src/plugins/) | `plugins/sdlc/` is the SDLC plugin. A second plugin would be a sibling folder. A plugin reaches the factory only through `ai-factory-core/client.ts` and its types (`boundary.test.ts` pins no direct imports). A plugin gets a client from `createFactoryClient()`; the SDLC plugin registers its own at startup through `src/bootstrap.ts`. |
 | 2. AI Factory Core | [ai-factory-core/](../src/ai-factory-core/) | Runs workers for any plugin: the client, execution records, events, usage and cost limits, model groups, the Core part of the config. It imports only the adapter layer, `shared/` and itself. |
-| 3. AI runtime adapter | [ai-runtime-adapter/](../src/ai-runtime-adapter/) | How a worker is started and protected: platform adapters (one per AI CLI), the `Runtime` interface and `LocalRuntime`, process helpers, the Copilot trust file and the restriction rules. It imports only `shared/` and itself. |
+| 3. AI runtime adapter | [ai-runtime-adapter/](../src/ai-runtime-adapter/) | How a worker is started and protected: platform adapters (one per AI CLI), the `Runtime` interface, `LocalRuntime` and `ContainerRuntime` (Docker), process helpers, the Copilot trust file and the restriction rules. It imports only `shared/` and itself. |
 
 The finer layering below is the SDLC plugin's own structure plus the interfaces. In it, "Core" means layers 2 and 3.
 

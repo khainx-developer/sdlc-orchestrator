@@ -54,6 +54,15 @@ export const GLOBAL_ONLY_SETTINGS: Record<string, Spec> = {
   max_concurrent: { kind: "positive_number", help: "sessions one AI platform runs at once; the rest wait in a queue (default: no limit; platforms.<id>.max_concurrent overrides it)" },
 };
 
+export const CONTAINER_SETTINGS: Record<string, Spec> = {
+  image: { kind: "string", help: "image the container runtime starts; it must hold the worker CLI (required when a platform's runtime is container)" },
+  engine: { kind: "string", help: "container engine command (default docker; only docker is tested)" },
+  network: { kind: "string", help: "engine network the container joins (default: the engine's own default; the worker CLI needs to reach its AI service)" },
+  memory_mb: { kind: "positive_number", help: "memory limit of one container, in MB (default: none)" },
+  cpus: { kind: "positive_number", help: "CPU limit of one container (default: none)" },
+  env: { kind: "string[]", help: "names of environment variables passed into the container, for example an API key; nothing else is passed" },
+};
+
 export const AUTOPILOT_SETTINGS: Record<string, Spec> = {
   platform: { kind: "platform", help: "copilot | claude: CLI that runs the orchestrator agent (default: default_platform)" },
   agent: { kind: "string", help: "name of the installed orchestrator agent (default orchestrator)" },
@@ -229,6 +238,32 @@ export function removeProject(root: string): { project_root: string; removed: bo
 export function updateSetting(root: string | undefined, key: string, value: unknown): { scope: string; key: string; value: unknown; unset: boolean } {
   const cfg = readRawConfig();
   const unset = value === null || value === undefined;
+  const ct = /^container\.(.+)$/.exec(key);
+  if (ct) {
+    const spec = CONTAINER_SETTINGS[ct[1]];
+    if (!spec) throw new Error(`'${key}' is not a setting. Settable: ${Object.keys(CONTAINER_SETTINGS).map((k) => `container.${k}`).join(", ")}`);
+    if (root) throw new Error("container.* settings are global; omit --repo");
+    cfg.container = cfg.container ?? {};
+    if (unset) delete cfg.container[ct[1]];
+    else {
+      const v = coerce(key, spec, value, cfg);
+      if (ct[1] === "env" && (v as string[]).some((n) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(n))) throw new Error(`${key}: expected variable names`);
+      cfg.container[ct[1]] = v;
+    }
+    if (!Object.keys(cfg.container).length) delete cfg.container;
+    writeRawConfig(cfg);
+    return { scope: "global", key, value: cfg.container?.[ct[1]] ?? null, unset };
+  }
+  const rt = /^platforms\.([A-Za-z0-9_-]+)\.runtime$/.exec(key);
+  if (rt) {
+    if (root) throw new Error("platforms.<id>.runtime is global; omit --repo");
+    if (!unset && value !== "local" && value !== "container") throw new Error(`${key}: expected local or container`);
+    cfg.platforms = cfg.platforms ?? {};
+    if (unset) { if (cfg.platforms[rt[1]]) delete cfg.platforms[rt[1]].runtime; }
+    else cfg.platforms[rt[1]] = { ...(cfg.platforms[rt[1]] ?? {}), runtime: value };
+    writeRawConfig(cfg);
+    return { scope: "global", key, value: cfg.platforms[rt[1]]?.runtime ?? null, unset };
+  }
   const pm = /^platforms\.([A-Za-z0-9_-]+)\.(model|max_concurrent)$/.exec(key);
   if (pm) {
     const field = pm[2] as "model" | "max_concurrent";
@@ -413,12 +448,13 @@ export function describeConfig(root?: string) {
   const global: Record<string, unknown> = {};
   const globalKeys = [...Object.keys(GLOBAL_ONLY_SETTINGS), ...Object.entries(PROJECT_SETTINGS).filter(([, v]) => v.global).map(([k]) => k)];
   for (const k of [...globalKeys, ...MODEL_ROLES]) if (cfg[k] !== undefined) global[k] = cfg[k];
-  const platforms = Object.fromEntries(Object.entries<any>(cfg.platforms ?? {}).map(([id, p]) => [id, { model: p?.model ?? null, command: p?.command ?? null }]));
+  const platforms = Object.fromEntries(Object.entries<any>(cfg.platforms ?? {}).map(([id, p]) => [id, { model: p?.model ?? null, command: p?.command ?? null, runtime: p?.runtime ?? "local" }]));
   const want = root ? projectKey(cfg, root) : undefined;
   const projects = Object.fromEntries(Object.entries<any>(cfg.projects ?? {}).filter(([k]) => !want || k === want));
   if (cfg.autopilot) global.autopilot = cfg.autopilot;
+  if (cfg.container) global.container = cfg.container;
   if (cfg.model_groups && Object.keys(cfg.model_groups).length) global.model_groups = cfg.model_groups;
   if (cfg.hooks?.length) global.hooks = cfg.hooks;
   if (cfg.features && Object.keys(cfg.features).length) global.features = cfg.features;
-  return { global, platforms, projects, autopilot_settings: Object.fromEntries(Object.entries(AUTOPILOT_SETTINGS).map(([k, v]) => [`autopilot.${k}`, v.help])), project_settings: { ...Object.fromEntries(Object.entries(PROJECT_SETTINGS).map(([k, v]) => [k, v.help])), ...ROLE_SETTINGS } };
+  return { global, platforms, projects, autopilot_settings: Object.fromEntries(Object.entries(AUTOPILOT_SETTINGS).map(([k, v]) => [`autopilot.${k}`, v.help])), container_settings: Object.fromEntries(Object.entries(CONTAINER_SETTINGS).map(([k, v]) => [`container.${k}`, v.help])), project_settings: { ...Object.fromEntries(Object.entries(PROJECT_SETTINGS).map(([k, v]) => [k, v.help])), ...ROLE_SETTINGS } };
 }

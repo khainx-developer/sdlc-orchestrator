@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../../shared/paths.js";
 import type { PlatformOverride } from "../../ai-runtime-adapter/platforms/platforms.js";
+import type { ContainerConfig } from "../../ai-runtime-adapter/runtime/container.js";
 import type { RestrictionsConfig } from "../../ai-runtime-adapter/restrictions/restrictions.js";
 
 export interface GroupMember {
@@ -30,6 +31,7 @@ export interface CoreConfig {
   restrictions?: RestrictionsConfig;
   require_model?: boolean;
   max_concurrent?: number;
+  container?: ContainerConfig;
 }
 
 export interface CoreProjectConfig {
@@ -45,7 +47,7 @@ export const DEFAULT_CORE_CONFIG: CoreConfig = {
   dispatch_retention_days: 14,
 };
 
-export const CORE_CONFIG_KEYS = ["default_platform", "platforms", "model_groups", "dispatch_timeout_minutes", "dispatch_retention_days", "restrictions", "require_model", "max_concurrent"] as const;
+export const CORE_CONFIG_KEYS = ["default_platform", "platforms", "model_groups", "dispatch_timeout_minutes", "dispatch_retention_days", "restrictions", "require_model", "max_concurrent", "container"] as const;
 
 export const configFilePath = () => process.env.SDLC_CONFIG ?? join(dataDir(), "config.json");
 

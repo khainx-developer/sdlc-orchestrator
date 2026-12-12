@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync, existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { dispatchDir, writeDispatchRecord, readDispatchMeta, isRunning, type DispatchMeta, type RotationAttempt } from "../stores/dispatch-store.js";
 import { PLUGIN_ID } from "../stores/dispatch-record.js";
 import { readVerifyState, updateVerifyState, effectiveStatus, expiredDeadline, openHandover } from "../stores/verify-state.js";
@@ -13,7 +13,7 @@ import { dispatchUsage, usageEntries } from "../stores/usage.js";
 import type { Runtime } from "../../../ai-runtime-adapter/runtime/runtime.js";
 import { snapshotBefore, reviewSession } from "./pipeline.js";
 import type { Slot } from "../../../ai-factory-core/client.js";
-import { promptAccessRequest, resolvePlatform, detectLimit, localRuntime, resolveExe, killTree, checkProcess, assertWithinCostLimit, executionEvents, startExecution, scheduler, runCommand, trustCopilotFolder, type ExecutionEvent } from "../../../ai-factory-core/client.js";
+import { promptAccessRequest, resolvePlatform, detectLimit, localRuntime, selectRuntime, resolveExe, killTree, checkProcess, assertWithinCostLimit, executionEvents, startExecution, scheduler, runCommand, trustCopilotFolder, type ExecutionEvent } from "../../../ai-factory-core/client.js";
 import { installHookSubscriber } from "./hook-subscriber.js";
 import type { DispatchRequest, Permission } from "../../../ai-runtime-adapter/platforms/platforms.js";
 import { accessFor } from "./session-mode.js";
@@ -217,7 +217,7 @@ async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: ()
     if (verifying) for (const f of VERIFY_TEXT_FIELDS) if (meta[f]) meta[f] = redactSecrets(meta[f]!).text;
     save(meta);
   };
-  const runtime = a.runtime ?? localRuntime;
+  const runtime = a.runtime ?? (verifying ? localRuntime : selectRuntime(override.runtime, cfg.container));
   const timeoutMinutes = a.timeoutMs ? a.timeoutMs / 60_000 : cfg.dispatch_timeout_minutes;
   if (cancelled()) { slot.release(); return meta; }
   await startExecution({
@@ -227,7 +227,8 @@ async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: ()
     process: () => {
       const cwd = a.session?.cwd ?? root;
       if (a.session) mkdirSync(cwd, { recursive: true });
-      return { command: exe, args: inv.args, cwd, shell: isShim, stdin: inv.stdin, ...(a.session ? { env: { ...process.env, ...a.session.env(meta) } } : {}) };
+      const workspace = { root, readRoots: [...new Set([...req.extraReadRoots, dirname(promptFile)])], writable: grantsWrite };
+      return { command: exe, args: inv.args, cwd, shell: isShim, stdin: inv.stdin, workspace, ...(a.session ? { env: { ...process.env, ...a.session.env(meta) } } : {}) };
     },
     save: persist,
     started: () => {
