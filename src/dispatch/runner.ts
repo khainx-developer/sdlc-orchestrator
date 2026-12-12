@@ -15,7 +15,8 @@ import { assertWithinCostLimit } from "../core/usage/usage.js";
 import { trustCopilotFolder } from "../core/copilot-trust.js";
 import { resolveExe, killTree, checkProcess, processStartTimeAsync } from "../core/process.js";
 import { runE2eCommand } from "../core/e2e-run.js";
-import { checkHooks, fireHooks } from "../stores/hooks.js";
+import { executionEvents, type ExecutionEvent } from "../core/events/bus.js";
+import { installHookSubscriber } from "./hook-subscriber.js";
 import { promptAccessRequest, resolvePlatform, detectLimit, type DispatchRequest } from "../core/adapters/platforms.js";
 import { accessFor } from "./session-mode.js";
 import { verifyAnalysis, codingResult, verifyCoding, verifyTestAuthoring, verifyE2e } from "./verify.js";
@@ -131,6 +132,15 @@ async function rotateOnLimit(a: StartArgs, meta: DispatchMeta, code: number | nu
   }
 }
 
+installHookSubscriber();
+
+function dispatchEvent(name: ExecutionEvent["name"], a: StartArgs, meta: DispatchMeta | undefined, more: Partial<ExecutionEvent>): ExecutionEvent {
+  return {
+    name, executionId: meta?.dispatch_id, worker: { platform: meta?.platform ?? a.platformId, model: meta?.model ?? a.req.model },
+    metadata: { project_root: a.req.projectRoot, task_id: a.task_id, kind: a.kind }, ...more,
+  };
+}
+
 export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   const cfg = loadConfig();
   if (!a.overrideBudget) {
@@ -142,7 +152,7 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   if (requireModel(a.req.projectRoot) && !(a.req.model ?? platformOverride.model)) {
     throw new Error(`no model is set for this ${a.kind} session on ${a.platformId}, and require_model is on, so the CLI default is not allowed. Set one: config set <role>.model_group <group> (groups add ...) or config set <role>.model <name> [--repo <path>], or name a model on the call. To allow the CLI default, turn require_model off.`);
   }
-  checkHooks("pre_dispatch", { project_root: a.req.projectRoot, task_id: a.task_id, stage: a.kind, platform: a.platformId });
+  executionEvents.publish(dispatchEvent("execution.queued", a, undefined, {}));
   const id = `d_${randomUUID().slice(0, 8)}`;
   if (a.session) a = { ...a, req: { ...a.req, prompt: a.session.prompt(id) } };
   const redaction = redactForRepo(a.req.projectRoot, a.req.prompt);
@@ -211,6 +221,7 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   childPid = child.pid;
   meta.pid = child.pid;
   persist();
+  executionEvents.publish(dispatchEvent("execution.started", a, meta, {}));
   if (child.pid) void processStartTimeAsync(child.pid).then((t) => { if (t && meta.status === "in-flight") { meta.pid_started_at = t; try { persist(); } catch { /* the final save carries it */ } } });
 
   let out = "", err = "", bytes = 0, lastSave = 0;
@@ -272,7 +283,7 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
     meta.status = code === 0 && !meta.error && !meta.read_only_violation && !meta.frozen_test_violation && meta.scope_check !== "fail" ? "completed" : "failed";
     await rotateOnLimit(a, meta, code);
     persist();
-    void fireHooks("post_dispatch", { project_root: cfgRoot, task_id: a.task_id, stage: a.kind, dispatch_id: id, platform: platform.id, status: meta.status, exit_code: code });
+    executionEvents.publish(dispatchEvent(meta.status === "completed" ? "execution.completed" : "execution.failed", a, meta, { status: meta.status, exitCode: code }));
     running.delete(id); // only now: until the final status is saved, a poll must not mistake this live record for a lost process
   };
   child.on("error", (e) => void finish(null, e));
@@ -338,6 +349,7 @@ export function cancelDispatch(requested: string, reason = "cancelled by user"):
   const id = m.dispatch_id;
   if (!isRunning(m.status)) return m;
   const live = running.get(id);
+  executionEvents.publish({ name: "execution.cancelled", executionId: id, worker: { platform: m.platform, model: m.model }, status: "cancelled", metadata: { project_root: m.project_root, task_id: m.task_id, kind: m.kind } });
   if (live) { live.meta.error = reason; killTree(live.pid); return getDispatch(m.dispatch_id); } // the close handler finishes the record
   const who = m.pid ? checkProcess(m.pid, m.pid_started_at) : "dead";
   if (who === "alive") killTree(m.pid);
