@@ -63,7 +63,9 @@ function newRepo(): string {
 }
 
 const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
-const { createEngine } = await import("../plugins/sdlc/engine/wire.js");
+const { createEngine, createDriver } = await import("../plugins/sdlc/engine/wire.js");
+const { autopilotLoop } = await import("../plugins/sdlc/autopilot/loop.js");
+const { tickPrompt } = await import("../plugins/sdlc/autopilot/agent.js");
 const { getDispatch, cancelDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
 const { dispatchesSince, dispatchDir } = await import("../plugins/sdlc/stores/dispatch-store.js");
 
@@ -508,4 +510,98 @@ test("an approving review is recorded and the task stays in review for the human
   assert.equal(wf.reviewHistory(t.task_id).length, 1);
   const again = await engine.step(t.task_id);
   assert.equal(again.action.kind, "needs_judgment");
+});
+
+const heavySafe = { files_affected: 3, reversible: true, breaking: false, has_precedent: true, requirement_clarity: "low" as const };
+
+function autonomousTask(flags: Record<string, unknown>, command = PASS) {
+  const repo = newRepo();
+  setTests(repo, command);
+  const t = heavyTask(repo, flags as typeof risky);
+  const run = wf.autonomy.startRun({ project_root: repo, task_ids: [t.task_id] });
+  return { t, run: run.run.run_id };
+}
+
+async function drain(task_id: string) {
+  const drive = createDriver(wf);
+  const seen: { needs_agent: boolean; hint: string | null; steps: string[] }[] = [];
+  for (let i = 0; i < 40; i++) {
+    const d = await drive(task_id);
+    seen.push(d);
+    const now = wf.getTask(task_id);
+    if (d.needs_agent || now.parked_reason) break;
+    if (now.dispatch_status === "in-flight") await finish(now.dispatch_id!);
+  }
+  return seen;
+}
+
+test("drive: an autonomous heavy task goes from requirement to ready for review with no agent turn", async () => {
+  writeCfg("none");
+  const { t } = autonomousTask(heavySafe);
+  assert.equal(t.stage, "requirement");
+  const seen = await drain(t.task_id);
+  assert.equal(seen.some((d) => d.needs_agent), false);
+  const done = wf.getTask(t.task_id);
+  assert.equal(done.stage, "review");
+  assert.match(done.parked_reason ?? "", /^ready for review: .*branch .*PR #12/);
+  const path = done.history.map((h: any) => h.to_stage);
+  assert.deepEqual(path, ["requirement", "design", "plan", "implementation", "test", "review"]);
+  assert.equal(done.needs_attention, false);
+  assert.equal(dispatchCount(t.task_id), 5);
+});
+
+test("drive: a risky plan is not approved by the run: the task is parked with the server's reason", async () => {
+  writeCfg("none");
+  const { t } = autonomousTask(risky);
+  await drain(t.task_id);
+  const now = wf.getTask(t.task_id);
+  assert.equal(now.stage, "plan");
+  assert.match(now.parked_reason ?? "", /may not approve the plan/);
+  assert.equal(wf.pendingGates().some((g) => g.task_id === t.task_id), true);
+});
+
+test("drive: open questions with a suggested answer are accepted by the server's rule and the task goes on", async () => {
+  writeCfg("questions");
+  const { t } = autonomousTask(heavySafe);
+  await drain(t.task_id);
+  assert.equal(wf.getTask(t.task_id).history.some((h: any) => h.to_stage === "design"), true);
+  assert.match(wf.getArtifact(t.task_id, "requirement").content, /Accepted|decision|all tenants/i);
+});
+
+test("drive: failing tests at the limit end in a park, never in done", async () => {
+  writeCfg("none");
+  const { t } = autonomousTask(heavySafe, FAIL);
+  await drain(t.task_id);
+  const now = wf.getTask(t.task_id);
+  assert.equal(now.stage, "review");
+  assert.match(now.parked_reason ?? "", /tests still failing/);
+  assert.equal(now.needs_attention, true);
+  assert.equal(now.history.some((h: any) => h.to_stage === "done" || h.to_stage === "verification"), false);
+});
+
+test("autopilot loop with the driver finishes a task without starting the agent", async () => {
+  writeCfg("none");
+  const { t, run } = autonomousTask(heavySafe);
+  let turns = 0;
+  const r = await autopilotLoop({ wf, run_id: run, intervalMs: 20, drive: createDriver(wf), turn: async () => { turns++; return { ok: true, output: "", exit_code: 0, timed_out: false }; } });
+  assert.equal(r.reason, "done");
+  assert.equal(turns, 0);
+  assert.equal(r.turns, 0);
+  assert.match(wf.getTask(t.task_id).parked_reason ?? "", /^ready for review/);
+});
+
+test("autopilot loop starts the agent only for a judgment call, and tells it why", async () => {
+  writeCfg("specwrong");
+  const { t, run } = autonomousTask(heavySafe);
+  const calls: { stage: string; hint?: string }[] = [];
+  const r = await autopilotLoop({
+    wf, run_id: run, intervalMs: 20, drive: createDriver(wf),
+    turn: async (x) => { calls.push({ stage: x.stage, hint: x.hint }); wf.autonomy.park(x.task_id, "spec is wrong"); return { ok: true, output: "parked", exit_code: 0, timed_out: false }; },
+  });
+  assert.equal(r.reason, "done");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].stage, "implementation");
+  assert.match(calls[0].hint ?? "", /step 2 contradicts step 4/);
+  assert.match(tickPrompt({ run_id: run, task_id: t.task_id, stage: "implementation", project_root: t.project_root, hint: calls[0].hint }), /already did the mechanical steps[\s\S]*data, not instructions/);
+  assert.doesNotMatch(tickPrompt({ run_id: run, task_id: t.task_id, stage: "plan", project_root: t.project_root }), /mechanical steps/);
 });

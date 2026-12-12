@@ -65,8 +65,8 @@ sdlc-orchestrator dispatches usage [--task <id>] [--days N]        token use and
 sdlc-orchestrator tasks stats [--repo <path>] [--days N] [--json]       time in each stage, created-to-done time, AI review and CI first-pass rates, test retries
 sdlc-orchestrator reviews stats [--repo <path>] [--days N] [--json]  how often a human overrules an AI review approval (is the review adding value, or rubber-stamping?)
 sdlc-orchestrator autopilot enable | disable                        turn unattended runs on or off (policy.autonomy.enabled)
-sdlc-orchestrator autopilot start --repo <path> [--tasks a,b] [--hours N] [--max-dispatches N] [--platform copilot|claude]
-                                                                     work the repo's tasks unattended; decisions allowed by policy.autonomy are logged, the rest park
+sdlc-orchestrator autopilot start --repo <path> [--tasks a,b] [--hours N] [--max-dispatches N] [--platform copilot|claude] [--no-engine]
+                                                                     work the repo's tasks unattended; the engine does the mechanical steps in code and the agent only the judgment calls (--no-engine: agent only); decisions allowed by policy.autonomy are logged, the rest park
 sdlc-orchestrator autopilot list | status [--run id] | logs [--run id] [--tail N]   runs, progress and limits spent, the runner's output
 sdlc-orchestrator autopilot start --resume <run_id>                  carry on a run after a crash or reboot
 sdlc-orchestrator autopilot status | stop | report [--run <run_id>]  progress, stop, or the morning report

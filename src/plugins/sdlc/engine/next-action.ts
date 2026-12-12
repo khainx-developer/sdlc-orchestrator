@@ -96,7 +96,7 @@ export type Action =
   | { kind: "start_review" }
   | { kind: "review_result"; dispatch_id: string }
   | { kind: "transition"; target: string; reason: string; needs_attention?: boolean }
-  | { kind: "needs_judgment"; why: string }
+  | { kind: "needs_judgment"; why: string; code?: "ready_for_review" }
   | { kind: "done"; why: string };
 
 export type TaskKind = "feature" | "bug" | "refactor" | "investigation";
@@ -196,7 +196,8 @@ function reviewFlow(s: TaskState): Action {
   if (r.pending) return r.pending.running ? { kind: "wait_dispatch", dispatch_id: r.pending.dispatch_id } : { kind: "review_result", dispatch_id: r.pending.dispatch_id };
   if (r.requested && !s.autonomous) return { kind: "start_review" };
   const why = r.done_block ? `moving to done is blocked: ${r.done_block}` : "nothing blocks done; the human says when it is done (the engine never moves a task to done)";
-  return judgment(`review: ${why}. The independent AI review is optional and costs a session: offer it, and advance with start_review only when the human accepts`);
+  const code = r.done_block ? undefined : ("ready_for_review" as const);
+  return { kind: "needs_judgment", ...(code ? { code } : {}), why: `review: ${why}. The independent AI review is optional and costs a session: offer it, and advance with start_review only when the human accepts` };
 }
 
 export function nextAction(s: TaskState, p: EnginePolicy, a: Artifacts): Action {

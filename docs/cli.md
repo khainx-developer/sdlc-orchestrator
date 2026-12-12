@@ -97,7 +97,7 @@ atlassian set --repo p [--jira-project KEY] [--space KEY] [--root-page ID] | sho
 docs      status [--repo p]
 ci        detect --repo p [--branch b] [--pr N] [--dry-run]      (read the checks GitHub requires on the base branch with your gh login, save them as ci_required_checks)
 hooks     list [--repo p] | add <name> --event e --command c [--repo p] [--stage a,b] [--timeout N] | remove <name> [--repo p] | log [--tail N]
-autopilot list | status | logs | enable | disable | start --repo p [--tasks a,b] [--hours N] [--max-dispatches N] | start --resume <run_id> | status | stop | report
+autopilot list | status | logs | enable | disable | start --repo p [--tasks a,b] [--hours N] [--max-dispatches N] [--no-engine] | start --resume <run_id> | status | stop | report
 evals     check | run [--case name] [--platform p] [--model m] [--repeat N]
 knowledge claims | repair | check-module | freshness      (checks of knowledge pages against the code they cite)
 verify    status | done | pause | resume | profile clear     (browser verification sessions; all but status need an interactive terminal)

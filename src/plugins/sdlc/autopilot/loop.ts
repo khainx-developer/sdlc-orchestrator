@@ -2,10 +2,18 @@ import type { Workflow } from "../workflow/service.js";
 import { worktreeSettings } from "../../../config/config.js";
 import type { TurnResult } from "./agent.js";
 
+export interface DriveOutcome {
+  moved: boolean;
+  needs_agent: boolean;
+  hint: string | null;
+  steps: string[];
+}
+
 export interface LoopOptions {
   wf: Workflow;
   run_id: string;
-  turn: (t: { task_id: string; title: string; stage: string; project_root: string }) => Promise<TurnResult>;
+  turn: (t: { task_id: string; title: string; stage: string; project_root: string; hint?: string }) => Promise<TurnResult>;
+  drive?: (task_id: string) => Promise<DriveOutcome>;
   intervalMs: number;
   idleLimitMs?: number;
   maxConcurrentTurns?: number;
@@ -70,9 +78,13 @@ export async function autopilotLoop(o: LoopOptions): Promise<LoopResult> {
       let stop: LoopResult["reason"] | null = null;
       const one = async (t: (typeof wave)[number]) => {
         const task = wf.getTask(t.task_id);
-        wf.autonomy.logTick(run_id, t.task_id, task.stage);
+        const drove = o.drive ? await o.drive(t.task_id) : null;
+        if (drove) for (const s of drove.steps) log(`engine ${t.task_id}: ${s}`);
+        if (drove && !drove.needs_agent) { lastMove = Date.now(); return; }
+        if (drove?.moved) lastMove = Date.now();
+        wf.autonomy.logTick(run_id, t.task_id, wf.getTask(t.task_id).stage);
         log(`turn ${++started}: ${t.task_id} "${t.title}" at ${task.stage} (${t.why})`);
-        const res = await o.turn({ task_id: t.task_id, title: t.title, stage: task.stage, project_root: task.project_root });
+        const res = await o.turn({ task_id: t.task_id, title: t.title, stage: wf.getTask(t.task_id).stage, project_root: task.project_root, ...(drove?.hint ? { hint: drove.hint } : {}) });
         turns++;
         startFailures = res.error?.startsWith("could not start") ? startFailures + 1 : 0;
         if (startFailures >= 2 && !stop) {

@@ -3,6 +3,7 @@ import { optionOf } from "../args.js";
 import { loadConfig } from "../../config/config.js";
 import { normRoot } from "../../shared/paths.js";
 import { updatePolicy } from "../../plugins/sdlc/workflow/policy.js";
+import { createDriver } from "../../plugins/sdlc/engine/wire.js";
 import { Workflow } from "../../plugins/sdlc/workflow/service.js";
 import { buildInvocation, runTurn, tickPrompt } from "../../plugins/sdlc/autopilot/agent.js";
 import { autopilotLoop } from "../../plugins/sdlc/autopilot/loop.js";
@@ -11,7 +12,7 @@ import { readRunnerLog } from "../../plugins/sdlc/autopilot/runner-log.js";
 
 const USAGE = `usage: autopilot enable | disable                       turn policy.autonomy.enabled on or off
        autopilot start --repo <path> [--tasks id,id] [--hours N] [--max-dispatches N]
-                       [--platform copilot|claude] [--interval S] [--tick-timeout MIN]
+                       [--platform copilot|claude] [--interval S] [--tick-timeout MIN] [--no-engine]
        autopilot start --resume <run_id>                 carry on a run (after a crash or reboot)
        autopilot list                                    recent runs
        autopilot status [--run <run_id>]                 progress and the limits spent
@@ -89,9 +90,9 @@ export async function autopilotCommand(argv: string[]): Promise<void> {
   const rid = run_id;
 
   const result = await autopilotLoop({
-    wf, run_id: rid, intervalMs, maxConcurrentTurns: ap.max_concurrent_turns ?? 1,
+    wf, run_id: rid, intervalMs, ...(argv.includes("--no-engine") ? {} : { drive: createDriver(wf) }), maxConcurrentTurns: ap.max_concurrent_turns ?? 1,
     log: (l) => console.log(`[${stamp()}] ${l}`),
-    turn: (t) => runTurn(buildInvocation(tickPrompt({ run_id: rid, task_id: t.task_id, stage: t.stage, project_root: t.project_root }), ap, cfg.default_platform), { cwd: t.project_root, timeoutMs }),
+    turn: (t) => runTurn(buildInvocation(tickPrompt({ run_id: rid, task_id: t.task_id, stage: t.stage, project_root: t.project_root, hint: t.hint }), ap, cfg.default_platform), { cwd: t.project_root, timeoutMs }),
   });
   console.log(`\nrun ${rid} ended: ${result.reason} after ${result.turns} agent turn(s)\n`);
   console.log(formatReport(wf.autonomy.report(rid)));

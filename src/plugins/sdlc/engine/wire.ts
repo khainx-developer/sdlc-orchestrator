@@ -10,7 +10,9 @@ import { getDispatch, cancelDispatch, detectTestCommand, startTestDispatch } fro
 import { dispatchesSince, allDispatches } from "../stores/dispatch-store.js";
 import { startedReviews } from "../stores/review-outcomes.js";
 import { startReview } from "../dispatch/review-session.js";
+import { AUTONOMOUS_PREFIX } from "../workflow/autonomy.js";
 import { Engine } from "./engine.js";
+import { driveTask, type AutonomyPort, type DriveResult } from "./drive.js";
 import { ENGINE_SOURCE, type InputRef } from "./next-action.js";
 import type { ArtifactInfo, DispatchPort, DispatchView, GateInfo, PipelineInfo, TaskInfo, WorkflowPort } from "./ports.js";
 
@@ -136,4 +138,28 @@ const dispatchPort: DispatchPort = {
 
 export function createEngine(wf: Workflow): Engine {
   return new Engine(workflowPort(wf), dispatchPort);
+}
+
+function autonomyPort(wf: Workflow): AutonomyPort {
+  return {
+    task(task_id) {
+      const t = wf.getTask(task_id);
+      const pr = Number(t.linked_refs?.pr_number);
+      return { title: t.title, stage: t.stage, needs_attention: t.needs_attention, branch: t.branch, pr_number: Number.isFinite(pr) && pr > 0 ? pr : null, parked: !!t.parked_reason };
+    },
+    answerQuestions: (task_id, stage) => ({ parked: wf.autonomy.answerOpenQuestions(task_id, stage).parked }),
+    approve(task_id, stage) {
+      const run = wf.getTask(task_id).run_id;
+      if (!run) throw new Error(`task ${task_id} is not in an autonomous run`);
+      wf.approve(task_id, stage, `${AUTONOMOUS_PREFIX}${run}`);
+    },
+    park: (task_id, reason, question, suggested) => { wf.autonomy.park(task_id, reason, question, suggested); },
+    markReady: (task_id, summary) => { wf.autonomy.markReadyForReview(task_id, summary); },
+  };
+}
+
+export function createDriver(wf: Workflow): (task_id: string) => Promise<DriveResult> {
+  const engine = createEngine(wf);
+  const auto = autonomyPort(wf);
+  return (task_id) => driveTask(engine, auto, task_id);
 }
