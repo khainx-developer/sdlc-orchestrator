@@ -43,3 +43,15 @@ export function execute(runtime: Runtime, spec: ProcessSpec, opts: ExecuteOption
   });
   return { pid: proc.pid, done };
 }
+
+export interface ExecutionReview { rejected: boolean }
+
+export async function settleExecution(
+  outcome: ExecutionOutcome,
+  review: (outcome: ExecutionOutcome) => Promise<ExecutionReview>,
+  errorOf: () => string | undefined,
+): Promise<{ status: "completed" | "failed" }> {
+  const verdict = await review(outcome);
+  const clean = outcome.code === 0 && !outcome.spawnError && !errorOf() && !verdict.rejected;
+  return { status: clean ? "completed" : "failed" };
+}

@@ -36,7 +36,13 @@ export interface CheckContext {
   timeoutMinutes: number;
 }
 
-export async function runChecks(c: CheckContext): Promise<void> {
+export async function reviewSession(c: CheckContext): Promise<{ rejected: boolean }> {
+  await runChecks(c);
+  const m = c.meta;
+  return { rejected: !!(m.read_only_violation || m.frozen_test_violation || m.scope_check === "fail") };
+}
+
+async function runChecks(c: CheckContext): Promise<void> {
   const { a, meta, code, text, root, cfgRoot, repos, settings, pre, timeoutMinutes } = c;
   const { fingerprintsBefore, hashesBefore, frozenSnapshot } = pre;
   const cfg = { dispatch_timeout_minutes: timeoutMinutes };
