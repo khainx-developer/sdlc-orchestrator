@@ -26,7 +26,7 @@ export function usageEntries(): UsageEntry[] {
     let m: DispatchMeta;
     try { m = readDispatchRecord(id); } catch { continue; }
     if (m.kind === "test" || isRunning(m.status)) continue;
-    out.push({ at: Date.parse(m.finished_at ?? m.started_at) || 0, duration_ms: m.duration_ms, usage: m.usage, tags: { kind: m.kind, platform: m.platform, task_id: m.task_id, plugin_id: m.plugin_id ?? PLUGIN_ID } });
+    out.push({ at: Date.parse(m.finished_at ?? m.started_at) || 0, duration_ms: m.duration_ms, usage: m.usage, tags: { kind: m.kind, platform: m.platform, ...(m.task_id ? { task_id: m.task_id } : {}), plugin_id: m.plugin_id ?? PLUGIN_ID } });
   }
   return out;
 }

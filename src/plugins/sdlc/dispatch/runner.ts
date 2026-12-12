@@ -20,7 +20,7 @@ import { trustCopilotFolder } from "../../../ai-runtime-adapter/platforms/copilo
 import { resolveExe, killTree, checkProcess } from "../../../ai-runtime-adapter/runtime/process.js";
 import { executionEvents, type ExecutionEvent } from "../../../ai-factory-core/events/bus.js";
 import { installHookSubscriber } from "./hook-subscriber.js";
-import { promptAccessRequest, resolvePlatform, detectLimit, type DispatchRequest } from "../../../ai-runtime-adapter/platforms/platforms.js";
+import { promptAccessRequest, resolvePlatform, detectLimit, type DispatchRequest, type Permission } from "../../../ai-runtime-adapter/platforms/platforms.js";
 import { accessFor } from "./session-mode.js";
 import { classifyTestRun } from "./guards.js";
 
@@ -45,9 +45,10 @@ export interface SessionHooks {
 const VERIFY_TEXT_FIELDS = ["output", "artifact", "progress_tail", "stderr_tail", "error"] as const;
 
 export interface StartArgs {
-  kind: "analysis" | "coding" | "test-authoring" | "e2e" | "verify";
+  kind: "analysis" | "coding" | "test-authoring" | "e2e" | "verify" | "generic";
   session?: SessionHooks;
-  task_id: string;
+  task_id?: string;
+  permission?: Permission;
   platformId: string;
   req: Omit<DispatchRequest, "promptFile" | "permission" | "label" | "readOnlyTools">;
   skill_version?: string;
@@ -70,6 +71,11 @@ export interface StartArgs {
   idempotencyKey?: string;
   pluginId?: string;
   requestMetadata?: Record<string, unknown>;
+}
+
+function costScope(a: StartArgs): Record<string, string> | undefined {
+  if (a.task_id) return { task_id: a.task_id };
+  return a.pluginId ? { plugin_id: a.pluginId } : undefined;
 }
 
 async function rotateOnLimit(a: StartArgs, meta: DispatchMeta, code: number | null): Promise<void> {
@@ -98,17 +104,17 @@ installHookSubscriber();
 function dispatchEvent(name: ExecutionEvent["name"], a: StartArgs, meta: DispatchMeta | undefined, more: Partial<ExecutionEvent>): ExecutionEvent {
   return {
     name, executionId: meta?.dispatch_id, worker: { platform: meta?.platform ?? a.platformId, model: meta?.model ?? a.req.model },
-    metadata: { ...a.requestMetadata, plugin_id: a.pluginId ?? PLUGIN_ID, project_root: a.req.projectRoot, task_id: a.task_id, kind: a.kind }, ...more,
+    metadata: { ...a.requestMetadata, plugin_id: a.pluginId ?? PLUGIN_ID, project_root: a.req.projectRoot, ...(a.task_id ? { task_id: a.task_id } : {}), kind: a.kind }, ...more,
   };
 }
 
 export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   const cfg = loadConfig();
   if (!a.overrideBudget) {
-    const b = budgetStatus(a.task_id, a.req.projectRoot);
+    const b = a.task_id ? budgetStatus(a.task_id, a.req.projectRoot) : null;
     if (b?.exceeded && b.action === "block") throw new Error(`${b.message} Ask the human whether to continue; to go ahead pass override_budget=true, or raise the budget in config.json.`);
   }
-  if (!a.overrideBudget) assertWithinCostLimit({ maxCostUsd: a.req.maxCostUsd, scope: { task_id: a.task_id } }, usageEntries());
+  if (!a.overrideBudget) assertWithinCostLimit({ maxCostUsd: a.req.maxCostUsd, scope: costScope(a) }, usageEntries());
   const { override: platformOverride } = resolvePlatform(a.platformId, cfg.platforms);
   if (requireModel(a.req.projectRoot) && !(a.req.model ?? platformOverride.model)) {
     throw new Error(`no model is set for this ${a.kind} session on ${a.platformId}, and require_model is on, so the CLI default is not allowed. Set one: config set <role>.model_group <group> (groups add ...) or config set <role>.model <name> [--repo <path>], or name a model on the call. To allow the CLI default, turn require_model off.`);
@@ -134,9 +140,11 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   const cfgRoot = a.req.projectRoot; // identifies the repo in config.json, budgets and dispatch records
   const root = a.workDir ?? cfgRoot;  // where the session runs and where its changes are judged
   const verifying = a.kind === "verify";
-  const writes = a.kind !== "analysis" && !verifying;
+  const generic = a.kind === "generic";
+  const writes = a.kind !== "analysis" && !verifying && !generic;
+  const grantsWrite = generic ? a.permission === "read-write" : writes;
   const extraReadRoots = verifying && !a.req.extraReadRoots.includes(root) ? [...a.req.extraReadRoots, root] : a.req.extraReadRoots;
-  const req = promptAccessRequest({ ...a.req, extraReadRoots, projectRoot: a.workDir ?? a.req.projectRoot, ...accessFor(verifying ? "verify" : writes ? "coding" : "analysis"), promptFile, restrictions: restrictionsFor(cfgRoot) }, platform, via);
+  const req = promptAccessRequest({ ...a.req, extraReadRoots, projectRoot: a.workDir ?? a.req.projectRoot, ...accessFor(verifying ? "verify" : grantsWrite ? "coding" : "analysis"), promptFile, restrictions: restrictionsFor(cfgRoot) }, platform, via);
   const inv = platform.build(req, override, promptArg);
   for (const f of inv.files ?? []) writeFileSync(f.path, f.content);
   const repos = a.repos ?? [root];
@@ -144,7 +152,7 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   const pre = await snapshotBefore({ kind: a.kind, root, repos, writes, frozenFiles: a.frozenFiles, frozenDir: join(dispatchDir(id), "frozen") });
 
   const meta: DispatchMeta = {
-    dispatch_id: id, kind: a.kind, task_id: a.task_id, platform: platform.id, project_root: cfgRoot,
+    dispatch_id: id, kind: a.kind, task_id: a.task_id ?? "", platform: platform.id, project_root: cfgRoot,
     status: "in-flight", started_at: new Date().toISOString(), skill_version: a.skill_version, branch: a.branch,
     worktree: a.workDir, prompt_chars: a.req.prompt.length, repo_instructions: a.repoInstructions, model: a.req.model ?? override.model, model_source: a.req.model ? (a.modelSource ?? "set") : override.model ? `platforms.${platform.id}.model` : "CLI default",
   };
@@ -210,7 +218,7 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
     const leaked = verifying ? redactSecrets(text) : redactForRepo(cfgRoot, text);
     if (leaked && Object.keys(leaked.counts).length) meta.secrets_in_output = leaked.counts;
     meta.usage = dispatchUsage(platform.parseUsage?.(o.stdout) ?? null, a.req.prompt.length, text.length);
-    const over = budgetStatus(a.task_id, cfgRoot, meta.usage);
+    const over = a.task_id ? budgetStatus(a.task_id, cfgRoot, meta.usage) : null;
     if (over?.exceeded) meta.budget_warning = over.message;
     meta.stderr_tail = o.stderr.slice(-2000);
     if (spawnErr) meta.error = `could not start '${exe}': ${spawnErr.message}`;

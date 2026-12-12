@@ -12,12 +12,20 @@ import { startAgentDispatch, getDispatch, cancelDispatch, type StartArgs } from 
 const POLL_MS = 2000;
 const MAX_WAIT_S = 55;
 
+const REQUEST_KINDS = ["analysis", "coding", "test-authoring", "e2e"] as const;
+
+function kindOf(value: unknown): StartArgs["kind"] {
+  if (value === undefined) return "generic";
+  if (!(REQUEST_KINDS as readonly unknown[]).includes(value)) throw new Error(`unknown kind '${String(value)}' in the request metadata; use one of ${REQUEST_KINDS.join(", ")} or leave it out`);
+  return value as StartArgs["kind"];
+}
+
 function startArgsOf(r: ExecutionRequest): StartArgs {
   const meta = r.metadata ?? {};
-  const kind = (typeof meta.kind === "string" ? meta.kind : r.permission === "read-write" ? "coding" : "analysis") as StartArgs["kind"];
   return {
-    kind,
-    task_id: typeof meta.task_id === "string" ? meta.task_id : r.idempotencyKey,
+    kind: kindOf(meta.kind),
+    task_id: typeof meta.task_id === "string" && meta.task_id ? meta.task_id : undefined,
+    permission: r.permission,
     platformId: r.requirements?.platform ?? loadConfig().default_platform,
     req: { projectRoot: r.workspace.root, extraReadRoots: r.workspace.readRoots ?? [], prompt: r.prompt, model: r.requirements?.model, maxCostUsd: r.limits?.maxCostUsd },
     timeoutMs: r.limits?.timeoutMs,

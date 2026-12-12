@@ -1349,7 +1349,7 @@ What it needed that Core lacked:
 |---|---|
 | Plugin id on events and usage | Needed. Fixed in 3.1, small: events carry `plugin_id` and the caller's metadata, usage entries carry a `plugin_id` tag |
 | A way to get a client | Needed. Fixed in issue #44 (client entry): `createFactoryClient()` in `ai-factory-core/client.ts` returns the client a plugin registered with `registerFactoryClient()`. The SDLC plugin registers its client once at startup (`src/bootstrap.ts`). With none registered, Core refuses |
-| Generic request fields | Needed, not fixed. `kind` is guessed from `permission` and `task_id` falls back to the idempotency key, so SDLC words sit in the generic path. A read-only request also gets the analysis checks (issue #44, item 1). It did not block the plugin |
+| Generic request fields | Needed. Fixed in issue #44 (generic fields). `kind` and `task_id` are explicit optional fields in the request metadata. Without them a request runs as kind `generic` with no task: it gets neither the analysis nor the coding checks, and its cost limit is scoped to the plugin. An unknown `kind` is refused. The execution service split (issue #44, item 1) is still open: the SDLC checks still live in `runner.ts` and `pipeline.ts`, now skipped for `generic` |
 | Tasks, artifacts, approvals | Not needed. The plugin used the idempotency key, the metadata and the `output` text |
 | A queue | Not needed. One run at a time was enough |
 | Health in `workers()`, `requirements.group` | Not needed. The plugin named a platform |
