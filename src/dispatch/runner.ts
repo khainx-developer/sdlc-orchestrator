@@ -1,28 +1,27 @@
-import { spawn, execFile, execFileSync } from "node:child_process";
-import { promisify } from "node:util";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
-import { join, extname, dirname, relative } from "node:path";
+import { mkdirSync, writeFileSync, existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { dispatchDir, writeDispatchRecord, readDispatchMeta, isRunning, type DispatchMeta, type RotationAttempt } from "../stores/dispatch-store.js";
 import { readVerifyState, updateVerifyState, effectiveStatus, expiredDeadline, openHandover } from "../stores/verify-state.js";
 import { workClock, type WorkClock } from "../core/work-clock.js";
-import { loadConfig, projectConfig, repoSettings, redactSettings, requireModel } from "../config/config.js";
+import { loadConfig, projectConfig, repoSettings, requireModel } from "../config/config.js";
 import { budgetStatus } from "../stores/budget.js";
-import { redactForRepo, redactSecrets, scanFilesForSecrets } from "../config/redact.js";
+import { redactForRepo, redactSecrets } from "../config/redact.js";
 import { restrictionsFor } from "../config/restrictions.js";
 import { dispatchUsage, usageEntries } from "../stores/usage.js";
 import { assertWithinCostLimit } from "../core/usage/usage.js";
+import { localRuntime } from "../core/runtime/local.js";
+import type { Runtime } from "../core/runtime/runtime.js";
+import { execute, type ExecutionOutcome } from "../core/execution/execute.js";
+import { snapshotBefore, runChecks } from "./pipeline.js";
 import { trustCopilotFolder } from "../core/copilot-trust.js";
-import { resolveExe, killTree, checkProcess, processStartTimeAsync } from "../core/process.js";
-import { runE2eCommand } from "../core/e2e-run.js";
+import { resolveExe, killTree, checkProcess } from "../core/process.js";
 import { executionEvents, type ExecutionEvent } from "../core/events/bus.js";
 import { installHookSubscriber } from "./hook-subscriber.js";
 import { promptAccessRequest, resolvePlatform, detectLimit, type DispatchRequest } from "../core/adapters/platforms.js";
 import { accessFor } from "./session-mode.js";
-import { verifyAnalysis, codingResult, verifyCoding, verifyTestAuthoring, verifyE2e } from "./verify.js";
-import { porcelainPath, fingerprintFile, hashFiles, touchedSince, snapshotFrozen, classifyTestRun } from "./guards.js";
-
-const execFileP = promisify(execFile);
+import { classifyTestRun } from "./guards.js";
 
 export type { DispatchMeta };
 
@@ -31,50 +30,7 @@ const keepTail = (s: string, max: number) => (s.length > max ? s.slice(-max) : s
 
 const save = writeDispatchRecord;
 
-export async function git(cwd: string, ...args: string[]) {
-  const { stdout } = await execFileP("git", args, { cwd });
-  return stdout.trim();
-}
-async function statusLines(cwd: string, ...extra: string[]): Promise<string[]> {
-  try {
-    const { stdout } = await execFileP("git", ["status", "--porcelain", ...extra], { cwd, maxBuffer: 64 * 1024 * 1024 });
-    return stdout.split(String.fromCharCode(10)).map((l) => l.trimEnd()).filter(Boolean);
-  } catch { return []; }
-}
-
-async function porcelain(cwd: string): Promise<string[]> {
-  return (await statusLines(cwd, "--untracked-files=all")).map(porcelainPath);
-}
-
-export async function changedFiles(cwd: string): Promise<string[]> {
-  return (await statusLines(cwd, "--untracked-files=all")).map(porcelainPath);
-}
-
-async function porcelainAll(root: string, repos: string[]): Promise<string[]> {
-  const perRepo = await Promise.all(repos.map(async (k) => {
-    const prefix = relative(root, k).split("\\").join("/");
-    return (await porcelain(k)).map((f) => (prefix ? `${prefix}/${f}` : f));
-  }));
-  return perRepo.flat();
-}
-
-export async function resolveBase(cwd: string, base: string): Promise<string> {
-  for (const ref of [base, `origin/${base}`]) {
-    try { await git(cwd, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`); return ref; } catch { /* try the next */ }
-  }
-  throw new Error(`base branch '${base}' does not exist in ${cwd} (neither locally nor as origin/${base}). Create or fetch it, or change the task's base with set_task_base.`);
-}
-
-export async function ensureBranch(cwd: string, branch: string, base?: string | null) {
-  await git(cwd, "rev-parse", "--is-inside-work-tree");
-  const current = await git(cwd, "rev-parse", "--abbrev-ref", "HEAD");
-  if (current === branch) return;
-  let exists = true;
-  try { await git(cwd, "rev-parse", "--verify", `refs/heads/${branch}`); } catch { exists = false; }
-  if (exists) await git(cwd, "checkout", branch);
-  else if (base) await git(cwd, "checkout", "-b", branch, await resolveBase(cwd, base));
-  else await git(cwd, "checkout", "-b", branch);
-}
+export { git, changedFiles, resolveBase, ensureBranch } from "./git.js";
 
 export interface SessionControl { clock: WorkClock; kill(reason: string): void }
 
@@ -109,6 +65,7 @@ export interface StartArgs {
   modelSource?: string;
   alternates?: (() => StartArgs)[];
   rotatedFrom?: RotationAttempt[];
+  runtime?: Runtime;
 }
 
 async function rotateOnLimit(a: StartArgs, meta: DispatchMeta, code: number | null): Promise<void> {
@@ -179,12 +136,8 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   const inv = platform.build(req, override, promptArg);
   for (const f of inv.files ?? []) writeFileSync(f.path, f.content);
   const repos = a.repos ?? [root];
-  const before = a.kind === "analysis" ? await porcelainAll(root, repos) : [];
-  const fingerprintsBefore = Object.fromEntries(before.map((f) => [f, fingerprintFile(root, f)]));
-  const dirtyBefore = writes ? await changedFiles(root) : [];
-  const hashesBefore = writes ? hashFiles(root, dirtyBefore) : {};
   const settings = repoSettings(cfgRoot);
-  const frozenSnapshot = a.frozenFiles?.length ? snapshotFrozen(root, a.frozenFiles, join(dispatchDir(id), "frozen")) : null;
+  const pre = await snapshotBefore({ kind: a.kind, root, repos, writes, frozenFiles: a.frozenFiles, frozenDir: join(dispatchDir(id), "frozen") });
 
   const meta: DispatchMeta = {
     dispatch_id: id, kind: a.kind, task_id: a.task_id, platform: platform.id, project_root: cfgRoot,
@@ -194,17 +147,18 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   if (a.rotatedFrom?.length) meta.rotated_from = a.rotatedFrom;
   if (redaction && Object.keys(redaction.counts).length) meta.redacted = redaction.counts;
   if (inv.restrictions && (inv.restrictions.applied.length || inv.restrictions.not_enforced.length)) meta.restrictions = inv.restrictions;
-  if (frozenSnapshot) { meta.frozen_files = a.frozenFiles; meta.frozen_backup = join(dispatchDir(id), "frozen"); }
+  if (pre.frozenSnapshot) { meta.frozen_files = a.frozenFiles; meta.frozen_backup = join(dispatchDir(id), "frozen"); }
   const persist = () => {
     if (verifying) for (const f of VERIFY_TEXT_FIELDS) if (meta[f]) meta[f] = redactSecrets(meta[f]!).text;
     save(meta);
   };
+  const runtime = a.runtime ?? localRuntime;
   let childPid: number | undefined;
-  const clock = workClock(cfg.dispatch_timeout_minutes * 60_000, () => { meta.error = `timed out after ${cfg.dispatch_timeout_minutes} min`; killTree(childPid); });
+  const clock = workClock(cfg.dispatch_timeout_minutes * 60_000, () => { meta.error = `timed out after ${cfg.dispatch_timeout_minutes} min`; runtime.kill(childPid); });
   if (a.session) {
     clock.pause();
     try {
-      await a.session.prepare(meta, { clock, kill: (reason) => { meta.error = reason; killTree(childPid); } });
+      await a.session.prepare(meta, { clock, kill: (reason) => { meta.error = reason; runtime.kill(childPid); } });
     } catch (e: any) {
       clock.stop();
       meta.status = "failed";
@@ -217,77 +171,49 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   }
   const cwd = a.session?.cwd ?? root;
   if (a.session) mkdirSync(cwd, { recursive: true });
-  const child = spawn(exe, inv.args, { cwd, shell: isShim, windowsHide: true, stdio: ["pipe", "pipe", "pipe"], ...(a.session ? { env: { ...process.env, ...a.session.env(meta) } } : {}) });
-  childPid = child.pid;
-  meta.pid = child.pid;
+  let lastSave = 0;
+  const proc = execute(runtime, { command: exe, args: inv.args, cwd, shell: isShim, stdin: inv.stdin, ...(a.session ? { env: { ...process.env, ...a.session.env(meta) } } : {}) }, {
+    maxCapture: MAX_CAPTURE,
+    onData: (snap) => {
+      const now = Date.now();
+      if (now - lastSave < 10_000) return;
+      lastSave = now;
+      meta.last_activity_at = new Date(now).toISOString(); meta.output_bytes = snap.bytes;
+      meta.progress_tail = (snap.stdout + snap.stderr).replace(/\[[0-9;]*[A-Za-z]/g, "").trim().slice(-500); // what the CLI printed last, if it streams at all
+      try { persist(); } catch { /* a heartbeat write must never kill the dispatch */ }
+    },
+  });
+  childPid = proc.pid;
+  meta.pid = proc.pid;
   persist();
   executionEvents.publish(dispatchEvent("execution.started", a, meta, {}));
-  if (child.pid) void processStartTimeAsync(child.pid).then((t) => { if (t && meta.status === "in-flight") { meta.pid_started_at = t; try { persist(); } catch { /* the final save carries it */ } } });
+  if (proc.pid) void runtime.startedAt(proc.pid).then((t) => { if (t && meta.status === "in-flight") { meta.pid_started_at = t; try { persist(); } catch { /* the final save carries it */ } } });
+  running.set(id, { meta, pid: proc.pid, runtime });
 
-  let out = "", err = "", bytes = 0, lastSave = 0;
-  const activity = (d: Buffer | string) => {
-    bytes += d.length;
-    const now = Date.now();
-    if (now - lastSave < 10_000) return;
-    lastSave = now;
-    meta.last_activity_at = new Date(now).toISOString(); meta.output_bytes = bytes;
-    meta.progress_tail = (out + err).replace(/\[[0-9;]*[A-Za-z]/g, "").trim().slice(-500); // what the CLI printed last, if it streams at all
-    try { persist(); } catch { /* a heartbeat write must never kill the dispatch */ }
-  };
-  child.stdout.on("data", (d) => { out = keepTail(out + d, MAX_CAPTURE); activity(d); });
-  child.stderr.on("data", (d) => { err = keepTail(err + d, MAX_CAPTURE); activity(d); });
-  child.stdin.on("error", () => { /* the CLI exited before reading its prompt (EPIPE): its exit code and output tell the story */ });
-  if (inv.stdin !== undefined) child.stdin.end(inv.stdin); else child.stdin.end();
-  running.set(id, { meta, pid: child.pid });
-
-  const finish = async (code: number | null, spawnErr?: Error) => {
+  const finish = async (o: ExecutionOutcome) => {
+    const { code, spawnError: spawnErr } = o;
     clock.stop();
-    meta.output_bytes = bytes;
-    const text = platform.parseOutput(out).trim();
+    meta.output_bytes = o.bytes;
+    const text = platform.parseOutput(o.stdout).trim();
     meta.finished_at = new Date().toISOString();
     meta.duration_ms = Date.parse(meta.finished_at) - Date.parse(meta.started_at);
     meta.exit_code = code;
     meta.output = text;
     const leaked = verifying ? redactSecrets(text) : redactForRepo(cfgRoot, text);
     if (leaked && Object.keys(leaked.counts).length) meta.secrets_in_output = leaked.counts;
-    meta.usage = dispatchUsage(platform.parseUsage?.(out) ?? null, a.req.prompt.length, text.length);
+    meta.usage = dispatchUsage(platform.parseUsage?.(o.stdout) ?? null, a.req.prompt.length, text.length);
     const over = budgetStatus(a.task_id, cfgRoot, meta.usage);
     if (over?.exceeded) meta.budget_warning = over.message;
-    meta.stderr_tail = err.slice(-2000);
+    meta.stderr_tail = o.stderr.slice(-2000);
     if (spawnErr) meta.error = `could not start '${exe}': ${spawnErr.message}`;
-    if (a.session) {
-      try { await a.session.onFinish(meta, { code, text }); }
-      catch (e: any) { meta.error = `verify finalize failed: ${String(e?.message ?? e)}`; }
-    } else if (a.kind === "analysis") {
-      const after = await porcelainAll(root, repos);
-      Object.assign(meta, verifyAnalysis({ text, changed: after.filter((f) => fingerprintsBefore[f] !== fingerprintFile(root, f)) }));
-    } else {
-      const after = await changedFiles(root);
-      const touched = touchedSince(root, hashesBefore, after);
-      meta.files_changed = after;
-      meta.files_touched = touched;
-      const rs = redactSettings(cfgRoot);
-      if (rs.redact_secrets) {
-        const scan = scanFilesForSecrets(root, touched, rs.redact_extra);
-        if (Object.keys(scan.found).length) meta.secrets_in_files = scan.found;
-      }
-      Object.assign(meta, codingResult(text, code));
-      if (a.kind === "coding") Object.assign(meta, await verifyCoding({ root, cfgRoot, inWorktree: !!a.workDir, settings: a.scopeCheck ? { ...settings, scope_check: a.scopeCheck } : settings, touched, targetFiles: a.targetFiles, frozenFiles: a.frozenFiles, frozenSnapshot }));
-      else if (a.kind === "e2e") Object.assign(meta, verifyE2e({ settings, touched, e2ePaths: a.e2ePaths ?? [] }));
-      else Object.assign(meta, verifyTestAuthoring({ settings, touched, testPaths: a.testPaths, prior: meta }));
-    }
-    if (a.kind === "e2e" && a.e2eCommand && code === 0 && !meta.error && meta.scope_check !== "fail") {
-      const r = await runE2eCommand(root, a.e2eCommand, cfg.dispatch_timeout_minutes * 60_000, (text) => redactForRepo(cfgRoot, text)?.text ?? text);
-      Object.assign(meta, { e2e_command: a.e2eCommand, e2e_passed: r.passed, e2e_exit_code: r.exit_code, e2e_output: r.output });
-    }
+    await runChecks({ a, meta, code, text, root, cfgRoot, repos, settings, pre, writes, timeoutMinutes: cfg.dispatch_timeout_minutes });
     meta.status = code === 0 && !meta.error && !meta.read_only_violation && !meta.frozen_test_violation && meta.scope_check !== "fail" ? "completed" : "failed";
     await rotateOnLimit(a, meta, code);
     persist();
     executionEvents.publish(dispatchEvent(meta.status === "completed" ? "execution.completed" : "execution.failed", a, meta, { status: meta.status, exitCode: code }));
     running.delete(id); // only now: until the final status is saved, a poll must not mistake this live record for a lost process
   };
-  child.on("error", (e) => void finish(null, e));
-  child.on("close", (code) => void finish(code));
+  void proc.done.then(finish);
   return meta;
 }
 
@@ -332,7 +258,7 @@ export function startTestDispatch(task_id: string, root: string, command: string
   return meta;
 }
 
-const running = new Map<string, { meta: DispatchMeta; pid?: number }>();
+const running = new Map<string, { meta: DispatchMeta; pid?: number; runtime: Runtime }>();
 
 export function stopStartCommand(id: string) {
   let state = null;
@@ -350,7 +276,7 @@ export function cancelDispatch(requested: string, reason = "cancelled by user"):
   if (!isRunning(m.status)) return m;
   const live = running.get(id);
   executionEvents.publish({ name: "execution.cancelled", executionId: id, worker: { platform: m.platform, model: m.model }, status: "cancelled", metadata: { project_root: m.project_root, task_id: m.task_id, kind: m.kind } });
-  if (live) { live.meta.error = reason; killTree(live.pid); return getDispatch(m.dispatch_id); } // the close handler finishes the record
+  if (live) { live.meta.error = reason; live.runtime.kill(live.pid); return getDispatch(m.dispatch_id); } // the close handler finishes the record
   const who = m.pid ? checkProcess(m.pid, m.pid_started_at) : "dead";
   if (who === "alive") killTree(m.pid);
   m.status = "failed"; m.error = reason; m.finished_at = new Date().toISOString(); save(m);
@@ -386,7 +312,7 @@ function overlayVerify(m: DispatchMeta, id: string) {
   const expired = expiredDeadline(m, state, Date.now());
   if (expired) {
     const live = running.get(id);
-    killTree(m.pid);
+    (live?.runtime ?? localRuntime).kill(m.pid);
     m.status = "failed";
     m.error = redactSecrets(expired).text;
     if (live) { live.meta.error = m.error; return; }
