@@ -3,16 +3,16 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { dataDir } from "../shared/paths.js";
-import { loadConfig } from "../config/config.js";
-import type { DispatchUsage } from "../stores/dispatch-store.js";
-import { analysisPrompt, loadSkill, bundledSkillsDir } from "../dispatch/prompt.js";
-import { getDispatch } from "../dispatch/runner.js";
-import { factoryClient } from "../dispatch/factory-client.js";
+import { dataDir } from "../../shared/paths.js";
+import { loadConfig } from "../../config/config.js";
+import type { DispatchUsage } from "../../stores/dispatch-store.js";
+import { analysisPrompt, loadSkill, bundledSkillsDir } from "../../dispatch/prompt.js";
+import { getDispatch } from "../../dispatch/runner.js";
+import { factoryClient } from "../../dispatch/factory-client.js";
 import { checkArtifact, type EvalCase } from "./checks.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const evalsDir = join(here, "..", "..", "evals");
+export const evalsDir = join(here, "..", "..", "..", "evals");
 
 export function loadCases(dir = join(evalsDir, "cases")): EvalCase[] {
   return readdirSync(dir).filter((f) => f.endsWith(".json")).sort().map((f) => {

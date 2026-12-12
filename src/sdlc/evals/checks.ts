@@ -1,6 +1,6 @@
-import { parseTriageAnalysis, routeFor } from "../sdlc/workflow/triage.js";
-import { checkRequirement } from "../sdlc/workflow/requirement-gate.js";
-import { checkTestLevels } from "../shared/test-levels.js";
+import { parseTriageAnalysis, routeFor } from "../workflow/triage.js";
+import { checkRequirement } from "../workflow/requirement-gate.js";
+import { checkTestLevels } from "../../shared/test-levels.js";
 
 export interface EvalChecks {
   title_prefix?: string;

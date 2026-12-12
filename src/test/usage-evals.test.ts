@@ -27,8 +27,8 @@ execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q"
 const { PLATFORMS } = await import("../core/adapters/platforms.js");
 const { startAgentDispatch, getDispatch } = await import("../dispatch/runner.js");
 const { usageSummary, estimateTokens, formatRow } = await import("../stores/usage.js");
-const { checkArtifact } = await import("../evals/checks.js");
-const { loadCases, goldenFor, checkGoldens, runCase, runEvals } = await import("../evals/run.js");
+const { checkArtifact } = await import("../sdlc/evals/checks.js");
+const { loadCases, goldenFor, checkGoldens, runCase, runEvals } = await import("../sdlc/evals/run.js");
 
 async function wait(id: string) {
   for (let i = 0; i < 100; i++) { const m = getDispatch(id); if (m.status !== "in-flight") return m; await new Promise((r) => setTimeout(r, 100)); }
