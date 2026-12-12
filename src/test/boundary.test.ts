@@ -79,6 +79,19 @@ export function coreWordViolations(files: Record<string, string>): string[] {
   return out.sort();
 }
 
+export function spawnCallers(files: Record<string, string>): string[] {
+  return Object.entries(files)
+    .filter(([f, t]) => !f.split(sep).join("/").startsWith("core/runtime/") && /\bspawn\(/.test(t))
+    .map(([f]) => f.split(sep).join("/").replace(/\.ts$/, ""))
+    .sort();
+}
+
+const KNOWN_SPAWN_CALLERS = ["autopilot/agent", "autopilot/runner-log", "dispatch/verify-session", "stores/hooks"];
+
+test("only core/runtime starts worker and command processes, beyond the known list", () => {
+  assert.deepEqual(spawnCallers(load()), KNOWN_SPAWN_CALLERS);
+});
+
 test("src/core has no SDLC words", () => {
   assert.deepEqual(coreWordViolations(load()), []);
 });
