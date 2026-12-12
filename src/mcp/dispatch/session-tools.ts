@@ -15,7 +15,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../../shared/paths.js";
 import { Workflow } from "../../workflow/service.js";
-import { WorkflowError } from "../../workflow/errors.js";
+import { WorkflowError } from "../../shared/errors.js";
 import { bugFixGuard } from "../../workflow/bug.js";
 import { run, overrideBudgetArg, baseArg, platformArg } from "./shared.js";
 

@@ -1,10 +1,9 @@
 import { spawn } from "node:child_process";
-import { redactForRepo } from "../config/redact.js";
 import { killTree } from "./process.js";
 
 const TAIL = 8000;
 
-export function runE2eCommand(cwd: string, command: string, cfgRoot: string, timeoutMs: number): Promise<{ passed: boolean; exit_code: number | null; output: string }> {
+export function runE2eCommand(cwd: string, command: string, timeoutMs: number, redact: (text: string) => string): Promise<{ passed: boolean; exit_code: number | null; output: string }> {
   return new Promise((resolve) => {
     let out = "";
     const keep = (d: Buffer | string) => { out = (out + d).slice(-64 * 1024); };
@@ -15,7 +14,7 @@ export function runE2eCommand(cwd: string, command: string, cfgRoot: string, tim
     const done = (code: number | null, err?: Error) => {
       clearTimeout(timer);
       const text = (err ? `${err.message}\n` : "") + out.replace(/\[[0-9;]*[A-Za-z]/g, "");
-      resolve({ passed: code === 0 && !err, exit_code: code, output: (redactForRepo(cfgRoot, text)?.text ?? text).slice(-TAIL) });
+      resolve({ passed: code === 0 && !err, exit_code: code, output: redact(text).slice(-TAIL) });
     };
     child.on("error", (e) => done(null, e));
     child.on("close", (c) => done(c));

@@ -431,7 +431,7 @@ test("verify: analysis, coding result and test-authoring checks work on their ow
 });
 
 test("a dispatch whose pid was reused by another process is reported lost, and cancel does not kill the stranger", async () => {
-  const { processStartTime, checkProcess } = await import("../dispatch/process.js");
+  const { processStartTime, checkProcess } = await import("../core/process.js");
   const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
   const { spawn } = await import("node:child_process");
   const stranger = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { stdio: "ignore" });
@@ -465,7 +465,7 @@ test("a dispatch whose pid was reused by another process is reported lost, and c
 test("a running dispatch records its process start time", async () => {
   writeCfg("hang");
   const m = await startAgentDispatch({ kind: "analysis", task_id: "pid", platformId: "fake", req: { projectRoot: repo, extraReadRoots: [], prompt: "READ-ONLY please" } });
-  const { processStartTime } = await import("../dispatch/process.js");
+  const { processStartTime } = await import("../core/process.js");
   const expected = processStartTime(m.pid!);
   if (expected !== null) {
     for (let i = 0; i < 100 && !(getDispatch(m.dispatch_id) as any).pid_started_at; i++) await new Promise((r) => setTimeout(r, 100));

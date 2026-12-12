@@ -61,15 +61,18 @@ The source is organised in four layers. A module imports only from its own layer
 | | [cli/](../src/cli/) | `index.ts` routes `argv`; each command group is a file in `commands/`. |
 | | [ui/](../src/ui/) | The local dashboard: a read-only `node:http` server and one page, both calling `Workflow` methods. See [dashboard.md](dashboard.md). |
 | Domains | [workflow/](../src/workflow/) | The workflow rules: `service.ts` (tasks, transitions, approvals, artifacts), `policy.ts`, `schema.ts`, `questions.ts`, `autonomy.ts` (unattended-run rules). The server is authoritative: a rule is enforced here, not in the prompt. |
-| | [dispatch/](../src/dispatch/) | The execution engine: `platforms.ts` (one adapter per AI CLI), `runner.ts` (spawn, timer, save), `verify.ts` (what to record about a finished session, by kind), `process.ts` (find and kill a CLI process), `guards.ts` (checks after a session), `prompt.ts`, `context.ts` (platform choice and the learnings, knowledge and repo instructions every prompt carries), `checkout.ts` (branches and worktrees), `review.ts` and `review-session.ts` (review helpers and starting a review). |
+| | [dispatch/](../src/dispatch/) | The execution engine: `platforms.ts` (one adapter per AI CLI), `runner.ts` (spawn, timer, save), `verify.ts` (what to record about a finished session, by kind), `guards.ts` (checks after a session), `prompt.ts`, `context.ts` (platform choice and the learnings, knowledge and repo instructions every prompt carries), `checkout.ts` (branches and worktrees), `review.ts` and `review-session.ts` (review helpers and starting a review). |
 | | [knowledge/](../src/knowledge/) | Project knowledge pages and their checks. |
 | | [autopilot/](../src/autopilot/) | `loop.ts` (the unattended-run loop), `agent.ts` (start the orchestrator agent for one turn), `report.ts`. |
+| Core | [core/](../src/core/) | Process handling (`process.ts`: find and kill a CLI process), the work clock, the Copilot trust file and the end-to-end command runner. It imports only `shared/` and itself. The first step of the split described in [ai-factory-migration-plan.md](ai-factory-migration-plan.md). |
 | Stores and settings | [stores/](../src/stores/), [config/](../src/config/) | Reading and writing files the other layers share. No workflow rules. |
 | Shared | [shared/](../src/shared/) | Helpers with no domain knowledge. |
 
+`workflow/`, `dispatch/` and `knowledge/` do not import each other. Code two of them need lives in `stores/`, `shared/` or `core/`. `src/test/boundary.test.ts` fails on a new cross-import and on a `core/` import outside `shared/`.
+
 Where a change goes: a new tool is a file in `mcp/` plus a method in a domain; a new rule is in a domain and is then reachable from the tool, the CLI and the tests alike; a new AI platform is one entry in `dispatch/platforms.ts` (and its id in `config/builtin-platforms.ts`).
 
-Hooks ([hooks.md](hooks.md)) live in the workflow domain (`src/workflow/hooks.ts`). The workflow service calls them around a transition and an approval, and the dispatch runner around a session. Their settings are read from `src/config` and edited by `src/config/config-edit.ts`, which the `hooks` CLI command uses.
+Hooks ([hooks.md](hooks.md)) live in the stores layer (`src/stores/hooks.ts`). The workflow service calls them around a transition and an approval, and the dispatch runner around a session. Their settings are read from `src/config` and edited by `src/config/config-edit.ts`, which the `hooks` CLI command uses.
 
 ## Why two servers, and why a database
 

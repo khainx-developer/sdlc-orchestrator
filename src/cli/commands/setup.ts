@@ -6,7 +6,7 @@ import { addProject, updateSetting, setFeatures, setModelGroup, checkModelGroup,
 import { loadConfig, projectConfig, featureState, ticketSource, MODEL_ROLES, type ModelRole } from "../../config/config.js";
 import { BUILTIN_PLATFORM_IDS } from "../../config/builtin-platforms.js";
 import { detectTestCommand } from "../../dispatch/runner.js";
-import { resolveExe } from "../../dispatch/process.js";
+import { resolveExe } from "../../core/process.js";
 import { detectAuditCommand } from "../../dispatch/security.js";
 import { detectCiChecks, type GhRunner } from "../../workflow/ci-detect.js";
 import { terminalPrompter, type Prompter } from "../prompt.js";

@@ -174,7 +174,7 @@ test("F2 a re-poll with the handover number keeps waiting on the same handover a
   const s = readVerifyState(id)!;
   assert.equal(s.handovers.length, 1);
   assert.equal(readDispatchMeta(id).status, "in-flight");
-  const { checkVerification } = await import("../dispatch/verification-doc.js");
+  const { checkVerification } = await import("../stores/verification-doc.js");
   const ev = mk(join(tmpdir(), "sdlc-vt-ev-"));
   const png = join(ev, "a.png");
   writeFileSync(png, "x");

@@ -2,7 +2,7 @@ import { normRoot } from "../shared/paths.js";
 import { redactSecrets } from "../config/redact.js";
 import { redactSettings } from "../config/config.js";
 import { listNotes } from "../stores/learnings.js";
-import { WorkflowError } from "./errors.js";
+import { WorkflowError } from "../shared/errors.js";
 import { DUPLICATE, RANK, SIMILAR, bestMatch, repoStatements, sim, wordSet, type Layer } from "./overlaps.js";
 import type { Workflow } from "./service.js";
 

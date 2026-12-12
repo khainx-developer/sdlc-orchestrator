@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pickExe } from "../dispatch/process.js";
+import { pickExe } from "../core/process.js";
 
 test("pickExe: npm's extensionless shell script is skipped in favour of the .cmd shim", () => {
   const hits = ["C:\\Users\\me\\AppData\\Roaming\\npm\\claude", "C:\\Users\\me\\AppData\\Roaming\\npm\\claude.cmd"];
