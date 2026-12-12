@@ -13,3 +13,4 @@
 | Dispatch failed for another reason | Read `~/.ai-sdlc-orchestrator/dispatches/<id>/meta.json` (`error`, `stderr_tail`, `output`) |
 | Changes to the code have no effect | Run `npm run build`, then reload your tool (the servers run from `dist/`) |
 | A step is refused with `hook '<name>' (...) refused this step` | A [hook](hooks.md) failed. The message has its exit code and last output; `sdlc-orchestrator hooks log` has more. Fix the cause, or `hooks remove <name>` |
+| `internal error: no such column: ...` (for example `pr_number`) | The database was made by an older version. Start any `sdlc-orchestrator` command or the workflow server once with this version: it adds the missing columns on start and keeps every row. An old `ci_cycles` table is rebuilt; its old rows show an empty CI `state`. Do not edit `workflow.db` by hand. The read-only dashboard does not migrate, so start a writer first |
