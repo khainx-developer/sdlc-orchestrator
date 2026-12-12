@@ -1327,6 +1327,15 @@ first working vertical slice.
     worker through a handover. Is that a second request type (`lease`)
     that the plugin holds, or a long execution with input events?
     Decide after the one-shot execution works.
+    Note (issue #52): the one-shot path now works, and verify is still
+    the only interactive consumer. Not built. What verify uses today is
+    small: a `prepare` step that runs before the worker starts and may
+    pause the work clock, a `kill(reason)` handle, and plugin-owned
+    state files for the handover. Core's `startExecution` already takes
+    those two (`ExecutionControl`). Proposed: a `lease` is a long
+    execution whose plugin owns the conversation channel, not a new
+    request type. Revisit when a second plugin needs an interactive
+    session; until then verify keeps starting through `submitSession`.
 -   **Final status.** Core says `completed`, the plugin may reject the
     result. Where is the plugin's verdict stored, and which status does
     a person see? Proposed: the plugin stores its verdict next to the
