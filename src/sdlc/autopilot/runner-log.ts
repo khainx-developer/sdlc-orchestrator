@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { openSync, mkdirSync, existsSync, readFileSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { dataDir } from "../shared/paths.js";
+import { dataDir } from "../../shared/paths.js";
 
 export const runnerLogPath = (run_id: string) => join(dataDir(), "autopilot", `${run_id}.log`);
 
@@ -14,7 +14,7 @@ export function readRunnerLog(run_id: string, lines = 30): { path: string; updat
 }
 
 export function launchRunner(run_id: string): { pid: number | null; log: string } {
-  const cli = join(dirname(fileURLToPath(import.meta.url)), "..", "cli", "index.js");
+  const cli = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "cli", "index.js");
   const log = runnerLogPath(run_id);
   mkdirSync(dirname(log), { recursive: true });
   const fd = openSync(log, "a");

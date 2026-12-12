@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { launchRunner, readRunnerLog } from "../../autopilot/runner-log.js";
+import { launchRunner, readRunnerLog } from "../../sdlc/autopilot/runner-log.js";
 import { wf, run, tid } from "./shared.js";
 
 export function registerAutonomyTools(server: McpServer): void {

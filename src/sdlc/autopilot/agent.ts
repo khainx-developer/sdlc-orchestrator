@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { extname } from "node:path";
-import type { AutopilotConfig } from "../config/config.js";
-import { resolveExe, killTree } from "../core/process.js";
+import type { AutopilotConfig } from "../../config/config.js";
+import { resolveExe, killTree } from "../../core/process.js";
 
 export interface AgentInvocation {
   command: string;

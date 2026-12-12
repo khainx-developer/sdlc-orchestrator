@@ -48,7 +48,7 @@ const { requestHandover, awaitHandover, signalHandoverDone } = await import("../
 const { getDispatch, cancelDispatch } = await import("../dispatch/runner.js");
 const { isRunning, readDispatchMeta, dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
 const { updateVerifyState, readVerifyState } = await import("../stores/verify-state.js");
-const { buildInvocation, runTurn } = await import("../autopilot/agent.js");
+const { buildInvocation, runTurn } = await import("../sdlc/autopilot/agent.js");
 
 type Handler = (a: any) => Promise<{ content: { text: string }[]; isError?: boolean }>;
 function stub() {

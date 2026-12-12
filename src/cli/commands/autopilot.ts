@@ -4,10 +4,10 @@ import { loadConfig } from "../../config/config.js";
 import { normRoot } from "../../shared/paths.js";
 import { updatePolicy } from "../../sdlc/workflow/policy.js";
 import { Workflow } from "../../sdlc/workflow/service.js";
-import { buildInvocation, runTurn, tickPrompt } from "../../autopilot/agent.js";
-import { autopilotLoop } from "../../autopilot/loop.js";
-import { formatReport } from "../../autopilot/report.js";
-import { readRunnerLog } from "../../autopilot/runner-log.js";
+import { buildInvocation, runTurn, tickPrompt } from "../../sdlc/autopilot/agent.js";
+import { autopilotLoop } from "../../sdlc/autopilot/loop.js";
+import { formatReport } from "../../sdlc/autopilot/report.js";
+import { readRunnerLog } from "../../sdlc/autopilot/runner-log.js";
 
 const USAGE = `usage: autopilot enable | disable                       turn policy.autonomy.enabled on or off
        autopilot start --repo <path> [--tasks id,id] [--hours N] [--max-dispatches N]
