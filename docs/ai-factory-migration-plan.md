@@ -4,6 +4,21 @@ Step-by-step plan to move from the current code to the target in [ai-factory-arc
 
 **Status:** Phases 0, 1 and 2 are done, with the leftovers of Phase 1 closed (issues #44 and #52): a Core entry point for the client, explicit request fields, one execution service in Core, no process spawn outside the runtime folder, groups and health in the client. Phase 3 is done: step 3.1 (a second plugin in the tests) and step 3.2 (the decision note, section 18.3 of the vision document). Task Management and the guarded state machine stay in the SDLC plugin. Paths in the step table are the ones of the time; where a folder moved, the table says where it lives now.
 
+## Progress
+
+Checked against the code on 2026-12-12.
+
+| Phase | State | Issues | Evidence |
+|---|---|---|---|
+| 0. Boundary | Done | #26 | `src/test/boundary.test.ts` enforces layer imports and the cycle rule |
+| 1. Execution in Core | Done | #27, #44, #52 | `ai-factory-core/client.ts`, `execution/service.ts`, events, usage, groups; no SDLC words in Core; worker processes start only in `ai-runtime-adapter/runtime/` |
+| 2. SDLC under `plugins/sdlc/` | Done | #28, #6 | Three product layers in `src/`; Core config split out |
+| 3. Second consumer | Done | #29 | `src/test/second-plugin/`; decision note in vision 18.3 |
+| 4. Later | Open, each on its own need | #56 to #60 | Queue per worker, container runtime, routing from evidence, `lease`, local transport |
+| Cleanup | Open | #61, #62 | Shrink the 27 pinned plugin imports of Core (#61). Make the spawn rule precise (#62) |
+
+The epic (#25) is closed. Phase 4 items are not started and each waits for a concrete need. Left from the definition of done: 27 direct plugin imports of Core are pinned in `boundary.test.ts` and may only shrink (#61), the spawn rule wording is looser than the code (#62), and the verify session still starts through the runner (the `lease` item).
+
 ## Goal
 
 Split the code into three product layers in this repository (the plan first said two folders, `src/core/` and `src/sdlc/`; the layout below is the one that shipped):
