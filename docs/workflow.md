@@ -293,3 +293,7 @@ Whatever you change, these hold ([AGENTS.md](../AGENTS.md), [security.md](securi
 | Implementation | Starts, reports | Branch, scope and frozen-test checks | Writes the code | Review the result |
 | Test | Runs and reports | Runs the command, counts retries | | Decide when it needs attention |
 | Review | Finds the PR and CI | | | Merge it yourself |
+
+## Agent prompt and the engine
+
+`SYSTEM_PROMPT.md` sends the requirement, design, plan, implementation and test stages through `advance_task`. The agent keeps breakdown, the bug, refactor and tests-first kinds, the optional review offer, the CI gate and PR feedback. The server enforces every rule; the prompt only says when to call it. After editing agent files, rerun `sdlc-orchestrator install --target <tool>` and open a new chat. The token saving is not measured yet: it needs a real run (`dispatches usage --task` or `evals run`).
