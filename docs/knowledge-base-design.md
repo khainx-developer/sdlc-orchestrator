@@ -68,7 +68,7 @@ Add to every dispatch prompt a short `KNOWLEDGE` block, built the same way as th
 
 This costs about 750 tokens per dispatch and nothing when there are no pages.
 
-Built as `knowledgeIndex` in `src/stores/knowledge-index.ts`, used by all four dispatch kinds (analysis, review, test-authoring, coding). Pages ordered first are those whose `Applies to` covers the coding task's `target_files`; the other dispatches list pages alphabetically. The index does not run the freshness check (it would spawn git for every page on every dispatch); it shows the date each page was saved, and the orchestrator runs `check_knowledge_freshness` when it matters. The folder is added to the session's extra read roots, which for a coding session is a prompt rule ("never modify") and not a hard block, the same as other extra roots.
+Built as `knowledgeIndex` in `src/sdlc/stores/knowledge-index.ts`, used by all four dispatch kinds (analysis, review, test-authoring, coding). Pages ordered first are those whose `Applies to` covers the coding task's `target_files`; the other dispatches list pages alphabetically. The index does not run the freshness check (it would spawn git for every page on every dispatch); it shows the date each page was saved, and the orchestrator runs `check_knowledge_freshness` when it matters. The folder is added to the session's extra read roots, which for a coding session is a prompt rule ("never modify") and not a hard block, the same as other extra roots.
 
 ## Skills
 | Skill | State | Role |

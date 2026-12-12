@@ -23,7 +23,7 @@ import { join, dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 const env = process.env;
-const vs = await import(pathToFileURL(join(env.SDLC_TEST_DIST, "dispatch", "verify-session.js")).href);
+const vs = await import(pathToFileURL(join(env.SDLC_TEST_DIST, "sdlc", "dispatch", "verify-session.js")).href);
 const id = env.SDLC_VERIFY_DISPATCH_ID, key = env.SDLC_VERIFY_KEY, out = env.SDLC_VERIFY_OUTPUT_DIR;
 const marks = env.SDLC_TEST_MARKS;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -109,11 +109,11 @@ git("add", "-A");
 git("commit", "-q", "-m", "init");
 git("branch", "story/v1");
 
-const { startVerify, requestHandover, awaitHandover, checkpoint, signalHandoverDone, pauseVerify, resumeVerify, clearProfile } = await import("../dispatch/verify-session.js");
-const { getDispatch, cancelDispatch } = await import("../dispatch/runner.js");
-const { isRunning, readDispatchMeta, metaFile, dispatchDir } = await import("../stores/dispatch-store.js");
+const { startVerify, requestHandover, awaitHandover, checkpoint, signalHandoverDone, pauseVerify, resumeVerify, clearProfile } = await import("../sdlc/dispatch/verify-session.js");
+const { getDispatch, cancelDispatch } = await import("../sdlc/dispatch/runner.js");
+const { isRunning, readDispatchMeta, metaFile, dispatchDir } = await import("../sdlc/stores/dispatch-store.js");
 const { extractAcceptanceCriteria } = await import("../shared/criteria.js");
-const { evidenceDir, profileDir, readVerifyState, verifyFile } = await import("../stores/verify-state.js");
+const { evidenceDir, profileDir, readVerifyState, verifyFile } = await import("../sdlc/stores/verify-state.js");
 
 const reader = { verifyContext: () => ({ criteria: ["AC1: first thing works", "AC2: second thing works", "AC3: third thing works"], requirement_version: 1, autonomous: false }) };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -605,9 +605,9 @@ test("F6 a deadline enforced on read by another process stops the start command"
   await until(r.dispatch_id, "waiting_for_developer");
   const pid = app.pid();
   assert.equal(typeof readVerifyState(r.dispatch_id)?.start_pid, "number", "the record names the start command");
-  const { updateVerifyState } = await import("../stores/verify-state.js");
+  const { updateVerifyState } = await import("../sdlc/stores/verify-state.js");
   updateVerifyState(r.dispatch_id, (s) => { s.handovers[0].requested_at = new Date(Date.now() - 3 * 3600_000).toISOString(); });
-  const script = `const r = await import(${JSON.stringify(new URL("../dispatch/runner.js", import.meta.url).href)}); const m = r.getDispatch(${JSON.stringify(r.dispatch_id)}); console.log(m.status);`;
+  const script = `const r = await import(${JSON.stringify(new URL("../sdlc/dispatch/runner.js", import.meta.url).href)}); const m = r.getDispatch(${JSON.stringify(r.dispatch_id)}); console.log(m.status);`;
   const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, SDLC_DATA_DIR: data }, encoding: "utf8" }).trim();
   assert.equal(out, "failed");
   assert.equal(readVerifyState(r.dispatch_id)?.start_pid, undefined, "the record no longer names the stopped process");
@@ -633,7 +633,7 @@ test("F2 handover re-call without a number: a same-reason request just after don
   assert.deepEqual(other, { still_waiting: true, handover: 2 });
   assert.throws(() => requestHandover(r.dispatch_id, key, "a third thing"), /already open/);
   signalHandoverDone(r.dispatch_id, "developer");
-  const { updateVerifyState } = await import("../stores/verify-state.js");
+  const { updateVerifyState } = await import("../sdlc/stores/verify-state.js");
   updateVerifyState(r.dispatch_id, (s) => { s.handovers[1].done_at = new Date(Date.now() - 10 * 60_000).toISOString(); });
   assert.equal(requestHandover(r.dispatch_id, key, "enter the code").handover, 3);
   assert.equal(readVerifyState(r.dispatch_id)?.handovers.length, 3);

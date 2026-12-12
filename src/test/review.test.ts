@@ -23,9 +23,9 @@ writeFileSync(join(repo, "mailer.js"), "export const send = () => { for (let i =
 writeFileSync(join(repo, "mailer.test.js"), "// test\n");
 g("add", "-A"); g("commit", "-q", "-m", "retry");
 
-const { branchDiff, detectBase, reviewInstructions, chooseReviewer, MAX_DIFF_CHARS } = await import("../dispatch/review.js");
-const { dispatchDir, metaFile, latestDispatch } = await import("../stores/dispatch-store.js");
-const { loadSkill } = await import("../dispatch/prompt.js");
+const { branchDiff, detectBase, reviewInstructions, chooseReviewer, MAX_DIFF_CHARS } = await import("../sdlc/dispatch/review.js");
+const { dispatchDir, metaFile, latestDispatch } = await import("../sdlc/stores/dispatch-store.js");
+const { loadSkill } = await import("../sdlc/dispatch/prompt.js");
 
 const seedCoding = (id: string, task: string, platform: string, model: string | undefined, finished: string) => {
   mkdirSync(dispatchDir(id), { recursive: true });

@@ -22,7 +22,8 @@ export function importsOf(text: string): string[] {
 }
 
 function areaOf(srcRelative: string): string {
-  return srcRelative.split(/[\\/]/)[0];
+  const parts = srcRelative.split(/[\\/]/);
+  return parts[0] === "sdlc" ? parts[1] : parts[0];
 }
 
 export function edges(files: Record<string, string>): { from: string; to: string }[] {
@@ -81,8 +82,9 @@ export function coreWordViolations(files: Record<string, string>): string[] {
 
 export function spawnCallers(files: Record<string, string>): string[] {
   return Object.entries(files)
-    .filter(([f, t]) => !f.split(sep).join("/").startsWith("core/runtime/") && /\bspawn\(/.test(t))
-    .map(([f]) => f.split(sep).join("/").replace(/\.ts$/, ""))
+    .map(([f, t]) => [f.split(sep).join("/").replace(/\.ts$/, "").replace(/^sdlc\//, ""), t] as const)
+    .filter(([f, t]) => !f.startsWith("core/runtime/") && /\bspawn\(/.test(t))
+    .map(([f]) => f)
     .sort();
 }
 

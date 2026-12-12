@@ -1,6 +1,6 @@
 import { addHook, listHooks, removeHook } from "../../config/config-edit.js";
 import { HOOK_EVENTS, BLOCKING_HOOK_EVENTS } from "../../config/config.js";
-import { hookLog } from "../../stores/hooks.js";
+import { hookLog } from "../../sdlc/stores/hooks.js";
 import { optionOf } from "../args.js";
 
 const USAGE = `usage: hooks list [--repo <path>]

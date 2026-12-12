@@ -8,9 +8,9 @@ const dataRoot = mkdtempSync(join(tmpdir(), "sdlc-knowledge-index-"));
 process.env.SDLC_DATA_DIR = dataRoot;
 process.env.SDLC_CONFIG = join(dataRoot, "config.json");
 
-const { writeKnowledgeDocument } = await import("../stores/knowledge-storage.js");
-const { knowledgeIndex } = await import("../stores/knowledge-index.js");
-const { analysisPrompt, codingPrompt, testAuthoringPrompt } = await import("../dispatch/prompt.js");
+const { writeKnowledgeDocument } = await import("../sdlc/stores/knowledge-storage.js");
+const { knowledgeIndex } = await import("../sdlc/stores/knowledge-index.js");
+const { analysisPrompt, codingPrompt, testAuthoringPrompt } = await import("../sdlc/dispatch/prompt.js");
 const { knowledgeInPrompts } = await import("../config/config.js");
 
 const repo = join(dataRoot, "shop");

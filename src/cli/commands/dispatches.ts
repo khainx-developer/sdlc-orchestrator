@@ -1,5 +1,5 @@
-import { pruneDispatches } from "../../stores/dispatch-store.js";
-import { usageSummary, formatRow } from "../../stores/usage.js";
+import { pruneDispatches } from "../../sdlc/stores/dispatch-store.js";
+import { usageSummary, formatRow } from "../../sdlc/stores/usage.js";
 import { loadConfig } from "../../config/config.js";
 
 export function dispatchesCommand(argv: string[]): void {

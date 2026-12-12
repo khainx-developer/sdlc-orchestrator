@@ -41,9 +41,9 @@ mkdirSync(repo);
 const g = (...a: string[]) => execFileSync("git", a, { cwd: repo, encoding: "utf8" });
 g("init", "-q"); g("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init");
 
-const { startAgentDispatch, getDispatch, cancelDispatch, ensureBranch } = await import("../dispatch/runner.js");
+const { startAgentDispatch, getDispatch, cancelDispatch, ensureBranch } = await import("../sdlc/dispatch/runner.js");
 const { PLATFORMS, promptAccessRequest, resolvePlatform } = await import("../core/adapters/platforms.js");
-const { parseCodingResult, loadSkill } = await import("../dispatch/prompt.js");
+const { parseCodingResult, loadSkill } = await import("../sdlc/dispatch/prompt.js");
 
 async function wait(id: string) {
   for (let i = 0; i < 100; i++) { const m = getDispatch(id); if (m.status !== "in-flight") return m; await new Promise((r) => setTimeout(r, 100)); }
@@ -138,7 +138,7 @@ test("parseCodingResult handles clarification and garbage", () => {
 });
 
 test("extractArtifact: markers, fences and raw text", async () => {
-  const { extractArtifact } = await import("../dispatch/prompt.js");
+  const { extractArtifact } = await import("../sdlc/dispatch/prompt.js");
   const F = "`".repeat(3);
   assert.equal(extractArtifact(`noise\n<<<ARTIFACT\nProblem: x\nARTIFACT>>>\ntrailer`), "Problem: x");
   assert.equal(extractArtifact(`/ Search foo\n${F}\nProblem: y\n${F}`), "Problem: y");
@@ -167,8 +167,8 @@ function writeCfgWorkspace(ws: string, behaviour: string) {
 
 test("workspace: a child repo inherits the workspace's settings; coding/tests are refused at the non-git root", async () => {
   const { projectConfig } = await import("../config/config.js");
-  const { projectRepos, requireGitRepo } = await import("../dispatch/target.js");
-  const { detectTestCommand } = await import("../dispatch/runner.js");
+  const { projectRepos, requireGitRepo } = await import("../sdlc/dispatch/target.js");
+  const { detectTestCommand } = await import("../sdlc/dispatch/runner.js");
   const ws = join(dir, "ws");
   const api = join(ws, "api"), web = join(ws, "web");
   mkdirSync(api, { recursive: true }); mkdirSync(web, { recursive: true });
@@ -204,7 +204,7 @@ test("workspace: a child repo inherits the workspace's settings; coding/tests ar
 });
 
 test("workspace analysis at the root: a write inside any child repo is a read-only violation, reported relative to the root", async () => {
-  const { projectRepos } = await import("../dispatch/target.js");
+  const { projectRepos } = await import("../sdlc/dispatch/target.js");
   const ws = join(dir, "ws");
   writeCfgWorkspace(ws, "sneaky-child");
   const a = await startAgentDispatch({ kind: "analysis", task_id: "t", platformId: "fake", repos: projectRepos(ws), req: { projectRoot: ws, extraReadRoots: [], prompt: "READ-ONLY please" } });
@@ -214,7 +214,7 @@ test("workspace analysis at the root: a write inside any child repo is a read-on
 });
 
 test("repo instructions: children share one size budget, labelled by path under the root", async () => {
-  const { repoInstructionsText } = await import("../dispatch/repo-instructions.js");
+  const { repoInstructionsText } = await import("../sdlc/dispatch/repo-instructions.js");
   const ws = join(dir, "ws2");
   for (const k of ["a", "b"]) { mkdirSync(join(ws, k), { recursive: true }); writeFileSync(join(ws, k, "CLAUDE.md"), k.repeat(900)); }
   const text = repoInstructionsText(ws, 1000, [join(ws, "a"), join(ws, "b")])!;
@@ -223,7 +223,7 @@ test("repo instructions: children share one size budget, labelled by path under 
 });
 
 test("completedArtifact hands a finished analysis document to the workflow server, and refuses everything else", async () => {
-  const { completedArtifact } = await import("../stores/dispatch-store.js");
+  const { completedArtifact } = await import("../sdlc/stores/dispatch-store.js");
   writeCfg("none");
   const ok = await wait((await startAgentDispatch({ kind: "analysis", task_id: "t9", platformId: "fake", skill_version: "requirement-analysis@abc12345", req: { projectRoot: repo, extraReadRoots: [], prompt: "READ-ONLY please" } })).dispatch_id);
   const got = completedArtifact("t9", ok.dispatch_id, "plan");
@@ -291,7 +291,7 @@ test("test-first: test-authoring freezes the tests it wrote; stubs outside test_
   assert.equal(t.kind, "test-authoring");
   assert.deepEqual(t.frozen_files, ["tests/a.test.js"]);
   assert.deepEqual(t.scope_violation, ["stub.js"]);
-  const { frozenFilesFrom } = await import("../stores/dispatch-store.js");
+  const { frozenFilesFrom } = await import("../sdlc/stores/dispatch-store.js");
   assert.deepEqual(frozenFilesFrom("g", t.dispatch_id), ["tests/a.test.js"]);
   assert.throws(() => frozenFilesFrom("other", t.dispatch_id), /belongs to task/);
 });
@@ -302,7 +302,7 @@ test("test-first: a session that writes no tests fails visibly", async () => {
     req: { projectRoot: repo, extraReadRoots: [], prompt: "write the tests" } })).dispatch_id);
   assert.equal(t.status, "failed");
   assert.match(t.error!, /wrote no test files/);
-  const { frozenFilesFrom } = await import("../stores/dispatch-store.js");
+  const { frozenFilesFrom } = await import("../sdlc/stores/dispatch-store.js");
   assert.throws(() => frozenFilesFrom("g", t.dispatch_id), /is failed/);
 });
 
@@ -342,7 +342,7 @@ test("parseCodingResult reads spec_wrong; older result blocks without it still p
 });
 
 test("run_tests with expect_fail gives a verdict: red, broken or vacuous", async () => {
-  const { startTestDispatch } = await import("../dispatch/runner.js");
+  const { startTestDispatch } = await import("../sdlc/dispatch/runner.js");
   const run = async (cmd: string, expectFail = true) => wait(startTestDispatch("g", repo, cmd, expectFail).dispatch_id);
   assert.equal((await run('node -e "console.error(\'AssertionError: expected 1 to equal 2\'); process.exit(1)"')).verdict, "red");
   assert.equal((await run('node -e "console.error(\'Cannot find module x\'); process.exit(1)"')).verdict, "broken");
@@ -385,7 +385,7 @@ test("cancel_dispatch kills a hung session, records why, and the stage can be re
 });
 
 test("pruneDispatches removes only old finished dispatches; dry run deletes nothing; in-flight are kept", async () => {
-  const { pruneDispatches, dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
+  const { pruneDispatches, dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
   const mk = (id: string, status: string, finishedDaysAgo?: number) => {
     mkdirSync(dispatchDir(id), { recursive: true });
     const finished_at = finishedDaysAgo === undefined ? undefined : new Date(Date.now() - finishedDaysAgo * 86_400_000).toISOString();
@@ -405,7 +405,7 @@ test("pruneDispatches removes only old finished dispatches; dry run deletes noth
 });
 
 test("verify: analysis, coding result and test-authoring checks work on their own", async () => {
-  const { verifyAnalysis, codingResult, verifyCoding, verifyTestAuthoring } = await import("../dispatch/verify.js");
+  const { verifyAnalysis, codingResult, verifyCoding, verifyTestAuthoring } = await import("../sdlc/dispatch/verify.js");
   const a = verifyAnalysis({ text: "x\n<<<ARTIFACT\nDOC\nARTIFACT>>>", changed: ["a.txt"] });
   assert.equal(a.artifact, "DOC");
   assert.deepEqual(a.read_only_violation, ["a.txt"]);
@@ -432,7 +432,7 @@ test("verify: analysis, coding result and test-authoring checks work on their ow
 
 test("a dispatch whose pid was reused by another process is reported lost, and cancel does not kill the stranger", async () => {
   const { processStartTime, checkProcess } = await import("../core/process.js");
-  const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
+  const { dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
   const { spawn } = await import("node:child_process");
   const stranger = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { stdio: "ignore" });
   try {

@@ -9,9 +9,9 @@ process.env.SDLC_DATA_DIR = dir;
 process.env.SDLC_CONFIG = join(dir, "config.json");
 writeFileSync(process.env.SDLC_CONFIG, JSON.stringify({ default_platform: "x" }));
 
-const { Workflow } = await import("../workflow/service.js");
-const { MAX_PENDING } = await import("../workflow/candidates.js");
-const L = await import("../stores/learnings.js");
+const { Workflow } = await import("../sdlc/workflow/service.js");
+const { MAX_PENDING } = await import("../sdlc/workflow/candidates.js");
+const L = await import("../sdlc/stores/learnings.js");
 
 const flags = { files_affected: 1, reversible: true, breaking: false, has_precedent: false, requirement_clarity: "high" as const };
 const ROOT = "D:/work/CandRepo";

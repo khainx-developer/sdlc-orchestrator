@@ -8,8 +8,8 @@ import type { AddressInfo } from "node:net";
 
 const data = mkdtempSync(join(tmpdir(), "sdlc-ui-"));
 process.env.SDLC_DATA_DIR = data;
-const { Workflow } = await import("../workflow/service.js");
-const { updatePolicy } = await import("../workflow/policy.js");
+const { Workflow } = await import("../sdlc/workflow/service.js");
+const { updatePolicy } = await import("../sdlc/workflow/policy.js");
 const { createUiServer } = await import("../ui/server.js");
 
 const risky = { files_affected: 1, reversible: true, breaking: true, has_precedent: true, requirement_clarity: "high" as const };
@@ -118,7 +118,7 @@ test("the page script is valid JavaScript and holds no raw HTML insertion", asyn
 });
 
 test("cost view adds up finished sessions per task, marks estimates, and the task view carries the task's cost", async () => {
-  const { dispatchDir, metaFile } = await import("../stores/dispatch-store.js");
+  const { dispatchDir, metaFile } = await import("../sdlc/stores/dispatch-store.js");
   const { mkdirSync, writeFileSync } = await import("node:fs");
   const put = (id: string, usage: object, extra: object = {}) => {
     mkdirSync(dispatchDir(id), { recursive: true });

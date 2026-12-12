@@ -12,8 +12,8 @@ process.env.SDLC_DATA_DIR = data;
 process.env.SDLC_CONFIG = join(dir, "config.json");
 writeFileSync(process.env.SDLC_CONFIG, JSON.stringify({ projects: {} }));
 
-const { Workflow } = await import("../workflow/service.js");
-const { loadPolicy, policyPath } = await import("../workflow/policy.js");
+const { Workflow } = await import("../sdlc/workflow/service.js");
+const { loadPolicy, policyPath } = await import("../sdlc/workflow/policy.js");
 
 const light = { files_affected: 1, reversible: true, breaking: false, has_precedent: true, requirement_clarity: "high" as const };
 const wf = new Workflow();

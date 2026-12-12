@@ -1,5 +1,5 @@
-import { Workflow } from "../../workflow/service.js";
-import { processStats, formatProcessStats } from "../../workflow/metrics.js";
+import { Workflow } from "../../sdlc/workflow/service.js";
+import { processStats, formatProcessStats } from "../../sdlc/workflow/metrics.js";
 import { optionOf } from "../args.js";
 
 export function tasksCommand(a: string[]): void {

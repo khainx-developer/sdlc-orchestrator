@@ -128,7 +128,7 @@ flowchart LR
     N --> RC
 ```
 
-Rules that are code, not prompt (`src/workflow/bug.ts`, `dispatch_coding_task`):
+Rules that are code, not prompt (`src/sdlc/workflow/bug.ts`, `dispatch_coding_task`):
 - No fix dispatch while the reproduction test is missing, except when you record "cannot reproduce" with a reason.
 - The reproduction test is frozen: the fix may not edit it.
 - A bug's scope check is `fail`.

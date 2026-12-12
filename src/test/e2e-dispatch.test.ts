@@ -31,8 +31,8 @@ writeFileSync(join(repo, "prod.txt"), "original");
 git(repo, "add", "-A");
 git(repo, "commit", "-q", "-m", "init");
 
-const { startAgentDispatch, getDispatch } = await import("../dispatch/runner.js");
-const { verifyE2e } = await import("../dispatch/verify.js");
+const { startAgentDispatch, getDispatch } = await import("../sdlc/dispatch/runner.js");
+const { verifyE2e } = await import("../sdlc/dispatch/verify.js");
 const { e2eSettings, repoSettings } = await import("../config/config.js");
 
 async function wait(id: string) {

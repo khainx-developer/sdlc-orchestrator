@@ -10,7 +10,7 @@ import {
   readKnowledgeDocument,
   readProjectSourceFiles,
   writeKnowledgeDocument,
-} from "../stores/knowledge-storage.js";
+} from "../sdlc/stores/knowledge-storage.js";
 
 const dataRoot = mkdtempSync(join(tmpdir(), "sdlc-knowledge-storage-"));
 process.env.SDLC_DATA_DIR = dataRoot;

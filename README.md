@@ -38,7 +38,7 @@ flowchart LR
 |---|---|---|
 | **Orchestrator agent** | Picks the next step, asks you for decisions, never edits files | `orchestrator-agent/` (prompt, playbooks) |
 | **Skills** | What each worker session writes | `orchestrator-agent/skills/` |
-| **`workflow-state` and `dispatch` servers** | Hold the state and enforce every rule | `src/workflow`, `src/dispatch`, `src/mcp` |
+| **`workflow-state` and `dispatch` servers** | Hold the state and enforce every rule | `src/sdlc/workflow`, `src/sdlc/dispatch`, `src/mcp` |
 | **Policy, settings, options, hooks** | Gates, retries, AI and models, opt-in steps, your own checks | `policy.json`, `config.json` |
 | **Autopilot, dashboard** | Unattended runs; a local page for inbox, tasks, cost, process numbers | `autopilot`, `ui` |
 

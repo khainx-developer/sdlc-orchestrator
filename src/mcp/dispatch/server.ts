@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { loadConfig } from "../../config/config.js";
-import { pruneDispatches } from "../../stores/dispatch-store.js";
+import { pruneDispatches } from "../../sdlc/stores/dispatch-store.js";
 import { registerConfigTools } from "./config-tools.js";
 import { registerKnowledgeTools } from "./knowledge-tools.js";
 import { registerSessionTools } from "./session-tools.js";

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathAllowed, outsideScope, porcelainPath, classifyTestRun, hashFiles, touchedSince, snapshotFrozen, frozenViolations } from "../dispatch/guards.js";
+import { pathAllowed, outsideScope, porcelainPath, classifyTestRun, hashFiles, touchedSince, snapshotFrozen, frozenViolations } from "../sdlc/dispatch/guards.js";
 
 test("pathAllowed: exact files, directories, and globs", () => {
   assert.ok(pathAllowed("src/a.ts", ["src/a.ts"]));

@@ -12,7 +12,7 @@ process.env.SDLC_DATA_DIR = data;
 process.env.SDLC_CONFIG = join(dir, "config.json");
 writeFileSync(process.env.SDLC_CONFIG, JSON.stringify({ projects: {} }));
 
-const { loadPolicy, policyPath, refreshPolicyFile } = await import("../workflow/policy.js");
+const { loadPolicy, policyPath, refreshPolicyFile } = await import("../sdlc/workflow/policy.js");
 
 const defaultPolicy = () => JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "config", "policy.default.json"), "utf8"));
 

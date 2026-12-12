@@ -9,10 +9,10 @@ process.env.SDLC_DATA_DIR = dir;
 process.env.SDLC_CONFIG = join(dir, "config.json");
 writeFileSync(process.env.SDLC_CONFIG, JSON.stringify({ default_platform: "x", projects: { "D:/work/Named": { slug: "named" } } }));
 
-const L = await import("../stores/learnings.js");
-const { repoInstructionsText } = await import("../dispatch/repo-instructions.js");
-const { analysisPrompt, codingPrompt } = await import("../dispatch/prompt.js");
-const { Workflow } = await import("../workflow/service.js");
+const L = await import("../sdlc/stores/learnings.js");
+const { repoInstructionsText } = await import("../sdlc/dispatch/repo-instructions.js");
+const { analysisPrompt, codingPrompt } = await import("../sdlc/dispatch/prompt.js");
+const { Workflow } = await import("../sdlc/workflow/service.js");
 
 test("slug: config override wins; otherwise folder name plus path hash, stable across spellings", () => {
   assert.equal(L.slugFor("D:\\work\\Named\\"), "named");
@@ -153,7 +153,7 @@ test("a child repo also sees its workspace's notes; writes stay in the file for 
 });
 
 test("sessionContext: repo instructions only for analysis, and not for a platform that loads them itself", async () => {
-  const { sessionContext } = await import("../dispatch/context.js");
+  const { sessionContext } = await import("../sdlc/dispatch/context.js");
   const repo = join(dir, "repo-ctx");
   mkdirSync(repo, { recursive: true });
   writeFileSync(join(repo, "AGENTS.md"), "CTX-RULES");

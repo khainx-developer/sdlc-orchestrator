@@ -1,6 +1,6 @@
 # Dashboard design (sketch)
 
-Status: build steps 1 to 5 are done (inbox, tasks, task detail, document viewer, cost and autopilot pages, approve and answer actions; see [dashboard.md](dashboard.md)). The rest is tracked in GitHub issues. Written 2026-11-22 from a read of `src/workflow/`, `src/stores/` and `src/cli/`.
+Status: build steps 1 to 5 are done (inbox, tasks, task detail, document viewer, cost and autopilot pages, approve and answer actions; see [dashboard.md](dashboard.md)). The rest is tracked in GitHub issues. Written 2026-11-22 from a read of `src/sdlc/workflow/`, `src/sdlc/stores/` and `src/cli/`.
 
 ## Goal and non-goals
 
