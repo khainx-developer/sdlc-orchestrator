@@ -50,6 +50,13 @@ export interface RedOutcome {
   error: string | null;
 }
 
+export interface BugState {
+  reproduction: "missing" | "recorded" | "waived";
+  repro_dispatch_id: string | null;
+  hotfix: boolean;
+  fix_scope: string[];
+}
+
 export interface WorkState {
   branch: string | null;
   branch_error: string | null;
@@ -62,6 +69,7 @@ export interface WorkState {
   authoring: AuthoringOutcome | null;
   red: RedOutcome | null;
   baseline: TestOutcome | null;
+  bug: BugState | null;
   coded_before: boolean;
   failed_tests_output: string | null;
   review_feedback: string | null;
@@ -112,6 +120,7 @@ export type Action =
   | { kind: "await_human_approval"; stage: string }
   | { kind: "await_human_answer"; stage: string; questions: OpenQuestionView[] }
   | { kind: "run_tests"; expect_fail?: boolean; why?: string }
+  | { kind: "record_reproduction"; test_dispatch_id: string; run_dispatch_id: string }
   | { kind: "start_review" }
   | { kind: "review_result"; dispatch_id: string }
   | { kind: "transition"; target: string; reason: string; needs_attention?: boolean }
@@ -132,6 +141,8 @@ export const STAGE_TABLE: Record<string, StageEntry> = {
 };
 
 export const ENGINE_SOURCE = "advance";
+export const BUG_STAGE = "bug-analysis";
+export const BUG_SKILL = "bug-reproduction";
 
 export function taskKind(kind: string, description: string | null): TaskKind {
   if (kind === "bug") return "bug";
@@ -177,14 +188,17 @@ function analysisFlow(s: TaskState, p: EnginePolicy, a: Artifacts): Action {
 
 function implementationFlow(s: TaskState, p: EnginePolicy, a: Artifacts): Action {
   const w = s.work;
-  if (s.kind === "bug") return judgment("a bug task needs its reproduction test first (record_bug_reproduction); the engine does not drive bug fixes yet");
   if (w.branch_error || !w.branch) return judgment(`the task has no valid branch (${w.branch_error ?? "none"}); fix the branch pattern in config.json`);
   if (s.kind === "refactor" && !w.coded_before) {
     const stop = baselineStep(w);
     if (stop) return stop;
   }
   let frozenFrom: string | undefined;
-  if (w.tests_first && s.kind === "feature") {
+  if (s.kind === "bug") {
+    const step = bugStep(s, p, a);
+    if (step.action) return step.action;
+    frozenFrom = step.frozen_from;
+  } else if (w.tests_first && s.kind === "feature") {
     const first = testsFirstStep(s, p, a);
     if (first.action) return first.action;
     frozenFrom = first.frozen_from;
@@ -208,20 +222,43 @@ function baselineStep(w: WorkState): Action | null {
   return null;
 }
 
+function bugStep(s: TaskState, p: EnginePolicy, a: Artifacts): { action: Action | null; frozen_from?: string } {
+  const w = s.work;
+  const bug = w.bug;
+  if (!bug) return { action: judgment("the task is a bug but the server has no bug record for it") };
+  const last = s.last_dispatch;
+  if (last?.read_only_violation.length)
+    return { action: judgment(`dispatch ${last.dispatch_id} changed files although it was read-only (${last.read_only_violation.slice(0, 5).join(", ")}); its output is untrusted and was not recorded. Look at what changed, then record the analysis yourself or cancel`) };
+  const doc = a[BUG_STAGE];
+  if (!doc) {
+    const stop = tooManyAttempts(s, p, []);
+    if (stop) return { action: stop };
+    const inputs = a.requirement ? [{ stage: "requirement", version: a.requirement.version }] : [];
+    return { action: { kind: "dispatch", stage: BUG_STAGE, mode: "analysis", skill: BUG_SKILL, inputs, feedback: [], why: s.attempts ? "retry the bug analysis" : "a bug is proved before it is fixed: find the cause and specify the failing test" } };
+  }
+  if (!bug.fix_scope.length) return { action: judgment("the bug analysis names no Fix Scope (the cause may not be found): read it, then revise it or ask the human") };
+  if (bug.reproduction === "recorded") return { action: null, frozen_from: bug.repro_dispatch_id ?? undefined };
+  if (bug.reproduction === "waived") return { action: null };
+  const first = testsFirstStep(s, p, a);
+  if (first.action) return first;
+  if (!w.red) return { action: judgment("the reproduction run is missing") };
+  return { action: { kind: "record_reproduction", test_dispatch_id: first.frozen_from!, run_dispatch_id: w.red.dispatch_id } };
+}
+
 function testsFirstStep(s: TaskState, p: EnginePolicy, a: Artifacts): { action: Action | null; frozen_from?: string } {
   const w = s.work;
   const u = w.authoring;
-  if (!w.test_command) return { action: judgment("tests_first is on but no test command is detected or set for this repo; set projects.<root>.test_command in config.json") };
+  if (!w.test_command) return { action: judgment("the failing tests must be run, but no test command is detected or set for this repo; set projects.<root>.test_command in config.json") };
   if (!u || u.status === "failed" || (u.status === "completed" && !u.frozen_files)) {
     const stop = tooManyAttempts(s, p, []);
     if (stop) return { action: stop };
-    const inputs = ["requirement", "plan"].filter((x) => a[x]).map((x) => ({ stage: x, version: a[x].version }));
-    return { action: { kind: "dispatch", stage: s.stage, mode: "authoring", skill: null, inputs, feedback: [], why: u ? `retry the test-writing step${u.error ? `: ${u.error}` : ""}` : "tests_first is on: the failing tests are written before the code" } };
+    const inputs = ["requirement", "plan", BUG_STAGE].filter((x) => a[x]).map((x) => ({ stage: x, version: a[x].version }));
+    return { action: { kind: "dispatch", stage: s.stage, mode: "authoring", skill: null, inputs, feedback: [], why: u ? `retry the test-writing step${u.error ? `: ${u.error}` : ""}` : s.kind === "bug" ? "the reproduction test is written before the fix" : "tests_first is on: the failing tests are written before the code" } };
   }
   if (u.scope_violation.length) return { action: judgment(`the test-writing session changed files outside the test paths (${u.scope_violation.slice(0, 5).join(", ")}): stubs or stray edits. Show them to the human, then decide`) };
   const r = w.red;
   if (!r) return { action: { kind: "run_tests", expect_fail: true, why: "the new tests must fail before the code exists" } };
-  if (r.verdict === "vacuous") return { action: judgment(`the new tests already pass (${r.dispatch_id}), so they check nothing new. Offer a retry of the test-writing step`) };
+  if (r.verdict === "vacuous") return { action: judgment(`the new tests already pass (${r.dispatch_id}), so they check nothing new${s.kind === "bug" ? " and do not show the bug" : ""}. Offer a retry of the test-writing step${s.kind === "bug" ? "; only the human can say a bug cannot be reproduced (record_cannot_reproduce)" : ""}`) };
   if (r.verdict === "broken" || !r.verdict) return { action: judgment(`the new tests could not run (${r.dispatch_id})${r.error ? `: ${r.error}` : ""}: an import, compile or setup error. Show the output tail to the human and offer a retry of the test-writing step`) };
   return { action: null, frozen_from: u.dispatch_id };
 }

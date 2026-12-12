@@ -121,7 +121,7 @@ The agent still talks to you, shows and records answers to open questions, waive
 
 At review the engine handles a finished independent AI review with the server's own rule (`handle_review_result`: a verdict that asks for changes sends the task back to implementation, the findings go into the coding session, up to `review_retry_limit`). It starts a review only when asked (`start_review`, your say-so), never in an autonomous run, and it never moves a task to done: it reports what blocks done (the CI gate result the agent reads from GitHub, PR feedback, coordinated release).
 
-Bug tasks (the reproduction test and `record_bug_reproduction`), browser and end-to-end verification, the CI result itself and PR feedback are not driven by the engine yet; the agent keeps doing those with the stage tools.
+Browser and end-to-end verification, the CI result itself and PR feedback are not driven by the engine yet; the agent keeps doing those with the stage tools.
 
 ### Test levels (option `test_levels`)
 
@@ -300,4 +300,4 @@ Whatever you change, these hold ([AGENTS.md](../AGENTS.md), [security.md](securi
 
 ## Agent prompt and the engine
 
-`SYSTEM_PROMPT.md` sends the requirement, design, plan, implementation and test stages through `advance_task`. The agent keeps breakdown, bug tasks, the optional review offer, the CI gate and PR feedback. The server enforces every rule; the prompt only says when to call it. After editing agent files, rerun `sdlc-orchestrator install --target <tool>` and open a new chat. The token saving is not measured yet: it needs a real run (`dispatches usage --task` or `evals run`).
+`SYSTEM_PROMPT.md` sends the requirement, design, plan, implementation and test stages through `advance_task`. The agent keeps breakdown, `record_cannot_reproduce`, `record_root_cause` for a fixed bug, the optional review offer, the CI gate and PR feedback. The server enforces every rule; the prompt only says when to call it. After editing agent files, rerun `sdlc-orchestrator install --target <tool>` and open a new chat. The token saving is not measured yet: it needs a real run (`dispatches usage --task` or `evals run`).

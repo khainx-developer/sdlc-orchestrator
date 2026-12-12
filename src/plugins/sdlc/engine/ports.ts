@@ -58,6 +58,8 @@ export interface WorkflowPort {
   pendingReview(task_id: string, since: string): string | null;
   reviewFeedback(task_id: string, afterCoding: string | null): string | null;
   handleReview(task_id: string, review_dispatch_id: string): { action: string; message: string };
+  bug(task_id: string): { reproduction: "missing" | "recorded" | "waived"; repro_dispatch_id: string | null; hotfix: boolean } | null;
+  recordReproduction(task_id: string, test_dispatch_id: string, run_dispatch_id: string): void;
   transitionBlock(task_id: string, target: string): string | null;
   transition(task_id: string, target: string, reason: string, needs_attention: boolean): void;
 }

@@ -1,6 +1,6 @@
 import { redactForRepo } from "../../../config/redact.js";
-import { nextAction, taskKind, type Action, type Artifacts, type EnginePolicy, type InputRef, type TaskState } from "./next-action.js";
-import { BUILDERS, authoringInstructions, codingInstructions, planScope, reviewContext, type PriorDocument } from "./instructions.js";
+import { BUG_STAGE, nextAction, taskKind, type TaskKind, type WorkState, type Action, type Artifacts, type EnginePolicy, type InputRef, type TaskState } from "./next-action.js";
+import { BUILDERS, authoringInstructions, bugFixScope, codingInstructions, planScope, reviewContext, type PriorDocument } from "./instructions.js";
 import type { ArtifactInfo, DispatchPort, DispatchView, TaskInfo, WorkflowPort } from "./ports.js";
 
 export type Outcome = "planned" | "reviewed" | "coded" | "authored" | "tested" | "dispatched" | "waiting" | "recorded" | "dispatch_failed" | "transitioned" | "blocked" | "none";
@@ -48,12 +48,17 @@ export class Engine {
       const d = this.wf.artifact(task_id, s);
       if (d) docs[s] = d;
     }
+    const kind = taskKind(info.kind, info.description);
+    if (kind === "bug" && info.stage === "implementation") {
+      const d = this.wf.artifact(task_id, BUG_STAGE);
+      if (d) docs[BUG_STAGE] = d;
+    }
     const artifacts: Artifacts = Object.fromEntries(Object.entries(docs).map(([s, d]) => [s, { version: d.version, open_questions: d.open_questions }]));
-    const last = await this.lastDispatch(info, docs[info.stage] ?? null);
-    const work = await this.workState(info, pipe.max_test_retries);
+    const last = await this.lastDispatch(info, docs);
+    const work = await this.workState(info, pipe.max_test_retries, docs, kind);
     const state: TaskState = {
       task_id, stage: info.stage, terminal: info.terminal, parked_reason: info.parked_reason, autonomous: info.autonomous,
-      kind: taskKind(info.kind, info.description), dispatch_id: info.dispatch_id, dispatch_status: info.dispatch_status,
+      kind, dispatch_id: info.dispatch_id, dispatch_status: info.dispatch_status,
       last_dispatch: last ? { dispatch_id: last.dispatch_id, status: last.status, error: last.error, read_only_violation: last.read_only_violation } : null,
       attempts: this.dx.attempts(task_id, info.stage, info.stage_entered_at),
       work, gates: this.wf.gates(task_id), review: await this.reviewState(info, !!opts.start_review),
@@ -61,20 +66,21 @@ export class Engine {
     return { info, state, artifacts, policy, docs };
   }
 
-  private async workState(info: TaskInfo, max_test_retries: number): Promise<TaskState["work"]> {
+  private async workState(info: TaskInfo, max_test_retries: number, docs: Record<string, ArtifactInfo>, kind: TaskKind): Promise<TaskState["work"]> {
     const implementing = info.stage === "implementation";
     const coding = implementing ? await this.dx.latest(info.task_id, "coding", info.stage_entered_at) : null;
     const tests = info.stage === "test" ? await this.dx.latest(info.task_id, "test", info.stage_entered_at) : null;
     const lastCoding = implementing ? await this.dx.latest(info.task_id, "coding", "") : null;
     const earlier = implementing && info.retry_count > 0 ? await this.dx.latest(info.task_id, "test", "") : null;
     const testsFirst = this.wf.testsFirst(info.project_root);
-    const authoring = implementing && testsFirst ? await this.dx.latest(info.task_id, "test-authoring", "") : null;
+    const authoring = implementing && (testsFirst && kind === "feature" || kind === "bug") ? await this.dx.latest(info.task_id, "test-authoring", "") : null;
     const red = authoring ? await this.dx.redRun(info.task_id, authoring.started_at) : null;
     const baseline = implementing && !lastCoding ? await this.dx.latest(info.task_id, "test", "") : null;
     return {
       authoring: authoring ? { dispatch_id: authoring.dispatch_id, status: authoring.status, frozen_files: authoring.facts.frozen_files.length, scope_violation: authoring.facts.scope_violation, error: authoring.error } : null,
       red: red ? { dispatch_id: red.dispatch_id, status: red.status, verdict: red.facts.verdict, error: red.error } : null,
       baseline: baseline ? { dispatch_id: baseline.dispatch_id, status: baseline.status, passed: baseline.facts.passed, error: baseline.status === "failed" && baseline.facts.passed === null ? baseline.error : null } : null,
+      bug: implementing && kind === "bug" ? this.bugState(info.task_id, docs) : null,
       coded_before: !!lastCoding,
       branch: info.branch, branch_error: info.branch_error, retry_count: info.retry_count, max_test_retries,
       tests_first: testsFirst, test_command: !!this.dx.testCommand(info.project_root),
@@ -83,6 +89,11 @@ export class Engine {
       review_feedback: implementing && !coding ? this.wf.reviewFeedback(info.task_id, lastCoding?.started_at ?? null) : null,
       failed_tests_output: earlier && earlier.facts.passed === false ? (earlier.facts.output_tail ?? "").slice(-TAIL) : null,
     };
+  }
+
+  private bugState(task_id: string, docs: Record<string, ArtifactInfo>): WorkState["bug"] {
+    const b = this.wf.bug(task_id);
+    return b ? { ...b, fix_scope: docs[BUG_STAGE] ? bugFixScope(docs[BUG_STAGE].content) : [] } : null;
   }
 
   private async reviewState(info: TaskInfo, requested: boolean): Promise<TaskState["review"]> {
@@ -125,6 +136,7 @@ export class Engine {
       case "await_human_approval": return { outcome: "none", detail: `the ${action.stage} needs the human's approval (approve_stage); advance never approves a gate` };
       case "await_human_answer": return { outcome: "none", detail: `${action.questions.length} open question(s) in the ${action.stage} wait for an answer` };
       case "run_tests": return this.runTests(o, !!action.expect_fail);
+      case "record_reproduction": return this.recordReproduction(o, action);
       case "start_review": return this.startReview(o);
       case "review_result": return this.reviewResult(o, action.dispatch_id);
       case "needs_judgment": return { outcome: "none", detail: action.why };
@@ -163,8 +175,10 @@ export class Engine {
     const { info } = o;
     const doc = (s: string): PriorDocument | null => (o.docs[s] ? { stage: s, version: o.docs[s].version, content: o.docs[s].content } : null);
     const plan = doc("plan");
-    const target = plan ? planScope(plan.content) : [];
+    const bugAnalysis = doc(BUG_STAGE);
+    const target = bugAnalysis ? bugFixScope(bugAnalysis.content) : plan ? planScope(plan.content) : [];
     const instructions = codingInstructions({
+      bugAnalysis,
       task: { title: info.title, description: info.description, kind: o.state.kind, flags: info.flags },
       requirement: doc("requirement"), plan, changes: this.wf.changes(info.task_id), failure: action.feedback.join("\n\n") || null, retryCount: info.retry_count,
     });
@@ -184,10 +198,19 @@ export class Engine {
     return { outcome: "dispatched" as const, detail: `started a coding session on ${started.platform}, branch ${info.branch} (${action.why})`, dispatch_id: started.dispatch_id, warnings: overlaps };
   }
 
+  private recordReproduction(o: Observation, action: Extract<Action, { kind: "record_reproduction" }>) {
+    try {
+      this.wf.recordReproduction(o.info.task_id, action.test_dispatch_id, action.run_dispatch_id);
+    } catch (e: any) {
+      return { outcome: "blocked" as const, detail: `the server refuses the reproduction: ${String(e?.message ?? e)}` };
+    }
+    return { outcome: "recorded" as const, detail: `the reproduction is recorded (test ${action.test_dispatch_id}, red run ${action.run_dispatch_id}); the fix may start`, dispatch_id: action.run_dispatch_id };
+  }
+
   private async startAuthoring(o: Observation, action: Extract<Action, { kind: "dispatch" }>) {
     const { info } = o;
     const doc = (s: string): PriorDocument | null => (o.docs[s] ? { stage: s, version: o.docs[s].version, content: o.docs[s].content } : null);
-    const instructions = authoringInstructions({ task: { title: info.title, description: info.description, kind: o.state.kind, flags: info.flags }, requirement: doc("requirement"), plan: doc("plan"), changes: this.wf.changes(info.task_id) });
+    const instructions = authoringInstructions({ task: { title: info.title, description: info.description, kind: o.state.kind, flags: info.flags }, requirement: doc("requirement"), plan: doc("plan"), bugAnalysis: doc(BUG_STAGE), changes: this.wf.changes(info.task_id) });
     let started: { dispatch_id: string; platform: string };
     try {
       started = await this.dx.startAuthoring({ task_id: info.task_id, project_root: info.project_root, stage: action.stage, branch: info.branch!, base_branch: info.base_branch, instructions, input_refs: action.inputs });
@@ -287,7 +310,7 @@ export class Engine {
 
   private foreign(info: TaskInfo, v: DispatchView): string | null {
     if (v.task_id !== info.task_id || v.kind !== "analysis") return `dispatch ${v.dispatch_id} is not an analysis dispatch of this task; check it, then fix the status with set_dispatch_status`;
-    if (v.stage !== info.stage) return `dispatch ${v.dispatch_id} was not started by advance for stage '${info.stage}'; record it with record_stage_artifact or mark it with set_dispatch_status, then advance again`;
+    if (v.stage !== info.stage && !(v.stage === BUG_STAGE && info.stage === "implementation")) return `dispatch ${v.dispatch_id} was not started by advance for stage '${info.stage}'; record it with record_stage_artifact or mark it with set_dispatch_status, then advance again`;
     return null;
   }
 
@@ -302,11 +325,13 @@ export class Engine {
     return { outcome: "transitioned" as const, detail: `${o.info.stage} -> ${target}` };
   }
 
-  private async lastDispatch(info: TaskInfo, doc: ArtifactInfo | null): Promise<DispatchView | null> {
+  private async lastDispatch(info: TaskInfo, docs: Record<string, ArtifactInfo>): Promise<DispatchView | null> {
     if (!info.dispatch_id) return null;
     let v: DispatchView;
     try { v = await this.dx.view(info.dispatch_id, 0); } catch { return null; }
-    if (v.stage !== info.stage || v.started_at < info.stage_entered_at) return null;
+    const ours = v.stage === info.stage || (v.stage === BUG_STAGE && info.stage === "implementation");
+    if (!ours || v.started_at < info.stage_entered_at) return null;
+    const doc = docs[v.stage ?? info.stage];
     if (doc && doc.created_at > v.started_at) return null;
     return v;
   }

@@ -38,6 +38,7 @@ const docs = {
   "code-review": review,
   "requirement-analysis": behaviour === "weak-then-good" ? (prompt.includes("=== REVISION ===") ? good : weak) : behaviour === "questions" ? asking : good,
   "design-analysis": "# Design: retry\\n\\n## Chosen Approach\\nA queue.\\n",
+  "bug-reproduction": behaviour === "no-scope" ? "# Bug Analysis: retry\\n\\n## Cause\\n- not found\\n" : "# Bug Analysis: retry\\n\\n## Cause\\n- \`src/send.ts:3\` — no retry (read)\\n\\n## Reproduction Test\\n- File: \`tests/a.test.js\`\\n- Test: retries\\n\\n## Fix Scope\\n- \`src/feature.txt\` — the fix\\n",
   "plan-creation": "# Plan: retry\\n\\n## Steps\\n1. src/send.ts\\n\\n## Files touched\\n- src/\\n\\n## Test Plan\\n- retries 3 times\\n",
 };
 console.log("<<<ARTIFACT\\n" + docs[skill] + "\\nARTIFACT>>>");
@@ -329,11 +330,11 @@ test("the CLI command prints the action as JSON for a dry run", async () => {
 const REQ = "# Requirement: retry\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n\n## Open Questions\nNone.\n";
 const PLAN = "# Plan: retry\n\n## Steps\n1. `src/send.ts` - retry\n\n## Files touched\n- `src/send.ts`   (the change)\n- src/\n\n## Test Plan\n- retries 3 times\n";
 
-function atImplementation(command = PASS, options: { testsFirst?: boolean; description?: string } = {}) {
+function atImplementation(command = PASS, options: { testsFirst?: boolean; description?: string; kind?: "bug" } = {}) {
   const repo = newRepo();
   if (options.testsFirst) testsFirstRepos.add(repo);
   setTests(repo, command);
-  const t = options.description ? wf.createTask({ project_root: repo, title: "Split the sender", description: options.description, source: "adhoc", flags: risky }) : heavyTask(repo);
+  const t = options.kind ? wf.createTask({ project_root: repo, title: "Retry loses a send", description: "A failed send is dropped", source: "adhoc", flags: risky, kind: options.kind }) : options.description ? wf.createTask({ project_root: repo, title: "Split the sender", description: options.description, source: "adhoc", flags: risky }) : heavyTask(repo);
   wf.recordArtifact(t.task_id, "requirement", REQ);
   wf.recordArtifact(t.task_id, "design", "# Design: retry\n");
   wf.recordArtifact(t.task_id, "plan", PLAN);
@@ -709,5 +710,76 @@ test("refactor: a red baseline stops the engine; it never starts the change", as
   const stop = await engine.step(t.task_id);
   assert.equal(stop.outcome, "none");
   assert.match(stop.detail, /not a safe refactor/);
+  assert.equal(dispatchCount(t.task_id), 1);
+});
+
+async function dispatchAndFinish(task_id: string) {
+  const s = await engine.step(task_id);
+  assert.equal(s.outcome, "dispatched", s.detail);
+  await finish(s.dispatch_id!);
+  return s;
+}
+
+test("bug: analysis, failing test, red run and recorded reproduction come before the fix, which is scoped and frozen", async () => {
+  writeCfg("none");
+  const t = atImplementation(NEEDS_FEATURE, { kind: "bug" });
+  const analysis = await dispatchAndFinish(t.task_id);
+  assert.equal(analysis.action.kind, "dispatch");
+  assert.match(promptOf(analysis.dispatch_id!), /bug-reproduction/);
+  const recorded = await engine.step(t.task_id);
+  assert.equal(recorded.outcome, "recorded", recorded.detail);
+  assert.equal(recorded.artifact?.stage, "bug-analysis");
+  assert.equal(recorded.next?.kind, "dispatch");
+  const authoring = await dispatchAndFinish(t.task_id);
+  assert.match(promptOf(authoring.dispatch_id!), /BUG ANALYSIS \(v1\)/);
+  assert.equal((await engine.step(t.task_id)).outcome, "authored");
+  const red = await dispatchAndFinish(t.task_id);
+  assert.equal(red.action.kind, "run_tests");
+  assert.equal((await engine.step(t.task_id)).outcome, "tested");
+  assert.equal(wf.bugs.view(t.task_id)!.reproduction, "missing");
+  const repro = await engine.step(t.task_id);
+  assert.equal(repro.action.kind, "record_reproduction");
+  assert.equal(repro.outcome, "recorded", repro.detail);
+  assert.equal(wf.bugs.view(t.task_id)!.reproduction, "recorded");
+  const fix = await engine.step(t.task_id);
+  assert.equal(fix.outcome, "dispatched", fix.detail);
+  const prompt = promptOf(fix.dispatch_id!);
+  assert.match(prompt, /BUG FIX/);
+  assert.match(prompt, /BUG ANALYSIS \(v1\)/);
+  assert.deepEqual(wf.getTask(t.task_id).target_files, ["src/feature.txt"]);
+  const meta = getDispatch(fix.dispatch_id!);
+  assert.deepEqual(meta.frozen_files, ["tests/a.test.js"]);
+  assert.equal(meta.scope_check, undefined);
+  await finish(fix.dispatch_id!);
+  assert.equal((await engine.step(t.task_id)).outcome, "coded");
+});
+
+test("bug: a test that already passes does not show the bug; the engine never waives the reproduction", async () => {
+  writeCfg("none");
+  const t = atImplementation(PASS, { kind: "bug" });
+  await dispatchAndFinish(t.task_id);
+  await engine.step(t.task_id);
+  await dispatchAndFinish(t.task_id);
+  await engine.step(t.task_id);
+  await dispatchAndFinish(t.task_id);
+  const proved = await engine.step(t.task_id);
+  assert.match(proved.detail, /vacuous/);
+  const stop = await engine.step(t.task_id);
+  assert.equal(stop.outcome, "none");
+  assert.match(stop.detail, /record_cannot_reproduce/);
+  assert.equal(wf.bugs.view(t.task_id)!.reproduction, "missing");
+  const before = dispatchCount(t.task_id);
+  await engine.step(t.task_id);
+  assert.equal(dispatchCount(t.task_id), before);
+});
+
+test("bug: an analysis with no fix scope stops the engine before any test or fix", async () => {
+  writeCfg("no-scope");
+  const t = atImplementation(NEEDS_FEATURE, { kind: "bug" });
+  await dispatchAndFinish(t.task_id);
+  assert.equal((await engine.step(t.task_id)).outcome, "recorded");
+  const stop = await engine.step(t.task_id);
+  assert.equal(stop.outcome, "none");
+  assert.match(stop.detail, /no Fix Scope/);
   assert.equal(dispatchCount(t.task_id), 1);
 });

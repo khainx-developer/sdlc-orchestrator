@@ -14,7 +14,8 @@ import { startReview } from "../dispatch/review-session.js";
 import { AUTONOMOUS_PREFIX } from "../workflow/autonomy.js";
 import { Engine } from "./engine.js";
 import { driveTask, type AutonomyPort, type DriveResult } from "./drive.js";
-import { ENGINE_SOURCE, type InputRef } from "./next-action.js";
+import { bugFixGuard } from "../workflow/bug.js";
+import { BUG_STAGE, ENGINE_SOURCE, type InputRef } from "./next-action.js";
 import type { ArtifactInfo, DispatchPort, DispatchView, GateInfo, PipelineInfo, TaskInfo, WorkflowPort } from "./ports.js";
 
 function workflowPort(wf: Workflow): WorkflowPort {
@@ -61,6 +62,11 @@ function workflowPort(wf: Workflow): WorkflowPort {
       const r = wf.handleReviewResult(task_id, review_dispatch_id);
       return { action: r.action, message: r.message };
     },
+    bug(task_id) {
+      const b = wf.bugs.view(task_id);
+      return b ? { reproduction: b.reproduction, repro_dispatch_id: b.repro_dispatch_id, hotfix: b.hotfix } : null;
+    },
+    recordReproduction: (task_id, test_dispatch_id, run_dispatch_id) => { wf.bugs.recordReproduction(task_id, { test_dispatch_id, run_dispatch_id }); },
     testsFirst: (root) => repoSettings(root).tests_first,
     setDispatch: (task_id, dispatch_id, status, target_files) => { wf.setDispatch(task_id, dispatch_id, status, target_files); },
     linkPr: (task_id, pr_number) => { wf.updateLinkedRefs(task_id, { pr_number }); },
@@ -93,7 +99,8 @@ function viewOf(m: ReturnType<typeof getDispatch>): DispatchView {
   };
 }
 
-const dispatchPort: DispatchPort = {
+function dispatchPortFor(wf: Workflow): DispatchPort {
+  return {
   async startAnalysis(a) {
     const r = await startAnalysisSession({
       task_id: a.task_id, project_root: a.project_root, skill: a.skill, instructions: a.instructions,
@@ -128,8 +135,11 @@ const dispatchPort: DispatchPort = {
     return { dispatch_id: r.dispatch_id, platform: r.platform };
   },
   async startCoding(a) {
+    const guard = bugFixGuard(wf, a.task_id, { target_files: a.target_files, frozen_from_dispatch: a.frozen_from ?? undefined });
     const r = await startCodingSession({
-      task_id: a.task_id, project_root: a.project_root, branch: a.branch, base_branch: a.base_branch, instructions: a.instructions, target_files: a.target_files.length ? a.target_files : undefined, frozen_from_dispatch: a.frozen_from ?? undefined,
+      task_id: a.task_id, project_root: a.project_root, branch: a.branch, base_branch: a.base_branch,
+      instructions: guard ? `${guard.instructions_prefix}\n\n${a.instructions}` : a.instructions,
+      target_files: a.target_files.length ? a.target_files : undefined, frozen_from_dispatch: guard ? guard.frozen_from_dispatch : a.frozen_from ?? undefined, scope_check: guard?.scope_check,
       retrying: a.retrying, request_metadata: { source: ENGINE_SOURCE, stage: a.stage, input_refs: a.input_refs },
     });
     return { dispatch_id: r.dispatch_id, platform: r.platform };
@@ -143,15 +153,16 @@ const dispatchPort: DispatchPort = {
     return { dispatch_id: m.dispatch_id, command };
   },
   attempts(task_id, stage, since) {
-    return dispatchesSince(since, [task_id]).filter((m) => (m.kind === "analysis" || m.kind === "coding" || m.kind === "test-authoring") && !m.rotated_from?.length && metaString(m.request_metadata, "source") === ENGINE_SOURCE && metaString(m.request_metadata, "stage") === stage).length;
+    return dispatchesSince(since, [task_id]).filter((m) => (m.kind === "analysis" || m.kind === "coding" || m.kind === "test-authoring") && !m.rotated_from?.length && metaString(m.request_metadata, "source") === ENGINE_SOURCE && (metaString(m.request_metadata, "stage") === stage || (stage === "implementation" && metaString(m.request_metadata, "stage") === BUG_STAGE))).length;
   },
   async cancel(dispatch_id, reason) {
     cancelDispatch(dispatch_id, reason);
   },
-};
+  };
+}
 
 export function createEngine(wf: Workflow): Engine {
-  return new Engine(workflowPort(wf), dispatchPort);
+  return new Engine(workflowPort(wf), dispatchPortFor(wf));
 }
 
 function autonomyPort(wf: Workflow): AutonomyPort {
