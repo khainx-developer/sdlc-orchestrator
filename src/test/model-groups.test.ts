@@ -38,7 +38,7 @@ process.env.SDLC_CONFIG = cfgPath;
 writeCfg({ first: platform("first", "limit"), second: platform("second", "limit"), third: platform("third", "ok"), good: platform("good", "ok") });
 
 const { startAgentDispatch, getDispatch } = await import("../dispatch/runner.js");
-const { readDispatchMeta } = await import("../stores/dispatch-store.js");
+const { readDispatchMeta, readDispatchRecord } = await import("../stores/dispatch-store.js");
 const { detectLimit } = await import("../dispatch/platforms.js");
 const { memberPlan } = await import("../dispatch/context.js");
 const ce = await import("../config/config-edit.js");
@@ -74,10 +74,10 @@ test("analysis that hits a limit moves to the next group member, and the first i
   assert.equal(final.platform, "third");
   assert.notEqual(final.dispatch_id, first.dispatch_id);
   assert.deepEqual(final.rotated_from?.map((r) => [r.platform, r.model]), [["first", "m-1"], ["second", "m-2"]]);
-  const original = JSON.parse(readFileSync(join(dir, "dispatches", first.dispatch_id, "meta.json"), "utf8"));
+  const original = readDispatchRecord(first.dispatch_id);
   assert.equal(original.status, "failed");
   assert.equal(original.rate_limited, true);
-  assert.match(original.superseded_by, /^d_[0-9a-f]{8}$/);
+  assert.match(original.superseded_by ?? "", /^d_[0-9a-f]{8}$/);
   assert.equal(readDispatchMeta(first.dispatch_id).dispatch_id, final.dispatch_id, "a lookup by the first id follows the chain");
 });
 

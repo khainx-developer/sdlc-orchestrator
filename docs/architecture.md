@@ -101,7 +101,7 @@ Other state on disk, all under `~/.ai-sdlc-orchestrator/` (override with `SDLC_D
 | `policy.json` | Stages, allowed transitions, approval gates, retry limits. Validated on every edit |
 | `config.json` | Which AI platform and model do the work, per-repo overrides, registered repos, timeouts, retention |
 | `learnings/` | Durable notes about the team's habits and ticketing quirks, injected into every dispatch |
-| `dispatches/<id>/` | One folder per worker session: the prompt, raw output, `meta.json` (status, timings, results). Old ones are pruned automatically |
+| `dispatches/<id>/` | One folder per worker session: the prompt, raw output, `meta.json` (status, timings, results). New records use the `ExecutionRecord` shape from `src/core/execution/record.ts` with the workflow's own fields under `metadata`; old records still load. Old ones are pruned automatically |
 | `backups/` | Daily copy of the database, learnings and artifacts (newest 14 kept) |
 
 ## Anatomy of a dispatch

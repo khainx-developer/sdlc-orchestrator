@@ -1,6 +1,7 @@
-import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../shared/paths.js";
+import { parseDispatchFile, toExecutionRecord } from "./dispatch-record.js";
 
 export const dispatchDir = (id: string) => join(dataDir(), "dispatches", id);
 export const metaFile = (id: string) => join(dispatchDir(id), "meta.json");
@@ -115,7 +116,11 @@ export function frozenFilesFrom(task_id: string, dispatch_id: string): string[] 
 export function readDispatchRecord(id: string): DispatchMeta {
   if (!/^d_[0-9a-f]{8}$/.test(id)) throw new Error("invalid dispatch_id");
   if (!existsSync(metaFile(id))) throw new Error(`unknown dispatch_id '${id}'`);
-  return JSON.parse(readFileSync(metaFile(id), "utf8"));
+  return parseDispatchFile(JSON.parse(readFileSync(metaFile(id), "utf8")));
+}
+
+export function writeDispatchRecord(m: DispatchMeta): void {
+  writeFileSync(metaFile(m.dispatch_id), JSON.stringify(toExecutionRecord(m), null, 2));
 }
 
 export function dispatchesSince(since: string, taskIds: string[]): DispatchMeta[] {

@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import { join, extname, dirname, relative } from "node:path";
-import { dispatchDir, metaFile, readDispatchMeta, isRunning, type DispatchMeta, type RotationAttempt } from "../stores/dispatch-store.js";
+import { dispatchDir, writeDispatchRecord, readDispatchMeta, isRunning, type DispatchMeta, type RotationAttempt } from "../stores/dispatch-store.js";
 import { readVerifyState, updateVerifyState, effectiveStatus, expiredDeadline, openHandover } from "../stores/verify-state.js";
 import { workClock, type WorkClock } from "../core/work-clock.js";
 import { loadConfig, projectConfig, repoSettings, redactSettings, requireModel } from "../config/config.js";
@@ -26,7 +26,7 @@ export type { DispatchMeta };
 const MAX_CAPTURE = 16 * 1024 * 1024;
 const keepTail = (s: string, max: number) => (s.length > max ? s.slice(-max) : s);
 
-function save(m: DispatchMeta) { writeFileSync(metaFile(m.dispatch_id), JSON.stringify(m, null, 2)); }
+const save = writeDispatchRecord;
 
 export async function git(cwd: string, ...args: string[]) {
   const { stdout } = await execFileP("git", args, { cwd });
