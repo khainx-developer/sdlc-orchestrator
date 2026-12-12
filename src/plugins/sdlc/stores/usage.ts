@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { dataDir } from "../../../shared/paths.js";
 import { readDispatchRecord, isRunning, type DispatchMeta, type DispatchUsage } from "./dispatch-store.js";
 import { PLUGIN_ID } from "./dispatch-record.js";
-import { executionUsage, summarizeUsage, estimateTokens, formatRow, type UsageEntry, type UsageRow } from "../../../ai-factory-core/usage/usage.js";
+import { executionUsage, summarizeUsage, estimateTokens, formatRow, type UsageEntry, type UsageRow } from "../../../ai-factory-core/client.js";
 
 export { estimateTokens, formatRow, type UsageRow };
 

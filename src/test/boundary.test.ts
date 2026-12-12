@@ -145,8 +145,6 @@ const KNOWN_PLUGIN_BELOW_IMPORTS: string[] = [
   "autopilot/runner-log -> ai-runtime-adapter/runtime/spawn",
   "dispatch/factory-client -> ai-runtime-adapter/platforms/platforms",
   "dispatch/factory-client -> ai-runtime-adapter/runtime/process",
-  "dispatch/factory-client -> ai-factory-core/usage/usage",
-  "dispatch/pipeline -> ai-factory-core/e2e-run",
   "dispatch/repo-instructions -> ai-runtime-adapter/platforms/platforms",
   "dispatch/runner -> ai-runtime-adapter/platforms/copilot-trust",
   "dispatch/runner -> ai-runtime-adapter/platforms/platforms",
@@ -154,14 +152,12 @@ const KNOWN_PLUGIN_BELOW_IMPORTS: string[] = [
   "dispatch/runner -> ai-runtime-adapter/runtime/process",
   "dispatch/runner -> ai-factory-core/execution/service",
   "dispatch/runner -> ai-factory-core/execution/run-command",
-  "dispatch/runner -> ai-factory-core/usage/usage",
   "dispatch/verify-session -> ai-runtime-adapter/platforms/platforms",
   "dispatch/verify-session -> ai-runtime-adapter/runtime/process",
   "dispatch/verify-session -> ai-runtime-adapter/runtime/spawn",
   "stores/dispatch-record -> ai-factory-core/execution/record",
   "stores/hooks -> ai-runtime-adapter/runtime/spawn",
   "stores/knowledge-storage -> ai-runtime-adapter/restrictions/restrictions",
-  "stores/usage -> ai-factory-core/usage/usage",
 ];
 
 test("workflow, dispatch and knowledge do not import each other beyond the known list", () => {

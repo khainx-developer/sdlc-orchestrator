@@ -1,6 +1,6 @@
 import { redactSettings, type repoSettings } from "../../../config/config.js";
 import { redactForRepo, scanFilesForSecrets } from "../../../config/redact.js";
-import { runE2eCommand } from "../../../ai-factory-core/e2e-run.js";
+import { runE2eCommand } from "../../../ai-factory-core/client.js";
 import type { DispatchMeta } from "../stores/dispatch-store.js";
 import { changedFiles, porcelainAll } from "./git.js";
 import { fingerprintFile, hashFiles, touchedSince, snapshotFrozen } from "./guards.js";
