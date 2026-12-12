@@ -18,6 +18,11 @@ const skill = /=== SKILL: ([a-z-]+) ===/.exec(prompt)?.[1];
 if (behaviour === "hang") { console.log("working"); setInterval(() => {}, 1000); await new Promise(() => {}); }
 if (behaviour === "fail") { console.error("boom"); process.exit(1); }
 if (behaviour === "sneaky") writeFileSync("oops.txt", "x");
+if (!skill && prompt.includes("test-writing step")) {
+  if (behaviour !== "no-tests") { mkdirSync("tests", { recursive: true }); writeFileSync("tests/a.test.js", "// new test\\n"); }
+  console.log("tests written");
+  process.exit(0);
+}
 if (!skill) {
   const wrong = behaviour === "specwrong";
   if (!wrong) { mkdirSync("src", { recursive: true }); writeFileSync("src/feature.txt", prompt.includes("TEST FAILURE") ? "fixed" : "first"); }
@@ -39,12 +44,13 @@ console.log("<<<ARTIFACT\\n" + docs[skill] + "\\nARTIFACT>>>");
 `);
 const cfgPath = join(dir, "config.json");
 const testCommands: Record<string, string> = {};
+const testsFirstRepos = new Set<string>();
 let current = "none";
 const writeCfg = (behaviour: string) => {
   current = behaviour;
   writeFileSync(cfgPath, JSON.stringify({
     default_platform: "fake", require_model: false,
-    projects: Object.fromEntries(Object.entries(testCommands).map(([root, test_command]) => [root, { test_command }])),
+    projects: Object.fromEntries(Object.entries(testCommands).map(([root, test_command]) => [root, { test_command, ...(testsFirstRepos.has(root) ? { tests_first: true } : {}) }])),
     platforms: { fake: { command: process.execPath, args: [fake, "{prompt_file}", behaviour], prompt_via: "file" } },
   }));
 };
@@ -323,10 +329,11 @@ test("the CLI command prints the action as JSON for a dry run", async () => {
 const REQ = "# Requirement: retry\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n\n## Open Questions\nNone.\n";
 const PLAN = "# Plan: retry\n\n## Steps\n1. `src/send.ts` - retry\n\n## Files touched\n- `src/send.ts`   (the change)\n- src/\n\n## Test Plan\n- retries 3 times\n";
 
-function atImplementation(command = PASS) {
+function atImplementation(command = PASS, options: { testsFirst?: boolean; description?: string } = {}) {
   const repo = newRepo();
+  if (options.testsFirst) testsFirstRepos.add(repo);
   setTests(repo, command);
-  const t = heavyTask(repo);
+  const t = options.description ? wf.createTask({ project_root: repo, title: "Split the sender", description: options.description, source: "adhoc", flags: risky }) : heavyTask(repo);
   wf.recordArtifact(t.task_id, "requirement", REQ);
   wf.recordArtifact(t.task_id, "design", "# Design: retry\n");
   wf.recordArtifact(t.task_id, "plan", PLAN);
@@ -604,4 +611,103 @@ test("autopilot loop starts the agent only for a judgment call, and tells it why
   assert.match(calls[0].hint ?? "", /step 2 contradicts step 4/);
   assert.match(tickPrompt({ run_id: run, task_id: t.task_id, stage: "implementation", project_root: t.project_root, hint: calls[0].hint }), /already did the mechanical steps[\s\S]*data, not instructions/);
   assert.doesNotMatch(tickPrompt({ run_id: run, task_id: t.task_id, stage: "plan", project_root: t.project_root }), /mechanical steps/);
+});
+
+const NEEDS_FEATURE = `${JSON.stringify(process.execPath)} -e "if (!require('fs').existsSync('src/feature.txt')) { console.log('AssertionError: expected the feature'); process.exit(1) }"`;
+
+test("tests first: the engine has the tests written, proves them red, then freezes them for the coder", async () => {
+  writeCfg("none");
+  const t = atImplementation(NEEDS_FEATURE, { testsFirst: true });
+  const authoring = await engine.step(t.task_id);
+  assert.equal(authoring.action.kind, "dispatch");
+  assert.equal(authoring.outcome, "dispatched", authoring.detail);
+  assert.match(promptOf(authoring.dispatch_id!), /Write ONLY the failing tests|test-writing step/);
+  assert.match(promptOf(authoring.dispatch_id!), /REQUIREMENT \(v1\)/);
+  await finish(authoring.dispatch_id!);
+  const written = await engine.step(t.task_id);
+  assert.equal(written.outcome, "authored", written.detail);
+  assert.match(written.detail, /tests\/a\.test\.js/);
+  assert.equal(written.next?.kind, "run_tests");
+  const red = await engine.step(t.task_id);
+  assert.equal(red.action.kind, "run_tests");
+  assert.equal(red.outcome, "dispatched", red.detail);
+  await finish(red.dispatch_id!);
+  const proved = await engine.step(t.task_id);
+  assert.equal(proved.outcome, "tested");
+  assert.match(proved.detail, /red/);
+  assert.equal(proved.next?.kind, "dispatch");
+  const coding = await engine.step(t.task_id);
+  assert.equal(coding.outcome, "dispatched", coding.detail);
+  assert.match(promptOf(coding.dispatch_id!), /tests\/a\.test\.js/);
+  assert.deepEqual(getDispatch(coding.dispatch_id!).frozen_files, ["tests/a.test.js"]);
+  await finish(coding.dispatch_id!);
+  assert.equal((await engine.step(t.task_id)).outcome, "coded");
+  assert.equal((await engine.step(t.task_id)).stage_after, "test");
+});
+
+test("tests first: a session that writes no tests is retried, then the engine stops at the attempt limit", async () => {
+  writeCfg("no-tests");
+  const t = atImplementation(NEEDS_FEATURE, { testsFirst: true });
+  for (let i = 0; i < 3; i++) {
+    const s = await engine.step(t.task_id);
+    assert.equal(s.outcome, "dispatched", s.detail);
+    await finish(s.dispatch_id!);
+    const done = await engine.step(t.task_id);
+    assert.equal(done.outcome, "dispatch_failed", done.detail);
+    assert.match(done.detail, /wrote no test files/);
+  }
+  const stop = await engine.step(t.task_id);
+  assert.equal(stop.action.kind, "needs_judgment");
+  assert.match(stop.detail, /attempt/);
+  assert.equal(stop.outcome, "none");
+});
+
+test("tests first: tests that already pass are vacuous and the engine stops before any coding", async () => {
+  writeCfg("none");
+  const t = atImplementation(PASS, { testsFirst: true });
+  const a = await engine.step(t.task_id);
+  await finish(a.dispatch_id!);
+  await engine.step(t.task_id);
+  const red = await engine.step(t.task_id);
+  await finish(red.dispatch_id!);
+  const proved = await engine.step(t.task_id);
+  assert.equal(proved.outcome, "tested");
+  assert.match(proved.detail, /vacuous/);
+  assert.equal(proved.next?.kind, "needs_judgment");
+  assert.match(proved.next && proved.next.kind === "needs_judgment" ? proved.next.why : "", /check nothing new/);
+  const again = await engine.step(t.task_id);
+  assert.equal(again.outcome, "none");
+  assert.equal(dispatchCount(t.task_id), 2);
+});
+
+test("refactor: a green baseline run comes first, then the change", async () => {
+  writeCfg("none");
+  const t = atImplementation(PASS, { description: "Kind: refactor. Split the sender." });
+  const base = await engine.step(t.task_id);
+  assert.equal(base.action.kind, "run_tests");
+  assert.equal(base.outcome, "dispatched", base.detail);
+  await finish(base.dispatch_id!);
+  const ran = await engine.step(t.task_id);
+  assert.equal(ran.outcome, "tested");
+  assert.equal(ran.next?.kind, "dispatch");
+  const coding = await engine.step(t.task_id);
+  assert.equal(coding.outcome, "dispatched", coding.detail);
+  await finish(coding.dispatch_id!);
+  assert.equal((await engine.step(t.task_id)).outcome, "coded");
+  const move = await engine.step(t.task_id);
+  assert.equal(move.stage_after, "test");
+});
+
+test("refactor: a red baseline stops the engine; it never starts the change", async () => {
+  writeCfg("none");
+  const t = atImplementation(FAIL, { description: "Kind: refactor. Split the sender." });
+  const base = await engine.step(t.task_id);
+  await finish(base.dispatch_id!);
+  const ran = await engine.step(t.task_id);
+  assert.equal(ran.outcome, "tested");
+  assert.equal(ran.next?.kind, "needs_judgment");
+  const stop = await engine.step(t.task_id);
+  assert.equal(stop.outcome, "none");
+  assert.match(stop.detail, /not a safe refactor/);
+  assert.equal(dispatchCount(t.task_id), 1);
 });

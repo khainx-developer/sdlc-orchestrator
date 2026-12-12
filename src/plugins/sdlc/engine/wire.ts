@@ -2,6 +2,7 @@ import { featureState, repoSettings } from "../../../config/config.js";
 import type { Workflow } from "../workflow/service.js";
 import { parseOpenQuestions } from "../workflow/questions.js";
 import { startAnalysisSession } from "../dispatch/analysis-session.js";
+import { startTestAuthoringSession } from "../dispatch/test-authoring-session.js";
 import { startCodingSession } from "../dispatch/coding-session.js";
 import { existingWorktree } from "../dispatch/checkout.js";
 import { requireGitRepo } from "../dispatch/target.js";
@@ -87,6 +88,7 @@ function viewOf(m: ReturnType<typeof getDispatch>): DispatchView {
       success: m.success ?? null, summary: m.summary ?? null, needs_clarification: !!m.needs_clarification, question: m.question ?? null, spec_wrong: !!m.spec_wrong, spec_issue: m.spec_issue ?? null,
       frozen_test_violation: m.frozen_test_violation ?? [], scope_violation: m.scope_violation ?? [], files_touched: m.files_touched ?? [], pr_number: m.pr_number ?? null,
       passed: m.passed ?? null, output_tail: m.kind === "test" ? (m.output ?? "").slice(-4000) : null,
+      verdict: m.verdict ?? null, frozen_files: m.frozen_files ?? [],
     },
   };
 }
@@ -108,28 +110,40 @@ const dispatchPort: DispatchPort = {
     hits.sort((x, y) => y.started_at.localeCompare(x.started_at));
     return hits[0] ? viewOf(getDispatch(hits[0].dispatch_id)) : null;
   },
+  async redRun(task_id, since) {
+    const hits = allDispatches().filter((m) => m.task_id === task_id && m.kind === "test" && m.verdict !== undefined && m.started_at >= since);
+    hits.sort((x, y) => y.started_at.localeCompare(x.started_at));
+    return hits[0] ? viewOf(getDispatch(hits[0].dispatch_id)) : null;
+  },
   async startReview(a) {
     const r = await startReview({ task_id: a.task_id, project_root: a.project_root, branch: a.branch, base_branch: a.base_branch ?? undefined, context: a.context });
     if (r.status === "precheck_failed") return { started: false, report: `${(r as { report: string }).report}\n${(r as { next: string }).next}` };
     return { started: true, dispatch_id: (r as { dispatch_id: string }).dispatch_id, platform: (r as { platform: string }).platform, report: "" };
   },
+  async startAuthoring(a) {
+    const r = await startTestAuthoringSession({
+      task_id: a.task_id, project_root: a.project_root, branch: a.branch, base_branch: a.base_branch, instructions: a.instructions,
+      request_metadata: { source: ENGINE_SOURCE, stage: a.stage, input_refs: a.input_refs },
+    });
+    return { dispatch_id: r.dispatch_id, platform: r.platform };
+  },
   async startCoding(a) {
     const r = await startCodingSession({
-      task_id: a.task_id, project_root: a.project_root, branch: a.branch, base_branch: a.base_branch, instructions: a.instructions, target_files: a.target_files.length ? a.target_files : undefined,
+      task_id: a.task_id, project_root: a.project_root, branch: a.branch, base_branch: a.base_branch, instructions: a.instructions, target_files: a.target_files.length ? a.target_files : undefined, frozen_from_dispatch: a.frozen_from ?? undefined,
       retrying: a.retrying, request_metadata: { source: ENGINE_SOURCE, stage: a.stage, input_refs: a.input_refs },
     });
     return { dispatch_id: r.dispatch_id, platform: r.platform };
   },
   testCommand: (root) => detectTestCommand(root),
-  startTests(task_id, root) {
+  startTests(task_id, root, expect_fail) {
     requireGitRepo(root);
     const command = detectTestCommand(root);
     if (!command) throw new Error(`no test command detected for ${root}; set projects."<root>".test_command in config.json`);
-    const m = startTestDispatch(task_id, root, command, false, existingWorktree(root, task_id));
+    const m = startTestDispatch(task_id, root, command, expect_fail, existingWorktree(root, task_id));
     return { dispatch_id: m.dispatch_id, command };
   },
   attempts(task_id, stage, since) {
-    return dispatchesSince(since, [task_id]).filter((m) => (m.kind === "analysis" || m.kind === "coding") && !m.rotated_from?.length && metaString(m.request_metadata, "source") === ENGINE_SOURCE && metaString(m.request_metadata, "stage") === stage).length;
+    return dispatchesSince(since, [task_id]).filter((m) => (m.kind === "analysis" || m.kind === "coding" || m.kind === "test-authoring") && !m.rotated_from?.length && metaString(m.request_metadata, "source") === ENGINE_SOURCE && metaString(m.request_metadata, "stage") === stage).length;
   },
   async cancel(dispatch_id, reason) {
     cancelDispatch(dispatch_id, reason);

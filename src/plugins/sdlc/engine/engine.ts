@@ -1,9 +1,9 @@
 import { redactForRepo } from "../../../config/redact.js";
 import { nextAction, taskKind, type Action, type Artifacts, type EnginePolicy, type InputRef, type TaskState } from "./next-action.js";
-import { BUILDERS, codingInstructions, planScope, reviewContext, type PriorDocument } from "./instructions.js";
+import { BUILDERS, authoringInstructions, codingInstructions, planScope, reviewContext, type PriorDocument } from "./instructions.js";
 import type { ArtifactInfo, DispatchPort, DispatchView, TaskInfo, WorkflowPort } from "./ports.js";
 
-export type Outcome = "planned" | "reviewed" | "coded" | "tested" | "dispatched" | "waiting" | "recorded" | "dispatch_failed" | "transitioned" | "blocked" | "none";
+export type Outcome = "planned" | "reviewed" | "coded" | "authored" | "tested" | "dispatched" | "waiting" | "recorded" | "dispatch_failed" | "transitioned" | "blocked" | "none";
 
 export interface StepResult {
   task_id: string;
@@ -67,9 +67,17 @@ export class Engine {
     const tests = info.stage === "test" ? await this.dx.latest(info.task_id, "test", info.stage_entered_at) : null;
     const lastCoding = implementing ? await this.dx.latest(info.task_id, "coding", "") : null;
     const earlier = implementing && info.retry_count > 0 ? await this.dx.latest(info.task_id, "test", "") : null;
+    const testsFirst = this.wf.testsFirst(info.project_root);
+    const authoring = implementing && testsFirst ? await this.dx.latest(info.task_id, "test-authoring", "") : null;
+    const red = authoring ? await this.dx.redRun(info.task_id, authoring.started_at) : null;
+    const baseline = implementing && !lastCoding ? await this.dx.latest(info.task_id, "test", "") : null;
     return {
+      authoring: authoring ? { dispatch_id: authoring.dispatch_id, status: authoring.status, frozen_files: authoring.facts.frozen_files.length, scope_violation: authoring.facts.scope_violation, error: authoring.error } : null,
+      red: red ? { dispatch_id: red.dispatch_id, status: red.status, verdict: red.facts.verdict, error: red.error } : null,
+      baseline: baseline ? { dispatch_id: baseline.dispatch_id, status: baseline.status, passed: baseline.facts.passed, error: baseline.status === "failed" && baseline.facts.passed === null ? baseline.error : null } : null,
+      coded_before: !!lastCoding,
       branch: info.branch, branch_error: info.branch_error, retry_count: info.retry_count, max_test_retries,
-      tests_first: this.wf.testsFirst(info.project_root), test_command: !!this.dx.testCommand(info.project_root),
+      tests_first: testsFirst, test_command: !!this.dx.testCommand(info.project_root),
       coding: coding ? { dispatch_id: coding.dispatch_id, status: coding.status, success: coding.facts.success, error: coding.error, summary: coding.facts.summary, spec_wrong: coding.facts.spec_wrong, spec_issue: coding.facts.spec_issue, needs_clarification: coding.facts.needs_clarification, question: coding.facts.question, frozen_test_violation: coding.facts.frozen_test_violation } : null,
       tests: tests ? { dispatch_id: tests.dispatch_id, status: tests.status, passed: tests.facts.passed, error: tests.status === "failed" && tests.facts.passed === null ? tests.error : null } : null,
       review_feedback: implementing && !coding ? this.wf.reviewFeedback(info.task_id, lastCoding?.started_at ?? null) : null,
@@ -111,12 +119,12 @@ export class Engine {
   private async perform(o: Observation, action: Action, opts: StepOptions): Promise<{ outcome: Outcome; detail: string; dispatch_id?: string; artifact?: StepResult["artifact"]; warnings?: string[] }> {
     if (opts.dry_run) return { outcome: "planned", detail: "dry run: nothing was done" };
     switch (action.kind) {
-      case "dispatch": return action.mode === "coding" ? this.startCoding(o, action) : this.startStage(o, action);
+      case "dispatch": return action.mode === "coding" ? this.startCoding(o, action) : action.mode === "authoring" ? this.startAuthoring(o, action) : this.startStage(o, action);
       case "wait_dispatch": return this.settle(o, action.dispatch_id, opts.wait_seconds ?? 0);
       case "transition": return this.moveOn(o, action.target, action.reason, !!action.needs_attention);
       case "await_human_approval": return { outcome: "none", detail: `the ${action.stage} needs the human's approval (approve_stage); advance never approves a gate` };
       case "await_human_answer": return { outcome: "none", detail: `${action.questions.length} open question(s) in the ${action.stage} wait for an answer` };
-      case "run_tests": return this.runTests(o);
+      case "run_tests": return this.runTests(o, !!action.expect_fail);
       case "start_review": return this.startReview(o);
       case "review_result": return this.reviewResult(o, action.dispatch_id);
       case "needs_judgment": return { outcome: "none", detail: action.why };
@@ -162,7 +170,7 @@ export class Engine {
     });
     let started: { dispatch_id: string; platform: string };
     try {
-      started = await this.dx.startCoding({ task_id: info.task_id, project_root: info.project_root, stage: action.stage, branch: info.branch!, base_branch: info.base_branch, instructions, target_files: target, input_refs: action.inputs, retrying: info.retry_count > 0 });
+      started = await this.dx.startCoding({ task_id: info.task_id, project_root: info.project_root, stage: action.stage, branch: info.branch!, base_branch: info.base_branch, instructions, target_files: target, frozen_from: action.frozen_from ?? null, input_refs: action.inputs, retrying: info.retry_count > 0 });
     } catch (e: any) {
       return { outcome: "blocked" as const, detail: `the coding dispatch was refused: ${String(e?.message ?? e)}` };
     }
@@ -174,6 +182,25 @@ export class Engine {
     }
     const overlaps = this.wf.overlaps(info.task_id, target).map((x) => `${x.task_id} also touches ${x.files.join(", ")} (${x.same_base ? "same base branch" : "a different base branch: the stories only meet if both are merged into one branch later"})`);
     return { outcome: "dispatched" as const, detail: `started a coding session on ${started.platform}, branch ${info.branch} (${action.why})`, dispatch_id: started.dispatch_id, warnings: overlaps };
+  }
+
+  private async startAuthoring(o: Observation, action: Extract<Action, { kind: "dispatch" }>) {
+    const { info } = o;
+    const doc = (s: string): PriorDocument | null => (o.docs[s] ? { stage: s, version: o.docs[s].version, content: o.docs[s].content } : null);
+    const instructions = authoringInstructions({ task: { title: info.title, description: info.description, kind: o.state.kind, flags: info.flags }, requirement: doc("requirement"), plan: doc("plan"), changes: this.wf.changes(info.task_id) });
+    let started: { dispatch_id: string; platform: string };
+    try {
+      started = await this.dx.startAuthoring({ task_id: info.task_id, project_root: info.project_root, stage: action.stage, branch: info.branch!, base_branch: info.base_branch, instructions, input_refs: action.inputs });
+    } catch (e: any) {
+      return { outcome: "blocked" as const, detail: `the test-writing dispatch was refused: ${String(e?.message ?? e)}` };
+    }
+    try {
+      this.wf.setDispatch(info.task_id, started.dispatch_id, "in-flight");
+    } catch (e) {
+      await this.dx.cancel(started.dispatch_id, "another advance already started a dispatch for this task").catch(() => undefined);
+      throw e;
+    }
+    return { outcome: "dispatched" as const, detail: `started the test-writing session on ${started.platform}, branch ${info.branch} (${action.why})`, dispatch_id: started.dispatch_id };
   }
 
   private async startReview(o: Observation) {
@@ -197,10 +224,10 @@ export class Engine {
     }
   }
 
-  private runTests(o: Observation) {
+  private runTests(o: Observation, expectFail: boolean) {
     const { info } = o;
     let started: { dispatch_id: string; command: string };
-    try { started = this.dx.startTests(info.task_id, info.project_root); }
+    try { started = this.dx.startTests(info.task_id, info.project_root, expectFail); }
     catch (e: any) { return { outcome: "blocked" as const, detail: `the test run was refused: ${String(e?.message ?? e)}` }; }
     this.wf.setDispatch(info.task_id, started.dispatch_id, "in-flight");
     return { outcome: "dispatched" as const, detail: `started the tests: ${started.command}`, dispatch_id: started.dispatch_id };
@@ -214,7 +241,7 @@ export class Engine {
     catch (e: any) { return { outcome: "blocked" as const, detail: `cannot read dispatch ${dispatch_id}: ${String(e?.message ?? e)}; if it is gone, fix the status with set_dispatch_status` }; }
     if (RUNNING.has(v.status)) return { outcome: "waiting" as const, detail: `dispatch ${v.dispatch_id} is ${v.status}`, dispatch_id: v.dispatch_id };
     if (o.state.review.pending?.dispatch_id === dispatch_id) return { outcome: "reviewed" as const, detail: `the review ${v.dispatch_id} finished; advance again to handle its verdict`, dispatch_id: v.dispatch_id };
-    if (v.kind === "coding" || v.kind === "test") return this.settleWork(info, v);
+    if (v.kind === "coding" || v.kind === "test" || v.kind === "test-authoring") return this.settleWork(info, v);
     const foreign = this.foreign(info, v);
     if (foreign) return { outcome: "blocked" as const, detail: foreign, dispatch_id: v.dispatch_id };
     const warnings = v.secrets_in_output ? [`secret-looking strings appeared in the session's output (${Object.entries(v.secrets_in_output).map(([k, n]) => `${k}: ${n}`).join(", ")}); tell the human`] : [];
@@ -238,6 +265,15 @@ export class Engine {
       ...(v.secrets_in_output ? [`secret-looking strings appeared in the session's output (${Object.entries(v.secrets_in_output).map(([k, n]) => `${k}: ${n}`).join(", ")}); tell the human`] : []),
       ...(v.facts.scope_violation.length ? [`files outside the plan's scope were changed: ${v.facts.scope_violation.slice(0, 8).join(", ")}; show them to the human`] : []),
     ];
+    if (v.kind === "test-authoring") {
+      this.wf.setDispatch(info.task_id, v.dispatch_id, v.status === "completed" ? "completed" : "failed");
+      if (v.status === "failed") return { outcome: "dispatch_failed" as const, detail: `the test-writing dispatch ${v.dispatch_id} failed: ${v.error ?? "it failed"}`, dispatch_id: v.dispatch_id, warnings };
+      return { outcome: "authored" as const, detail: `the test-writing session wrote ${v.facts.frozen_files.length} test file(s): ${v.facts.frozen_files.slice(0, 8).join(", ")}`, dispatch_id: v.dispatch_id, warnings };
+    }
+    if (v.kind === "test" && v.facts.verdict) {
+      this.wf.setDispatch(info.task_id, v.dispatch_id, "completed");
+      return { outcome: "tested" as const, detail: `the new tests were run before the code: ${v.facts.verdict}${v.facts.verdict === "red" ? "" : ` (${(v.facts.output_tail ?? "").slice(-300)})`}`, dispatch_id: v.dispatch_id, warnings };
+    }
     if (v.kind === "test") {
       this.wf.setDispatch(info.task_id, v.dispatch_id, v.facts.passed ? "completed" : "failed");
       const tail = (v.facts.output_tail ?? "").slice(-300);

@@ -75,6 +75,8 @@ export interface DispatchFacts {
   pr_number: number | null;
   passed: boolean | null;
   output_tail: string | null;
+  verdict: "red" | "vacuous" | "broken" | null;
+  frozen_files: string[];
 }
 
 export interface DispatchView {
@@ -111,8 +113,19 @@ export interface CodingStart {
   base_branch: string | null;
   instructions: string;
   target_files: string[];
+  frozen_from: string | null;
   input_refs: InputRef[];
   retrying: boolean;
+}
+
+export interface AuthoringStart {
+  task_id: string;
+  project_root: string;
+  stage: string;
+  branch: string;
+  base_branch: string | null;
+  instructions: string;
+  input_refs: InputRef[];
 }
 
 export interface ReviewStart {
@@ -125,10 +138,12 @@ export interface ReviewStart {
 
 export interface DispatchPort {
   startReview(a: ReviewStart): Promise<{ started: boolean; dispatch_id?: string; platform?: string; report: string }>;
+  startAuthoring(a: AuthoringStart): Promise<{ dispatch_id: string; platform: string }>;
   startCoding(a: CodingStart): Promise<{ dispatch_id: string; platform: string }>;
-  startTests(task_id: string, project_root: string): { dispatch_id: string; command: string };
+  startTests(task_id: string, project_root: string, expect_fail: boolean): { dispatch_id: string; command: string };
   testCommand(project_root: string): string | null;
-  latest(task_id: string, kind: "coding" | "test", since: string): Promise<DispatchView | null>;
+  latest(task_id: string, kind: "coding" | "test" | "test-authoring", since: string): Promise<DispatchView | null>;
+  redRun(task_id: string, since: string): Promise<DispatchView | null>;
   startAnalysis(a: DispatchStart): Promise<{ dispatch_id: string; platform: string; skill_version: string }>;
   view(dispatch_id: string, waitSeconds: number): Promise<DispatchView>;
   attempts(task_id: string, stage: string, since: string): number;

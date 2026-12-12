@@ -108,6 +108,10 @@ The agent still talks to you, shows and records answers to open questions, waive
 | State | Action |
 |---|---|
 | Implementation, no coding session yet | `dispatch` a coding session on the task branch. Its instructions are the requirement, the plan, the change log and, after failed tests, the failure output (from the second failed run it also asks for the shared assumption to be named). The plan's `Files touched` is the allowed scope |
+| `tests_first` is on (feature tasks), no tests written yet | `dispatch` a test-writing session (only failing tests, no production code); a session that wrote no files is retried |
+| Tests written | `run_tests` with `expect_fail`; only a `red` verdict goes on, `vacuous` or `broken` is `needs_judgment`; files outside the test paths are `needs_judgment` |
+| Tests proved red | the coding session starts with those test files frozen |
+| Refactor, before the first coding session | `run_tests` as a baseline; a red baseline is `needs_judgment` ("not a safe refactor") and no change is started |
 | The coding session failed | `dispatch` again, up to `max_dispatch_retries + 1` attempts, then `needs_judgment` |
 | The session reports `spec_wrong`, asks a question or edited a frozen test | `needs_judgment` (the agent calls `report_spec_wrong` or asks you) |
 | The session finished | `transition` to test |
@@ -117,7 +121,7 @@ The agent still talks to you, shows and records answers to open questions, waive
 
 At review the engine handles a finished independent AI review with the server's own rule (`handle_review_result`: a verdict that asks for changes sends the task back to implementation, the findings go into the coding session, up to `review_retry_limit`). It starts a review only when asked (`start_review`, your say-so), never in an autonomous run, and it never moves a task to done: it reports what blocks done (the CI gate result the agent reads from GitHub, PR feedback, coordinated release).
 
-Tests-first, bug and refactor tasks, browser and end-to-end verification, the CI result itself and PR feedback are not driven by the engine yet; the agent keeps doing those with the stage tools.
+Bug tasks (the reproduction test and `record_bug_reproduction`), browser and end-to-end verification, the CI result itself and PR feedback are not driven by the engine yet; the agent keeps doing those with the stage tools.
 
 ### Test levels (option `test_levels`)
 
@@ -296,4 +300,4 @@ Whatever you change, these hold ([AGENTS.md](../AGENTS.md), [security.md](securi
 
 ## Agent prompt and the engine
 
-`SYSTEM_PROMPT.md` sends the requirement, design, plan, implementation and test stages through `advance_task`. The agent keeps breakdown, the bug, refactor and tests-first kinds, the optional review offer, the CI gate and PR feedback. The server enforces every rule; the prompt only says when to call it. After editing agent files, rerun `sdlc-orchestrator install --target <tool>` and open a new chat. The token saving is not measured yet: it needs a real run (`dispatches usage --task` or `evals run`).
+`SYSTEM_PROMPT.md` sends the requirement, design, plan, implementation and test stages through `advance_task`. The agent keeps breakdown, bug tasks, the optional review offer, the CI gate and PR feedback. The server enforces every rule; the prompt only says when to call it. After editing agent files, rerun `sdlc-orchestrator install --target <tool>` and open a new chat. The token saving is not measured yet: it needs a real run (`dispatches usage --task` or `evals run`).
