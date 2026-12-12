@@ -10,6 +10,7 @@ import { requireFeature } from "./features.js";
 import { evaluateChecks, ciFailureInstructions, redactCi, type CiCheckInput, type CiState } from "./ci-gate.js";
 import { loadPolicy, policyVersion, type Policy } from "./policy.js";
 import { SCHEMA } from "./schema.js";
+import { migrateOlderTables } from "./migrations.js";
 import { WorkflowError, ConflictError } from "../../../shared/errors.js";
 import { recordHumanDecision, parseVerdict } from "../stores/review-outcomes.js";
 import { redactSecrets } from "../../../config/redact.js";
@@ -87,6 +88,7 @@ export class Workflow {
     }
     this.db = new DatabaseSync(file);
     this.db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
+    migrateOlderTables(this.db);
     this.db.exec(SCHEMA);
     this.migrateArtifactsToFiles();
     this.allowGithubSource();
