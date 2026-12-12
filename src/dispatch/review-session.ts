@@ -7,7 +7,8 @@ import { runPrecheck } from "./precheck.js";
 import { analysisPrompt, loadSkill, bundledSkillsDir } from "./prompt.js";
 import { loadConfig } from "../config/config.js";
 import { existingWorktree } from "./checkout.js";
-import { startAgentDispatch, type StartArgs } from "./runner.js";
+import type { StartArgs } from "./runner.js";
+import { factoryClient } from "./factory-client.js";
 import { pickPlatform, sessionContext, modelSource, orderedMembers, type PlannedMember } from "./context.js";
 import { requireGitRepo } from "./target.js";
 
@@ -68,7 +69,7 @@ ${pre.report}`,
   const choice = plan[0].choice;
   const first = build(plan[0]);
   const model = first.req.model;
-  const m = await startAgentDispatch({ ...first, alternates: plan.slice(1).map((c) => () => build(c)) });
+  const m = await factoryClient.submitSession({ ...first, alternates: plan.slice(1).map((c) => () => build(c)) });
   recordReviewStarted({ task_id: a.task_id, dispatch_id: m.dispatch_id, project_root: a.project_root, platform: m.platform, model, independent: choice.independent });
   return {
     dispatch_id: m.dispatch_id, platform: m.platform, skill_version: skill.version, status: m.status,

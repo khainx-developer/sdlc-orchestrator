@@ -66,6 +66,10 @@ export interface StartArgs {
   alternates?: (() => StartArgs)[];
   rotatedFrom?: RotationAttempt[];
   runtime?: Runtime;
+  timeoutMs?: number;
+  idempotencyKey?: string;
+  pluginId?: string;
+  requestMetadata?: Record<string, unknown>;
 }
 
 async function rotateOnLimit(a: StartArgs, meta: DispatchMeta, code: number | null): Promise<void> {
@@ -145,6 +149,9 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
     worktree: a.workDir, prompt_chars: a.req.prompt.length, repo_instructions: a.repoInstructions, model: a.req.model ?? override.model, model_source: a.req.model ? (a.modelSource ?? "set") : override.model ? `platforms.${platform.id}.model` : "CLI default",
   };
   if (a.rotatedFrom?.length) meta.rotated_from = a.rotatedFrom;
+  if (a.idempotencyKey) meta.idempotency_key = a.idempotencyKey;
+  if (a.pluginId) meta.plugin_id = a.pluginId;
+  if (a.requestMetadata) meta.request_metadata = a.requestMetadata;
   if (redaction && Object.keys(redaction.counts).length) meta.redacted = redaction.counts;
   if (inv.restrictions && (inv.restrictions.applied.length || inv.restrictions.not_enforced.length)) meta.restrictions = inv.restrictions;
   if (pre.frozenSnapshot) { meta.frozen_files = a.frozenFiles; meta.frozen_backup = join(dispatchDir(id), "frozen"); }
@@ -154,7 +161,8 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   };
   const runtime = a.runtime ?? localRuntime;
   let childPid: number | undefined;
-  const clock = workClock(cfg.dispatch_timeout_minutes * 60_000, () => { meta.error = `timed out after ${cfg.dispatch_timeout_minutes} min`; runtime.kill(childPid); });
+  const timeoutMinutes = a.timeoutMs ? a.timeoutMs / 60_000 : cfg.dispatch_timeout_minutes;
+  const clock = workClock(timeoutMinutes * 60_000, () => { meta.error = `timed out after ${timeoutMinutes} min`; runtime.kill(childPid); });
   if (a.session) {
     clock.pause();
     try {
@@ -206,7 +214,7 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
     if (over?.exceeded) meta.budget_warning = over.message;
     meta.stderr_tail = o.stderr.slice(-2000);
     if (spawnErr) meta.error = `could not start '${exe}': ${spawnErr.message}`;
-    await runChecks({ a, meta, code, text, root, cfgRoot, repos, settings, pre, writes, timeoutMinutes: cfg.dispatch_timeout_minutes });
+    await runChecks({ a, meta, code, text, root, cfgRoot, repos, settings, pre, writes, timeoutMinutes });
     meta.status = code === 0 && !meta.error && !meta.read_only_violation && !meta.frozen_test_violation && meta.scope_check !== "fail" ? "completed" : "failed";
     await rotateOnLimit(a, meta, code);
     persist();

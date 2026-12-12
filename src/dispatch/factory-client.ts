@@ -1,0 +1,85 @@
+import type { FactoryClient, ExecutionFilter, ExecutionRequest, UsageFilter, WorkerInfo } from "../core/client.js";
+import { PLATFORMS } from "../core/adapters/platforms.js";
+import { executionEvents } from "../core/events/bus.js";
+import type { ExecutionRecord } from "../core/execution/record.js";
+import { summarizeUsage } from "../core/usage/usage.js";
+import { loadConfig } from "../config/config.js";
+import { allDispatches, isRunning, type DispatchMeta } from "../stores/dispatch-store.js";
+import { toExecutionRecord, PLUGIN_ID } from "../stores/dispatch-record.js";
+import { usageEntries } from "../stores/usage.js";
+import { startAgentDispatch, getDispatch, cancelDispatch, type StartArgs } from "./runner.js";
+
+const POLL_MS = 2000;
+const MAX_WAIT_S = 55;
+
+function startArgsOf(r: ExecutionRequest): StartArgs {
+  const meta = r.metadata ?? {};
+  const kind = (typeof meta.kind === "string" ? meta.kind : r.permission === "read-write" ? "coding" : "analysis") as StartArgs["kind"];
+  return {
+    kind,
+    task_id: typeof meta.task_id === "string" ? meta.task_id : r.idempotencyKey,
+    platformId: r.requirements?.platform ?? loadConfig().default_platform,
+    req: { projectRoot: r.workspace.root, extraReadRoots: r.workspace.readRoots ?? [], prompt: r.prompt, model: r.requirements?.model, maxCostUsd: r.limits?.maxCostUsd },
+    timeoutMs: r.limits?.timeoutMs,
+    idempotencyKey: r.idempotencyKey,
+    pluginId: r.pluginId,
+    requestMetadata: r.metadata,
+  };
+}
+
+const matches = (m: DispatchMeta, f: ExecutionFilter): boolean => {
+  const rec = toExecutionRecord(m);
+  if (f.pluginId && rec.pluginId !== f.pluginId) return false;
+  if (f.status && rec.status !== f.status) return false;
+  if (f.since && m.started_at < f.since) return false;
+  return Object.entries(f.metadata ?? {}).every(([k, v]) => rec.metadata[k] === v);
+};
+
+export class DispatchFactoryClient implements FactoryClient {
+  async submit(request: ExecutionRequest): Promise<ExecutionRecord> {
+    const prior = allDispatches().find((m) => m.idempotency_key === request.idempotencyKey);
+    if (prior) return toExecutionRecord(getDispatch(prior.dispatch_id));
+    return toExecutionRecord(await startAgentDispatch(startArgsOf(request)));
+  }
+
+  async submitSession(args: StartArgs): Promise<DispatchMeta> {
+    return startAgentDispatch(args);
+  }
+
+  async get(id: string, waitSeconds = 0): Promise<ExecutionRecord> {
+    const until = Date.now() + Math.min(MAX_WAIT_S, Math.max(0, waitSeconds)) * 1000;
+    while (isRunning(getDispatch(id).status) && Date.now() < until) await new Promise((r) => setTimeout(r, POLL_MS));
+    return toExecutionRecord(getDispatch(id));
+  }
+
+  async cancel(id: string, reason?: string): Promise<ExecutionRecord> {
+    return toExecutionRecord(cancelDispatch(id, reason));
+  }
+
+  async list(filter: ExecutionFilter = {}): Promise<ExecutionRecord[]> {
+    const rows = allDispatches().filter((m) => matches(m, filter)).sort((a, b) => b.started_at.localeCompare(a.started_at));
+    return rows.slice(0, filter.limit ?? rows.length).map(toExecutionRecord);
+  }
+
+  async workers(): Promise<WorkerInfo[]> {
+    const cfg = loadConfig();
+    const builtIn = Object.values(PLATFORMS).filter((p) => p.id !== "generic").map((p): WorkerInfo => ({
+      id: p.id, label: p.label, command: cfg.platforms[p.id]?.command ?? p.command, builtIn: true, enforcesReadOnly: p.enforcesReadOnly, model: cfg.platforms[p.id]?.model,
+    }));
+    const custom = Object.entries(cfg.platforms).filter(([id]) => !PLATFORMS[id]).map(([id, o]): WorkerInfo => ({
+      id, label: id, command: o.command ?? "", builtIn: false, enforcesReadOnly: false, model: o.model,
+    }));
+    return [...builtIn, ...custom];
+  }
+
+  async usage(filter: UsageFilter = {}) {
+    return summarizeUsage(usageEntries(), filter);
+  }
+
+  subscribe(handler: Parameters<FactoryClient["subscribe"]>[0]): () => void {
+    return executionEvents.subscribe("*", handler);
+  }
+}
+
+export const factoryClient = new DispatchFactoryClient();
+export { PLUGIN_ID };

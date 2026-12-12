@@ -4,7 +4,7 @@ import type { DispatchMeta, DispatchStatus } from "./dispatch-store.js";
 export const PLUGIN_ID = "sdlc";
 
 const CORE_KEYS = new Set([
-  "dispatch_id", "status", "project_root", "platform", "model", "model_source", "started_at", "finished_at", "last_activity_at", "duration_ms",
+  "dispatch_id", "plugin_id", "status", "project_root", "platform", "model", "model_source", "started_at", "finished_at", "last_activity_at", "duration_ms",
   "pid", "pid_started_at", "output_bytes", "progress_tail", "output", "exit_code", "error", "stderr_tail", "usage", "restrictions",
 ]);
 
@@ -35,7 +35,7 @@ export function toExecutionRecord(m: DispatchMeta): ExecutionRecord {
   const rec: ExecutionRecord = {
     record_version: 1,
     id: m.dispatch_id,
-    pluginId: PLUGIN_ID,
+    pluginId: m.plugin_id ?? PLUGIN_ID,
     status: core,
     workspace: { root: m.project_root },
     worker: { platform: m.platform, model: m.model, source: m.model_source },
@@ -56,6 +56,7 @@ export function fromExecutionRecord(r: ExecutionRecord): DispatchMeta {
   const meta = {
     ...rest,
     dispatch_id: r.id,
+    plugin_id: r.pluginId === PLUGIN_ID ? undefined : r.pluginId,
     status: dispatch_status ?? DEFAULT_DISPATCH_STATUS[r.status] ?? "failed",
     project_root: r.workspace.root,
     platform: r.worker.platform,

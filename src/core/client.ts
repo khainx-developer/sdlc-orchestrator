@@ -1,0 +1,48 @@
+import type { ExecutionEvent } from "./events/bus.js";
+import type { ExecutionRecord, ExecutionStatus } from "./execution/record.js";
+import type { Permission } from "./adapters/platforms.js";
+import type { UsageTotals } from "./usage/usage.js";
+
+export interface ExecutionRequest {
+  idempotencyKey: string;
+  pluginId: string;
+  prompt: string;
+  workspace: { root: string; readRoots?: string[] };
+  permission: Permission;
+  requirements?: { platform?: string; model?: string };
+  limits?: { timeoutMs?: number; maxCostUsd?: number };
+  metadata?: Record<string, unknown>;
+}
+
+export interface ExecutionFilter {
+  pluginId?: string;
+  status?: ExecutionStatus;
+  since?: string;
+  metadata?: Record<string, unknown>;
+  limit?: number;
+}
+
+export interface WorkerInfo {
+  id: string;
+  label: string;
+  command: string;
+  builtIn: boolean;
+  enforcesReadOnly: boolean;
+  model?: string;
+}
+
+export interface UsageFilter {
+  match?: Record<string, string>;
+  sinceMs?: number;
+  groupBy?: string[];
+}
+
+export interface FactoryClient {
+  submit(request: ExecutionRequest): Promise<ExecutionRecord>;
+  get(id: string, waitSeconds?: number): Promise<ExecutionRecord>;
+  cancel(id: string, reason?: string): Promise<ExecutionRecord>;
+  list(filter?: ExecutionFilter): Promise<ExecutionRecord[]>;
+  workers(): Promise<WorkerInfo[]>;
+  usage(filter?: UsageFilter): Promise<UsageTotals>;
+  subscribe(handler: (event: ExecutionEvent) => void): () => void;
+}
