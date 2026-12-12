@@ -116,10 +116,12 @@ function load(): Record<string, string> {
   return files;
 }
 
-const KNOWN_SPAWN_CALLERS = ["autopilot/agent", "autopilot/runner-log", "dispatch/verify-session", "stores/hooks"];
+const KNOWN_SPAWN_CALLERS: string[] = [];
 
 const KNOWN_PLUGIN_BELOW_IMPORTS: string[] = [
   "autopilot/agent -> ai-runtime-adapter/runtime/process",
+  "autopilot/agent -> ai-runtime-adapter/runtime/spawn",
+  "autopilot/runner-log -> ai-runtime-adapter/runtime/spawn",
   "dispatch/context -> ai-factory-core/groups/rotation",
   "dispatch/factory-client -> ai-runtime-adapter/platforms/platforms",
   "dispatch/factory-client -> ai-factory-core/events/bus",
@@ -138,8 +140,9 @@ const KNOWN_PLUGIN_BELOW_IMPORTS: string[] = [
   "dispatch/runner -> ai-factory-core/usage/usage",
   "dispatch/verify-session -> ai-runtime-adapter/platforms/platforms",
   "dispatch/verify-session -> ai-runtime-adapter/runtime/process",
+  "dispatch/verify-session -> ai-runtime-adapter/runtime/spawn",
   "stores/dispatch-record -> ai-factory-core/execution/record",
-  "stores/hooks -> ai-runtime-adapter/runtime/process",
+  "stores/hooks -> ai-runtime-adapter/runtime/spawn",
   "stores/knowledge-storage -> ai-runtime-adapter/restrictions/restrictions",
   "stores/usage -> ai-factory-core/usage/usage",
 ];
