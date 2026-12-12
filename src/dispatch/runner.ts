@@ -15,7 +15,8 @@ import { trustCopilotFolder } from "../core/copilot-trust.js";
 import { resolveExe, killTree, checkProcess, processStartTimeAsync } from "../core/process.js";
 import { runE2eCommand } from "../core/e2e-run.js";
 import { checkHooks, fireHooks } from "../stores/hooks.js";
-import { promptAccessRequest, resolvePlatform, detectLimit, type DispatchRequest } from "./platforms.js";
+import { promptAccessRequest, resolvePlatform, detectLimit, type DispatchRequest } from "../core/adapters/platforms.js";
+import { accessFor } from "./session-mode.js";
 import { verifyAnalysis, codingResult, verifyCoding, verifyTestAuthoring, verifyE2e } from "./verify.js";
 import { porcelainPath, fingerprintFile, hashFiles, touchedSince, snapshotFrozen, classifyTestRun } from "./guards.js";
 
@@ -90,7 +91,7 @@ export interface StartArgs {
   session?: SessionHooks;
   task_id: string;
   platformId: string;
-  req: Omit<DispatchRequest, "promptFile" | "mode">;
+  req: Omit<DispatchRequest, "promptFile" | "permission" | "label" | "readOnlyTools">;
   skill_version?: string;
   branch?: string;
   repos?: string[];
@@ -162,7 +163,7 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   const verifying = a.kind === "verify";
   const writes = a.kind !== "analysis" && !verifying;
   const extraReadRoots = verifying && !a.req.extraReadRoots.includes(root) ? [...a.req.extraReadRoots, root] : a.req.extraReadRoots;
-  const req = promptAccessRequest({ ...a.req, extraReadRoots, projectRoot: a.workDir ?? a.req.projectRoot, mode: verifying ? "verify" : writes ? "coding" : "analysis", promptFile, restrictions: restrictionsFor(cfgRoot) }, platform, via);
+  const req = promptAccessRequest({ ...a.req, extraReadRoots, projectRoot: a.workDir ?? a.req.projectRoot, ...accessFor(verifying ? "verify" : writes ? "coding" : "analysis"), promptFile, restrictions: restrictionsFor(cfgRoot) }, platform, via);
   const inv = platform.build(req, override, promptArg);
   for (const f of inv.files ?? []) writeFileSync(f.path, f.content);
   const repos = a.repos ?? [root];

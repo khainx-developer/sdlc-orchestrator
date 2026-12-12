@@ -4,7 +4,8 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSy
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { dataDir, normRoot } from "../shared/paths.js";
 import { loadConfig, redactSettings } from "../config/config.js";
-import { DEFAULT_DENY_READ, restrictionsFor } from "../config/restrictions.js";
+import { DEFAULT_DENY_READ } from "../core/restrictions/restrictions.js";
+import { restrictionsFor } from "../config/restrictions.js";
 import { redactSecrets } from "../config/redact.js";
 import { slugFor } from "./learnings.js";
 

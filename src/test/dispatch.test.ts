@@ -42,7 +42,7 @@ const g = (...a: string[]) => execFileSync("git", a, { cwd: repo, encoding: "utf
 g("init", "-q"); g("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init");
 
 const { startAgentDispatch, getDispatch, cancelDispatch, ensureBranch } = await import("../dispatch/runner.js");
-const { PLATFORMS, promptAccessRequest, resolvePlatform } = await import("../dispatch/platforms.js");
+const { PLATFORMS, promptAccessRequest, resolvePlatform } = await import("../core/adapters/platforms.js");
 const { parseCodingResult, loadSkill } = await import("../dispatch/prompt.js");
 
 async function wait(id: string) {
@@ -54,20 +54,20 @@ test("every built-in platform builds a headless invocation; analysis is restrict
   const base = { prompt: "P", promptFile: "/p.md", projectRoot: "/r", extraReadRoots: ["/other"] };
   for (const id of ["claude", "copilot", "cursor"]) {
     const p = PLATFORMS[id];
-    const a = p.build({ ...base, mode: "analysis" }, {}, "P").args.join(" ");
-    const c = p.build({ ...base, mode: "coding" }, {}, "P").args.join(" ");
+    const a = p.build({ ...base, permission: "read-only" as const }, {}, "P").args.join(" ");
+    const c = p.build({ ...base, permission: "read-write" as const }, {}, "P").args.join(" ");
     assert.notEqual(a, c, `${id}: analysis and coding must differ`);
   }
-  assert.match(PLATFORMS.claude.build({ ...base, mode: "analysis" }, {}, "P").args.join(" "), /disallowedTools Edit,Write/);
-  assert.match(PLATFORMS.cursor.build({ ...base, mode: "coding" }, {}, "P").args.join(" "), /--force/);
-  assert.doesNotMatch(PLATFORMS.cursor.build({ ...base, mode: "analysis" }, {}, "P").args.join(" "), /--force/);
-  assert.match(PLATFORMS.cursor.build({ ...base, mode: "analysis" }, {}, "P").args.join(" "), /--trust/);
-  assert.match(PLATFORMS.cursor.build({ ...base, mode: "coding" }, {}, "P").args.join(" "), /--trust/);
-  assert.match(PLATFORMS.copilot.build({ ...base, mode: "analysis" }, {}, "P").args.join(" "), /--add-dir \/other/);
+  assert.match(PLATFORMS.claude.build({ ...base, permission: "read-only" as const }, {}, "P").args.join(" "), /disallowedTools Edit,Write/);
+  assert.match(PLATFORMS.cursor.build({ ...base, permission: "read-write" as const }, {}, "P").args.join(" "), /--force/);
+  assert.doesNotMatch(PLATFORMS.cursor.build({ ...base, permission: "read-only" as const }, {}, "P").args.join(" "), /--force/);
+  assert.match(PLATFORMS.cursor.build({ ...base, permission: "read-only" as const }, {}, "P").args.join(" "), /--trust/);
+  assert.match(PLATFORMS.cursor.build({ ...base, permission: "read-write" as const }, {}, "P").args.join(" "), /--trust/);
+  assert.match(PLATFORMS.copilot.build({ ...base, permission: "read-only" as const }, {}, "P").args.join(" "), /--add-dir \/other/);
 });
 
 test("file-delivered prompts grant only add-dir platforms access to the prompt directory", () => {
-  const req = { mode: "analysis" as const, prompt: "P", promptFile: "/data/dispatches/d_123/prompt.md", projectRoot: "/r", extraReadRoots: ["/other"] };
+  const req = { permission: "read-only" as const, prompt: "P", promptFile: "/data/dispatches/d_123/prompt.md", projectRoot: "/r", extraReadRoots: ["/other"] };
   const accessible = promptAccessRequest(req, PLATFORMS.copilot, "file");
   assert.deepEqual(accessible.extraReadRoots, ["/other", "/data/dispatches/d_123"]);
   assert.deepEqual(req.extraReadRoots, ["/other"], "the caller's request is not mutated");

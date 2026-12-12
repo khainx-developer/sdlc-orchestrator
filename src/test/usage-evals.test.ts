@@ -24,7 +24,7 @@ mkdirSync(repo);
 execFileSync("git", ["init", "-q"], { cwd: repo });
 execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"], { cwd: repo });
 
-const { PLATFORMS } = await import("../dispatch/platforms.js");
+const { PLATFORMS } = await import("../core/adapters/platforms.js");
 const { startAgentDispatch, getDispatch } = await import("../dispatch/runner.js");
 const { usageSummary, estimateTokens, formatRow } = await import("../stores/usage.js");
 const { checkArtifact } = await import("../evals/checks.js");

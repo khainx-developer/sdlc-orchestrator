@@ -28,7 +28,7 @@ Where a change goes ([docs/architecture.md](docs/architecture.md#code-layers)):
 - New MCP tool: a file in `src/mcp/*` (schema and description) plus a method in a domain. A tool body is one call into a domain.
 - `src/workflow`, `src/dispatch` and `src/knowledge` never import each other; shared code goes to `src/stores`, `src/shared` or `src/core`. `src/test/boundary.test.ts` enforces it.
 - New rule: in a domain, so the tool, the CLI and the tests all reach it.
-- New AI platform: one entry in `src/dispatch/platforms.ts` and its id in `src/config/builtin-platforms.ts`.
+- New AI platform: one entry in `src/core/adapters/platforms.ts` and its id in `src/config/builtin-platforms.ts`.
 - New CLI command: a file in `src/cli/commands/`, routed from `src/cli/index.ts`, text in `src/cli/help.ts`.
 
 ## Rules that must hold

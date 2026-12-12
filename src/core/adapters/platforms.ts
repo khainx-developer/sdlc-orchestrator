@@ -1,9 +1,28 @@
-import type { PlatformOverride } from "../config/config.js";
 import { dirname, join } from "node:path";
-import type { Restrictions, RestrictionsReport } from "../config/restrictions.js";
+import type { Restrictions, RestrictionsReport } from "../restrictions/restrictions.js";
+
+export interface PlatformOverride {
+  command?: string;
+  extra_args?: string[];
+  args?: string[];
+  prompt_via?: "stdin" | "arg" | "file";
+  model?: string;
+  loads_repo_instructions?: boolean;
+  limit_patterns?: string[];
+  mcp_client?: boolean;
+}
+
+export type Permission = "read-only" | "read-write";
+
+export interface ReadOnlyTools {
+  allow: string[];
+  deny: string[];
+}
 
 export interface DispatchRequest {
-  mode: "analysis" | "coding" | "verify";
+  permission: Permission;
+  label?: string;
+  readOnlyTools?: ReadOnlyTools;
   prompt: string;
   promptFile: string;
   projectRoot: string;
@@ -34,8 +53,10 @@ export interface Platform {
   parseUsage?(stdout: string): { input_tokens: number; output_tokens: number; cost_usd?: number } | null;
 }
 
-const READ_TOOLS = ["Read", "Grep", "Glob", "WebSearch", "WebFetch"];
-const VERIFY_ALLOWED_TOOLS = "Read,Grep,Glob,mcp__playwright,mcp__dispatch__verify_request_handover,mcp__dispatch__verify_checkpoint";
+export const DEFAULT_READ_ONLY_TOOLS: ReadOnlyTools = {
+  allow: ["Read", "Grep", "Glob", "WebSearch", "WebFetch"],
+  deny: ["Edit", "Write", "MultiEdit", "NotebookEdit", "Bash"],
+};
 
 function claudeRestrictions(req: DispatchRequest): { settings?: { path: string; content: string }; report: RestrictionsReport } {
   const x = req.restrictions;
@@ -45,7 +66,7 @@ function claudeRestrictions(req: DispatchRequest): { settings?: { path: string; 
   for (const p of x.deny_read) deny.push(`Read(${p})`, `Edit(${p})`);
   if (x.deny_read.length) report.applied.push(`deny_read (${x.deny_read.length} patterns; Read/Edit/Write tools and cat/head/tail in Bash, not scripts such as python or node)`);
   const settings: Record<string, unknown> = {};
-  if (req.mode === "coding") {
+  if (req.permission === "read-write") {
     for (const c of x.deny_commands) deny.push(`Bash(${c} *)`);
     if (x.deny_commands.length) report.applied.push(`deny_commands (${x.deny_commands.length})`);
     if (x.sandbox) {
@@ -64,10 +85,9 @@ const claude: Platform = {
     const args = ["-p", "--output-format", "json"];
     if (req.model ?? ov.model) args.push("--model", (req.model ?? ov.model)!);
     for (const d of req.extraReadRoots) args.push("--add-dir", d);
-    if (req.mode === "analysis") {
-      args.push("--allowedTools", READ_TOOLS.join(","), "--disallowedTools", "Edit,Write,MultiEdit,NotebookEdit,Bash");
-    } else if (req.mode === "verify") {
-      args.push("--allowedTools", VERIFY_ALLOWED_TOOLS, "--disallowedTools", "Edit,Write,MultiEdit,NotebookEdit,Bash,mcp__workflow-state");
+    if (req.permission === "read-only") {
+      const tools = req.readOnlyTools ?? DEFAULT_READ_ONLY_TOOLS;
+      args.push("--allowedTools", tools.allow.join(","), "--disallowedTools", tools.deny.join(","));
     } else {
       args.push("--permission-mode", "acceptEdits", "--allowedTools", "Bash,Read,Grep,Glob,Edit,Write");
     }
@@ -99,14 +119,14 @@ const copilot: Platform = {
     const args = ["-p", promptArg, "--silent", "--no-color", "--no-ask-user"];
     if (req.model ?? ov.model) args.push("--model", (req.model ?? ov.model)!);
     for (const d of req.extraReadRoots) args.push("--add-dir", d);
-    if (req.mode !== "coding") args.push("--deny-tool", "write", "--deny-tool", "shell");
+    if (req.permission !== "read-write") args.push("--deny-tool", "write", "--deny-tool", "shell");
     else args.push("--allow-all-tools");
     const x = req.restrictions;
     const report: RestrictionsReport = { applied: [], not_enforced: [] };
     if (x?.enabled) {
       for (const p of x.deny_read) args.push("--deny-tool", `read(${p})`, "--deny-tool", `write(${p})`);
       if (x.deny_read.length) report.applied.push(`deny_read (${x.deny_read.length} patterns; Copilot's file tools only, not shell commands)`);
-      if (req.mode === "coding") {
+      if (req.permission === "read-write") {
         for (const c of x.deny_commands) args.push("--deny-tool", `shell(${c})`);
         if (x.deny_commands.length) report.applied.push(`deny_commands (${x.deny_commands.length}; matched by command and first subcommand)`);
         if (x.sandbox) {
@@ -125,13 +145,13 @@ const cursor: Platform = {
   build(req, ov, promptArg) {
     const args = ["-p", promptArg, "--output-format", "text", "--trust"];
     if (req.model ?? ov.model) args.push("--model", (req.model ?? ov.model)!);
-    if (req.mode === "coding") args.push("--force");
+    if (req.permission === "read-write") args.push("--force");
     const x = req.restrictions;
     const report: RestrictionsReport = { applied: [], not_enforced: [] };
     if (x?.enabled) {
-      if (req.mode === "coding" && x.sandbox) { args.push("--sandbox", "enabled"); report.applied.push("sandbox (--sandbox enabled)"); }
+      if (req.permission === "read-write" && x.sandbox) { args.push("--sandbox", "enabled"); report.applied.push("sandbox (--sandbox enabled)"); }
       if (x.deny_read.length) report.not_enforced.push("deny_read: Cursor only reads deny rules from its own config files; add Read(...) entries to ~/.cursor/cli-config.json yourself");
-      if (req.mode === "coding" && x.deny_commands.length) report.not_enforced.push("deny_commands: same, add Shell(...) entries to Cursor's config");
+      if (req.permission === "read-write" && x.deny_commands.length) report.not_enforced.push("deny_commands: same, add Shell(...) entries to Cursor's config");
     }
     return { command: ov.command ?? "cursor-agent", args: [...args, ...(ov.extra_args ?? [])], restrictions: report };
   },
@@ -143,11 +163,11 @@ const generic: Platform = {
   build(req, ov, promptArg) {
     if (!ov.command) throw new Error("generic platform needs platforms.<id>.command in config.json");
     const sub = (s: string) =>
-      s.replaceAll("{prompt}", promptArg).replaceAll("{prompt_file}", req.promptFile).replaceAll("{mode}", req.mode)
+      s.replaceAll("{prompt}", promptArg).replaceAll("{prompt_file}", req.promptFile).replaceAll("{mode}", req.label ?? "")
         .replaceAll("{model}", req.model ?? ov.model ?? "").replaceAll("{project_root}", req.projectRoot);
     const x = req.restrictions;
     const report: RestrictionsReport = { applied: [], not_enforced: [] };
-    if (x?.enabled && (x.deny_read.length || (req.mode === "coding" && (x.deny_commands.length || x.sandbox)))) report.not_enforced.push("a custom CLI has no restriction support here: secret-file and command rules, and the sandbox, are not applied");
+    if (x?.enabled && (x.deny_read.length || (req.permission === "read-write" && (x.deny_commands.length || x.sandbox)))) report.not_enforced.push("a custom CLI has no restriction support here: secret-file and command rules, and the sandbox, are not applied");
     return { command: ov.command, args: (ov.args ?? []).map(sub), stdin: (ov.prompt_via ?? "stdin") === "stdin" ? req.prompt : undefined, restrictions: report };
   },
   parseOutput: (o) => o,
