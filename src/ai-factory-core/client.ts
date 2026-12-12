@@ -60,6 +60,7 @@ export { runCommand } from "./execution/run-command.js";
 export { isExecutionRecord } from "./execution/record.js";
 export { trustCopilotFolder } from "../ai-runtime-adapter/platforms/copilot-trust.js";
 export { runProcess, runShellSync, startBackground } from "../ai-runtime-adapter/runtime/spawn.js";
+export { withGitBashOnPath } from "../ai-runtime-adapter/runtime/git-bash.js";
 export { resolveExe, findCommand, killTree, checkProcess, processStartTimeAsync } from "../ai-runtime-adapter/runtime/process.js";
 export { localRuntime } from "../ai-runtime-adapter/runtime/local.js";
 export { selectRuntime } from "../ai-runtime-adapter/runtime/select.js";
