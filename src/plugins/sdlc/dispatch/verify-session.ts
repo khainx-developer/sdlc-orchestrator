@@ -7,7 +7,7 @@ import { redactSecrets } from "../../../config/redact.js";
 import { dispatchDir, isRunning, readDispatchMeta, type DispatchMeta } from "../stores/dispatch-store.js";
 import { ensureProfileDir, evidenceDir, expiredDeadline, openHandover, profileDir, readVerifyState, updateVerifyState, verifyFile, type VerifyState } from "../stores/verify-state.js";
 import { hashFiles, touchedSince } from "./guards.js";
-import { processStartTimeAsync } from "../../../ai-runtime-adapter/runtime/process.js";
+import { processStartTimeAsync } from "../../../ai-factory-core/client.js";
 import { startBackground } from "../../../ai-factory-core/client.js";
 import { mcpClientPlatforms, resolvePlatform } from "../../../ai-runtime-adapter/platforms/platforms.js";
 import { bundledSkillsDir, extractArtifact, loadSkill, verifyPrompt } from "./prompt.js";

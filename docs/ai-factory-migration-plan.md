@@ -15,9 +15,9 @@ Checked against the code on 2026-12-12.
 | 2. SDLC under `plugins/sdlc/` | Done | #28, #6 | Three product layers in `src/`; Core config split out |
 | 3. Second consumer | Done | #29 | `src/test/second-plugin/`; decision note in vision 18.3 |
 | 4. Later | Open, each on its own need | #56 to #60 | Queue per worker, container runtime, routing from evidence, `lease`, local transport |
-| Cleanup | Open | #61, #62 | Shrink the 10 pinned plugin imports of Core (#61). Make the spawn rule precise (#62, wording and boundary checks done) |
+| Cleanup | Open | #61, #62 | Shrink the 5 pinned plugin imports of Core (#61). Make the spawn rule precise (#62, wording and boundary checks done) |
 
-The epic (#25) is closed. Phase 4 items are not started and each waits for a concrete need. Left from the definition of done: 10 direct plugin imports of Core are pinned in `boundary.test.ts` and may only shrink (#61), the spawn rule is now worded as the code holds it: workers start only in the runtime folder (#62), and the verify session still starts through the runner (the `lease` item).
+The epic (#25) is closed. Phase 4 items are not started and each waits for a concrete need. Left from the definition of done: 5 direct plugin imports of Core are pinned in `boundary.test.ts` and may only shrink (#61), the spawn rule is now worded as the code holds it: workers start only in the runtime folder (#62), and the verify session still starts through the runner (the `lease` item).
 
 ## Goal
 

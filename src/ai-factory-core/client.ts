@@ -58,6 +58,8 @@ export { runCommand } from "./execution/run-command.js";
 export { isExecutionRecord } from "./execution/record.js";
 export { trustCopilotFolder } from "../ai-runtime-adapter/platforms/copilot-trust.js";
 export { runProcess, runShellSync, startBackground } from "../ai-runtime-adapter/runtime/spawn.js";
+export { resolveExe, findCommand, killTree, checkProcess, processStartTimeAsync } from "../ai-runtime-adapter/runtime/process.js";
+export { localRuntime } from "../ai-runtime-adapter/runtime/local.js";
 export { rotatedOrder } from "./groups/rotation.js";
 export { groupOrder } from "./groups/resolve.js";
 
