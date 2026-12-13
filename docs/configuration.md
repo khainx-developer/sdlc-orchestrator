@@ -1,5 +1,9 @@
 # Configuration
 
+Reference for every file and setting. New here? The [README](../README.md#configure-a-repo) has the short version: what a repo needs, the common settings and how to check them. Use this page when you need the detail.
+
+The least a repo needs: it is registered (`repos add`), every kind of work resolves to a platform **and a model** (a session with no model is refused, see `require_model` below), and a test command. `sdlc-orchestrator model show --repo <path>` shows what each kind of work will use.
+
 Everything lives in `~/.ai-sdlc-orchestrator/` (override with `SDLC_DATA_DIR`):
 
 | File | Contents |
@@ -66,7 +70,7 @@ Branches are created in the child repos, never in the root, by giving each repo 
 
 **Run a platform in a container.** By default a worker CLI runs on your machine, and that is the supported way for now: the container runtime is off unless you set `platforms.<id>.runtime`, and the Claude, Copilot and Cursor CLIs have not been tried inside a container yet (only the mounts, the path mapping and the refusals are tested, against a fake engine and a plain Node image). To run one in a Docker container, build an image that holds the CLI and set `container.image`, then `platforms.<id>.runtime` to `container` (for example `config set container.image my-worker-image`, then `config set platforms.claude.runtime container`). Other settings, all global: `container.engine` (default `docker`; only Docker is tested), `container.network` (the engine's default network when unset; the CLI must reach its AI service), `container.memory_mb`, `container.cpus` and `container.env`. The worker sees only the folders it is given, at the same paths as on the host: the work folder (read-only unless the session may write), the read folders and the dispatch folder (both read-only). Credentials are not mounted: only the variables listed in `container.env` are passed in, by name, so use an API key and not a CLI login. Your Claude, Copilot or Cursor login folder is not available inside the container. A run is refused, and nothing starts, when the engine is not installed (there is no fallback to local), the working folder is outside the given folders, a folder does not exist, or is the filesystem root or holds your home folder. On a Windows host (Docker Desktop with Linux containers) each folder is mounted under `/mnt/<drive>/...` (for example `C:\work\my-api` becomes `/mnt/c/work/my-api`), and the runtime rewrites those host paths in the worker's arguments and prompt. A host path inside a longer name, or any other host path, is left as it is. The CLI is started by its plain name from the image, never from the path found on your machine. [examples/worker.Dockerfile](examples/worker.Dockerfile) is a starting point for an image with the Claude, Copilot and Cursor CLIs. The platform's restriction rules still apply inside the container; the container adds its own limit on top, which `meta.json` lists as `runtime_enforcement`. The verify session and the test command always run on your machine. A container left running after a server crash is not cleaned up; stop it with `docker ps` and `docker kill`.
 
-**Model per repo.** The model is normally set per platform (`platforms.<id>.model`), so every repo using that platform shares it. To give one repo its own, use `model set` (see the README's command list) or `projects.<root>.model` in `config.json`. Precedence: a model named on a single dispatch, then the repo's `model`, then the platform's `model`, then the CLI's own default. The name must be valid for that repo's AI CLI; a repo whose analysis and coding run on different platforms should keep using the per-platform setting.
+**Model per repo.** The model is normally set per platform (`platforms.<id>.model`), so every repo using that platform shares it. To give one repo its own, use `model set` (see [cli.md](cli.md)) or `projects.<root>.model` in `config.json`. Precedence: a model named on a single dispatch, then the repo's `model`, then the platform's `model`, then the CLI's own default. The name must be valid for that repo's AI CLI; a repo whose analysis and coding run on different platforms should keep using the per-platform setting.
 
 **Nested roles: a platform and a model per kind of work.** The simplest way to route work. Each role is an object with an optional `platform` and `model`, in a repo or globally:
 ```json
@@ -103,7 +107,9 @@ Here ProjectA codes and writes tests on Cursor (`default_platform`), and analyse
 
 Set one for a repo with `config set coding_model <name> --repo <path>`, or for every repo without `--repo`; a repo's own value wins. The model that a session starts with is the first of: the `model` named on the dispatch call, the role's model (repo, then global), the repo's `model`, the platform's model (`platforms.<id>.model`), then the AI CLI's own default. A role with nothing set therefore behaves as before. Model names are the ones the platform's CLI expects, and a role's model is used on whichever platform that role is routed to (`analysis_platform`, `coding_platform`, `review_platform`), so set the platform and the model together. `model show --repo <path>` lists what each role uses and where that comes from. The review's independence check counts a different `review_model` as a different reviewer.
 
-**Model groups: one name for the same model on several platforms.** If the same model is reachable through more than one CLI (for example Claude Code, Cursor and Copilot), define a group once and point roles at it. The members are tried in order:
+### Model groups: one name for the same model on several platforms
+
+If the same model is reachable through more than one CLI (for example Claude Code, Cursor and Copilot), define a group once and point roles at it. The members are tried in order:
 
 ```json
 "model_groups": {
@@ -209,7 +215,7 @@ The wizard asks whether to customize platform and model per role, then where the
 
 ## Lifecycle options
 
-Optional parts of the wider lifecycle ([lifecycle-design.md](lifecycle-design.md)). Every option is **off** for every repo until you turn it on, so an existing repo behaves exactly as before. The CI gate is built; the features behind the other options (Confluence pull, Jira writes, test levels) come in later steps (GitHub issues), and each refuses to run while its option is off.
+Optional parts of the wider lifecycle ([lifecycle-design.md](lifecycle-design.md)). Every option is **off** for every repo until you turn it on, so an existing repo behaves exactly as before. Built: `ci_gate`, `pr_feedback`, `test_levels` and `db_schema`. Not built yet: `confluence_pull`, `confluence_push` and `jira_write` (tracked in the GitHub issues). Each option refuses to run while it is off.
 
 | Option | Will turn on | Needs |
 |---|---|---|

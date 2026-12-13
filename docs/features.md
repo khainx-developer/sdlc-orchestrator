@@ -1,5 +1,7 @@
 # Features and AI practices
 
+What the tool can do today, for a reader who wants the list. To learn how to use it, start with the [README](../README.md) and then [workflow.md](workflow.md). The last section is a log of what shipped, one row per issue.
+
 ## What it can do
 
 - **Three ways in:** a Jira key or GitHub issue (`ticket_source`), a plain description, or resume by task id, Jira key or PR number.
@@ -36,7 +38,7 @@ Practices the community commonly expects when AI does software delivery, and whe
 | Portability | Copilot CLI, Claude Code, Cursor or a custom command, chosen separately for chat and workers |
 | Memory candidates | While it works, the agent parks things worth remembering (a repo rule, a code fact, a team habit) as candidates, each aimed at one of three places: the repo's instruction files, a knowledge page, or a learning. It also spots duplicates (the repo's instruction files are the most shared copy, then knowledge pages, then learnings) and proposes removing the less shared copy, and proposes moving local content into the repo's instructions when you want to share it. At the end of a task it shows them and you save, edit or skip each one. Nothing is written or removed without your approval, and a skipped idea is not proposed again. See [learnings.md](learnings.md#memory-candidates-how-the-agent-proposes-what-to-remember) |
 | Feedback loop | `edge-case-review` turns recurring problems into rules, repo-instruction suggestions or learnings. The server counts logged edge cases and tasks out of test retries since the last review; at `edge_case_review_after` (policy, default 5, 0 = off) the orchestrator offers the review as one option, never runs it unasked |
-| Evals | `evals check` (free, offline) and `evals run` (live) test the five stage skills (four analysis skills and `code-review`) against fixed sample stories (8 cases), with `--repeat N` to measure flakiness. A free offline test also checks that the orchestrator prompt and skills only name tools that exist; see [Evals](cost-and-evals.md#evals-for-skills-and-prompts) |
+| Evals | `evals check` (free, offline) and `evals run` (live) test the stage skills (requirement, design, plan, breakdown, triage, bug reproduction, verification, code review and the knowledge skills) against fixed sample stories (17 cases), with `--repeat N` to measure flakiness. A free offline test also checks that the orchestrator prompt and skills only name tools that exist; see [Evals](cost-and-evals.md#evals-for-skills-and-prompts) |
 | Data handling | Secret redaction on every prompt (on by default) and an untrusted-content warning in every dispatch; see [Data handling](security.md#data-handling-and-secrets) |
 | PR feedback | Option `pr_feedback`: reviewer comments, Copilot review comments and Sonar issues are reported by the agent and stored as proposals; the human chooses fix, reply only or dismiss; approved items go to a capped fix round; replies are drafted, approved and then posted with a hash check; a Sonar security hotspot is human-only; NOSONAR is caught by the pre-review scan. See [workflow.md](workflow.md#pr-feedback-option-pr_feedback) |
 | CI gate | Option `ci_gate`: the PR's required checks decide whether a task may leave review. The server maps check states (no checks and no required checks are never a pass), retries a failure once by default with its own limit, redacts CI output, and lets only a human waive it. See [workflow.md](workflow.md#7-ci-gate-option-ci_gate) |
@@ -52,6 +54,12 @@ Practices the community commonly expects when AI does software delivery, and whe
 | Project knowledge | The agent co-writes Markdown docs from your instructions and selected source files, and saves them in a local knowledge store that every worker session can read. No repo-wide scan. See [knowledge-pipeline.md](knowledge-pipeline.md) |
 | Browser verification (issue #20, shipped on branch `story/issue-20`, issue still open) | Option `verify_url`: after the tests pass, a read-only AI session drives the running app in a browser, judges each acceptance criterion with screenshots as evidence and reports defects. A login or MFA code is a handover: the developer finishes it with `sdlc-orchestrator verify done`. The start command is stopped on every way a session ends. The verification stage has an always-on approval gate that only the developer can pass, in the UI. Never in autopilot. See [workflow.md](workflow.md#verification-stage) |
 
+## Shipped changes, by issue
+
+One row per shipped issue, newest last. When an issue ships, add a row here ([AGENTS.md](../AGENTS.md)). Most rows are the split into a plugin, a general-purpose core and a runtime adapter ([ai-factory-migration-plan.md](ai-factory-migration-plan.md)). They change no tool, command or stored data unless the row says so.
+
+| Change | What shipped |
+|---|---|
 | Core boundary (issue #26, phase 0 of the AI Factory split) | `src/ai-factory-core/` holds the process, clock, Copilot trust and e2e helpers; the cross-imports between `workflow`, `dispatch` and `knowledge` are gone, and a test keeps them gone. No change in tools, CLI or stored data. See [ai-factory-migration-plan.md](ai-factory-migration-plan.md) |
 | Execution record (issue #27, step 1.1) | A dispatch's `meta.json` is written as a generic `ExecutionRecord`; task id, kind, branch, skill version and the other workflow fields sit under `metadata`. Old files still load. No change in tools or CLI |
 | Platform adapters in Core (issue #27, step 1.2) | `platforms.ts` and the restriction rules moved to `src/ai-factory-core/`. The request `mode` became `permission` (`read-only` or `read-write`); a small mapping in `dispatch/session-mode.ts` keeps the three session kinds. No change in tools, CLI output, stored data or statuses |

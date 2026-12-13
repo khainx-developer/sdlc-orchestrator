@@ -1,6 +1,6 @@
 # AI Factory migration plan
 
-Step-by-step plan to move from the current code to the target in [ai-factory-architecture-vision.md](../ai-factory-architecture-vision.md). Core is general-purpose. The SDLC logic becomes a plugin.
+Step-by-step plan to move from the current code to the target in [ai-factory-architecture.md](../ai-factory-architecture.md). Core is general-purpose. The SDLC logic becomes a plugin.
 
 **Status:** Phases 0, 1 and 2 are done, with the leftovers of Phase 1 closed (issues #44 and #52): a Core entry point for the client, explicit request fields, one execution service in Core, no worker process start outside the runtime folder, groups and health in the client. Phase 3 is done: step 3.1 (a second plugin in the tests) and step 3.2 (the decision note, section 18.3 of the vision document). Task Management and the guarded state machine stay in the SDLC plugin. Paths in the step table are the ones of the time; where a folder moved, the table says where it lives now.
 

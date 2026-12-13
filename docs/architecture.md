@@ -10,7 +10,7 @@ A long chat with an AI that both manages a project and does the deep work fills 
 
 ```mermaid
 flowchart LR
-    You([You]) -- chat --> Orch["Orchestrator agent<br/>(Copilot CLI / Claude Code / Cursor)<br/>system prompt + 7 skills"]
+    You([You]) -- chat --> Orch["Orchestrator agent<br/>(Copilot CLI / Claude Code / Cursor)<br/>system prompt + playbooks"]
 
     Orch -- MCP --> WF["workflow-state server<br/>tasks, stages, gates,<br/>artifacts, learnings"]
     Orch -- MCP --> DP["dispatch server<br/>starts and watches<br/>worker sessions"]
@@ -74,7 +74,7 @@ The finer layering below is the SDLC plugin's own structure plus the interfaces.
 | | [engine/](../src/plugins/sdlc/engine/) | The server-driven workflow (issue #70): `next-action.ts` (the pure `nextAction(state, policy, artifacts)` and the stage-to-skill table), `instructions.ts` (the dispatch instructions for requirement, design and plan, built from earlier documents), `ports.ts` (the narrow interfaces to the workflow and the dispatch domain), `engine.ts` (`Engine.step`: observe, decide, perform one action: an analysis or coding dispatch, a test run, a transition) and `drive.ts` (`driveTask`: the unattended-run steps that are pure code, used by the autopilot loop) and `wire.ts` (the only file that imports `workflow/` and `dispatch/`). Every move still goes through `Workflow.transition` and `Gates.blockReason`. |
 | | [autopilot/](../src/plugins/sdlc/autopilot/) | `loop.ts` (the unattended-run loop), `agent.ts` (start the orchestrator agent for one turn), `report.ts`. |
 | AI Factory Core | [ai-factory-core/](../src/ai-factory-core/) | The end-to-end command runner, the execution record, usage totals and the per-request cost limit (`usage/`), model-group rotation (`groups/`), the in-process event bus (`events/`), `execution/execute.ts` (runs one process through a runtime and captures its output) and `execution/run-command.ts` (runs a plain shell command with an optional time limit; the test run and the end-to-end command use it). `client.ts` defines `FactoryClient` (`submit`, `get`, `cancel`, `list`, `workers`, `usage`, `subscribe`), the one door a plugin uses; `dispatch/factory-client.ts` is its implementation, and the `dispatch_*` and `get_dispatch_result` tools call it. A request carries a `permission` (`read-only` or `read-write`), never a workflow word; `dispatch/session-mode.ts` maps a session kind to it. It imports only the adapter layer, `shared/` and itself. |
-| AI runtime adapter | [ai-runtime-adapter/](../src/ai-runtime-adapter/) | The platform adapters (`platforms/platforms.ts`, one per AI CLI), the Copilot trust file, the restriction rules (`restrictions/`), process handling (`runtime/process.ts`: find and kill a CLI process), the work clock, and the `Runtime` interface with `LocalRuntime` (`runtime/`), the only code that starts a worker process. It imports only `shared/` and itself. |
+| AI runtime adapter | [ai-runtime-adapter/](../src/ai-runtime-adapter/) | The platform adapters (`platforms/platforms.ts`, one per AI CLI), the Copilot trust file, the restriction rules (`restrictions/`), process handling (`runtime/process.ts`: find and kill a CLI process), the work clock, and the `Runtime` interface with `LocalRuntime` and `ContainerRuntime` (`runtime/`), the only code that starts a worker process. The container runtime is off unless you set `platforms.<id>.runtime` ([configuration.md](configuration.md)). It imports only `shared/` and itself. |
 | Stores and settings | [stores/](../src/plugins/sdlc/stores/), [config/](../src/config/) | Reading and writing files the other layers share. No workflow rules. |
 | Shared | [shared/](../src/shared/) | Helpers with no domain knowledge. |
 
@@ -149,7 +149,7 @@ Key points:
 
 - **Always asynchronous.** `dispatch_*` returns a `dispatch_id` straight away; results come only from `get_dispatch_result`. `wait_seconds` (max 55) lets the orchestrator wait without busy-polling.
 - **The prompt is built by the server**, not the model: the stage skill (embedded, so every platform runs the same text and gets a content-hash `skill_version`), the repo's own instruction files (`CLAUDE.md`, `.github/agents`, `.cursor/rules`, `AGENTS.md`), and learnings. Prompts over 8,000 characters are handed over as a file to stay under Windows' command-line limit.
-- **Three kinds of session:** `analysis` (read-only), `coding` and `test-authoring` (both read and write, on the task branch), plus `test`, which is just your test command run in a shell.
+- **Kinds of session:** `analysis` and the independent `review` (read-only), `coding`, `test-authoring` and `e2e` (read and write, on the task branch), and `verify` (read-only, drives a browser). The `test` step is not a session: it is your test command run in a shell.
 - **Platform adapters** ([platforms.ts](../src/ai-runtime-adapter/platforms/platforms.ts)) hide each CLI's flags, how read-only is enforced, and how its output is parsed. A custom CLI can be declared in `config.json` with placeholders.
 
 ### What the server checks after a session
@@ -216,7 +216,7 @@ This replaces the old standalone design document. Each line says what was decide
 | Search is SQLite FTS5 over past documents and edge cases, not embeddings | Free, no new infrastructure; the corpus is small. `search_precedent` logs zero-hit queries so a miss is observable | `list_zero_hit_searches` shows keyword search often misses similar cases with different wording |
 | No code index or codemap | An index goes stale unless continuously invalidated. Structure notes belong in the repo's own instruction files | Analysis sessions spend most of their time locating code (check `duration_ms` in a dispatch's `meta.json`). Planned then as a read-only `code-index` MCP server we run (tracked as a GitHub issue) |
 | Learnings are plain per-repo Markdown, read whole, never written from dispatch output | A hostile ticket or file must not be able to plant text injected into every later session | Several teammates share one setup (learnings are per machine, not team-visible) |
-| Secret-looking strings are redacted from every prompt this tool builds, and every prompt labels ticket, repo and note text as untrusted data | A key pasted into a ticket must not reach the AI vendor, and hostile text must not steer a session | A secret slips past the patterns, or a false positive hides text a stage needs (see Data handling in the README) |
+| Secret-looking strings are redacted from every prompt this tool builds, and every prompt labels ticket, repo and note text as untrusted data | A key pasted into a ticket must not reach the AI vendor, and hostile text must not steer a session | A secret slips past the patterns, or a false positive hides text a stage needs (see [Data handling](security.md#data-handling-and-secrets)) |
 | The optional AI review is a read-only dispatch given the branch diff, on `default_platform` unless a `review` platform or model is set (a different one gives a real second opinion; the result says whether it was independent), and it only advises | A model reviewing its own work shares its blind spots; the human still decides | Reviews rubber-stamp (approve every time), or the reviewer is the same platform and model as the coder (the result says so). Measured by `sdlc-orchestrator reviews stats` (human sent the task back after an approval) |
 | Codebase facts are suggested to you, not stored | They belong in the repo, where the whole team gets them | Never expected |
 | Dispatches are always asynchronous, polled | One model for every platform; no separate synchronous mode to maintain | Never expected |
@@ -234,7 +234,7 @@ This replaces the old standalone design document. Each line says what was decide
 **Still open**
 
 - **Cost or token budget per stage.** A per-task budget is checked between dispatches (`budget` in config.json: warn or block). A single running session still cannot be stopped by tokens, only by the timeout. Read the usage numbers from real use to see which stage runs long (likely design or plan, since they explore the repo) before choosing a limit.
-- **Triage accuracy.** `files_affected` and `has_precedent` are estimates from the ticket text. Decide later whether a small analysis dispatch at task creation should compute them.
+- **Triage accuracy.** A short `triage-analysis` session now measures `files_affected` and `has_precedent` on the repo, and the text guesses are kept beside them. Check `triage-log.jsonl` to see how far the text was off before changing the thresholds.
 - **Two-way Jira sync.** Deferred on purpose.
 - **Poll interval and auto-approve timeout defaults.** Pick real numbers once you see how long a plan or coding run typically takes.
 - **Per-kind timeouts.** One `dispatch_timeout_minutes` applies to every dispatch; analysis stalls would be caught sooner with a shorter limit for analysis.

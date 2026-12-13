@@ -2,6 +2,25 @@
 
 Turn a Jira ticket or a plain description into reviewed, tested code. An AI **manages the process**, separate AI sessions **do the work**, and servers **enforce the rules**. You chat with an orchestrator agent in GitHub Copilot CLI, Claude Code or Cursor, and decide only the risky parts.
 
+New here? Read [The idea](#the-idea), do [Set up](#set-up-once), then follow [Your first story](#your-first-story). The rest is reference.
+
+## The idea
+
+A single AI chat that plans, codes, tests and reviews in one long conversation drifts, forgets and skips steps. This tool splits the job in three, so each part does what it is good at:
+
+| Part | What it is | Why it is separate |
+|---|---|---|
+| **The orchestrator agent** (the chat you talk to) | Picks the next step, asks you for decisions, explains in plain words. It never edits files and never analyses deeply | A small agent stays cheap and focused |
+| **Worker sessions** (separate AI CLI processes) | One fresh session per stage: requirement, design, plan, coding, review. Analysis sessions are read-only | Each stage starts with a clean context and its own model |
+| **The servers** (`workflow-state`, `dispatch`) | Hold the task state and **enforce the rules**: gates, read-only analysis, scope check, frozen tests, retry limits | A rule in code cannot be talked around. A sentence in a prompt can |
+
+Four things to remember:
+
+1. **Stages hand over through documents, not chat history.** Each stage writes a Markdown file you can open and edit. The next stage reads it. That is why you can close the chat and later say `continue 2` or `resume PROJ-123`.
+2. **You decide the risky parts.** You answer open questions, confirm or revise documents, approve risky plans, and merge. Nothing is merged or pushed for you, and nothing is written to `main`.
+3. **The path depends on the size of the story.** A small, reversible change goes straight to coding. A risky or vague one gets requirement, design and plan first, and an approval gate before any code.
+4. **Every reply ends with numbered options.** Answer with the number or in your own words. There is nothing to memorise.
+
 ## The workflow and its components
 
 ```mermaid
@@ -24,15 +43,15 @@ flowchart LR
     W --> Repo[("Your repo<br/>task branches only")]
 ```
 
-| Stage | Who does it | What the server enforces |
-|---|---|---|
-| **Triage** | Orchestrator agent rates the story; a worker measures the repo | Heavy or light path from policy thresholds |
-| **Requirement, design, plan** | Fresh read-only worker session per stage, writing a Markdown document you can edit | Read-only sessions; requirement needs testable criteria and no open question; the Test Plan labels each test by level (option); risky plans stop at an approval gate |
-| **Implementation** | Coding worker on a task branch, never `main` | Optional frozen failing tests first, scope check, secret scan; a bug needs a recorded failing test |
-| **Test** | Your test command | Retry limit, then the task needs you |
-| **Review** | Independent AI review, after lint, typecheck and a security pass | Verdict and fix loop with a limit |
-| **CI and PR feedback** | You choose what to fix from reviewer, Copilot and Sonar comments | Required checks must pass (options `ci_gate`, `pr_feedback`); only you waive them |
-| **Done** | You merge | Nothing is merged or pushed for you |
+| Stage | Who does it | What you do | What the server enforces |
+|---|---|---|---|
+| **Triage** | Orchestrator agent rates the story; a worker measures the repo | Describe the story | Heavy or light path from policy thresholds |
+| **Requirement, design, plan** | Fresh read-only worker session per stage, writing a Markdown document | Answer open questions, confirm or revise each document, approve a risky plan | Read-only sessions; requirement needs testable criteria and no open question; the Test Plan labels each test by level (option); risky plans stop at an approval gate |
+| **Implementation** | Coding worker on a task branch, never `main` | Look at what changed | Optional frozen failing tests first, scope check, secret scan; a bug needs a recorded failing test |
+| **Test** | Your test command | Step in only if retries run out | Retry limit, then the task needs you |
+| **Review** | Independent AI review, after lint, typecheck and a security pass | Decide whether to send findings back | Verdict and fix loop with a limit |
+| **CI and PR feedback** | The agent reads checks and comments | Choose what to fix | Required checks must pass (options `ci_gate`, `pr_feedback`); only you waive them |
+| **Done** | | Merge it yourself | Nothing is merged or pushed for you |
 
 | Component | Role | Where |
 |---|---|---|
@@ -42,56 +61,243 @@ flowchart LR
 | **Policy, settings, options, hooks** | Gates, retries, AI and models, opt-in steps, your own checks | `policy.json`, `config.json` |
 | **Autopilot, dashboard** | Unattended runs; a local page for inbox, tasks, cost, process numbers | `autopilot`, `ui` |
 
-Stages hand over through documents, not chat history, so a new chat can `continue 2` or `resume PROJ-123` at any time. Gates, frozen tests and the scope check live in the servers, not in a prompt. More: [docs/workflow.md](docs/workflow.md), [docs/architecture.md](docs/architecture.md).
+More: [docs/workflow.md](docs/workflow.md), [docs/architecture.md](docs/architecture.md).
 
-## Quick start
+### What is built and what is not
 
-**Needs:** Node 22.5+, Git, a chat tool with MCP support (Copilot CLI, Claude Code or Cursor), and the CLI of the AI that does the dispatched work, installed and signed in.
+Built: triage, requirement, design, plan, approval gate, implementation, tests, security checks, independent review, the CI gate and PR feedback (both opt-in), bug fixes with a proved failing test, GitHub issues or Jira as the ticket source, and unattended runs.
+
+Not built yet: pulling and pushing Confluence pages, creating Jira stories, release notes, and deploy (staging, verify and production). The browser verification step is built but optional. The Claude Code worker adapter has not been tried against the real CLI. The full list with status is in [docs/lifecycle-workflow.md](docs/lifecycle-workflow.md).
+
+## Set up once
+
+### 1. Check what you need
+
+- **Node 22.5 or newer** and **Git**.
+- **A chat tool with MCP support:** GitHub Copilot CLI, Claude Code or Cursor. This is where you talk to the orchestrator.
+- **The CLI of the AI that does the dispatched work**, installed and signed in (Copilot CLI, Claude Code or Cursor's agent). It can be the same tool as your chat or another one.
+- **A local clone of the repo you want to work on**, with a test command that runs.
+
+### 2. Install the tool
 
 ```
-npm install && npm run build && npm link     # keep this folder where it is: the tools point at it
+npm install && npm run build && npm link
+```
+
+Keep this folder where it is: the chat tool's config points at it. Check that the command works: `sdlc-orchestrator --help`.
+
+### 3. Register your repo with the wizard
+
+```
 sdlc-orchestrator setup --repo D:/work/ProjectA
 ```
 
-The wizard registers the repo and asks which AI and model, how tests run, the coding and security checks, the CI gate, PR feedback and database structure. It shows every change next to the current value and writes **nothing until you confirm**; its last question installs the agent for your chat tool. Then start a **new** chat, select the **sdlc-orchestrator** agent (Cursor: `@sdlc-orchestrator`) and say `hi`.
+The wizard needs a terminal. It asks plain questions in five steps and **writes nothing until you confirm**. It shows every change next to the current value.
 
-The dispatched model is a separate setting: every stage runs in its own CLI session with its own model and billing, so pin it in the wizard rather than let the CLI pick a costlier default. Try one small story first. Every command and setting: [docs/cli.md](docs/cli.md).
+**On a new machine it first offers default model groups.** If there are no model groups and no global role settings yet, it asks "Set up default model groups now?". It looks for the `claude` and `cursor-agent` commands and suggests a group for each kind of work: `claude-haiku-5-5` for triage and `claude-sonnet-5-5` for the rest, on whichever of the two it found. You can edit each line or type `none` to skip it. This is what gives every kind of work a model, so say yes unless you plan to set models by hand. It is asked once per machine.
 
-Settings are stored in `~/.ai-sdlc-orchestrator/config.json`. An example that sends analysis and review to Claude and leaves everything else on Cursor:
+| Step | What it asks | A safe answer if unsure |
+|---|---|---|
+| 1. AI and model | Which AI and model for each kind of work (triage, analysis, coding, test, review) | Pin a model. Every stage runs in its own CLI session with its own billing, so a CLI default may be costlier than you expect |
+| 2. Tests | The command that runs your tests | Accept the one it detected. Set it by hand if the repo has more than one project |
+| 3. Coding checks | Tests first, files outside the plan, worktrees, static analysis | Accept the defaults |
+| 4. Pull requests | CI gate, PR feedback, database structure | Leave them off for now. Turn them on later with `features set` |
+| 5. Review and install | Shows every change, then offers to install the agent for your chat tool | Confirm, and say yes to the install |
+
+The install adds the **sdlc-orchestrator** agent and the two MCP servers to your chat tool. Later you can install again or for another tool: `sdlc-orchestrator install --target copilot-cli|claude|cursor`.
+
+### 4. Open a new chat and say hi
+
+Start a **new** chat (an old one does not see the new agent). Select the **sdlc-orchestrator** agent (Cursor: `@sdlc-orchestrator`) and say `hi`.
+
+It works if the agent greets you and offers numbered options. If it says a tool is missing, see [If something goes wrong](#if-something-goes-wrong).
+
+The wizard only covers the common settings. The next section shows how to check and change everything else.
+
+## Configure a repo
+
+Settings live in one file, `~/.ai-sdlc-orchestrator/config.json` (set `SDLC_DATA_DIR` to move it). Top-level keys are global. A repo's own settings sit under `projects` with the repo path as the key, and **a repo value beats a global one**. A change takes effect on the next dispatch. Only you change settings, through the CLI or the file. The chat agent can read them but is not meant to change them.
+
+### Three ways to change a setting
+
+| Way | Use it for |
+|---|---|
+| `sdlc-orchestrator setup --repo <path>` | The first time, or to walk through the main settings again. Shows every change and writes only after you confirm |
+| `sdlc-orchestrator config set <key> <value> --repo <path>` | One change. Leave out `--repo` to set it for every repo. `config unset <key>` removes it |
+| Edit `config.json` | Many changes at once, or a nested setting. A bad value is refused the next time it is read |
+
+Use forward slashes in repo paths, also on Windows (`D:/work/ProjectA`).
+
+### What a repo needs
+
+Only three things. Everything else is optional.
+
+| Need | Why | Set it with |
+|---|---|---|
+| The repo is registered | The agent only works on repos it knows | `sdlc-orchestrator repos add D:/work/ProjectA` (the wizard does this) |
+| A platform **and a model** for each kind of work | A worker session with no model is **refused** (`require_model` is on by default), so nothing runs on a CLI's costlier default | `config set default_platform claude`, then `config set platforms.claude.model <model>`, or the wizard |
+| A test command | The Test stage runs it. It is detected from `package.json`, `pom.xml`, `pyproject.toml` and similar. Set it by hand when the repo has more than one project | `config set test_command "npm test" --repo D:/work/ProjectA` |
+
+### Common settings
+
+| You want | Command (add `--repo D:/work/ProjectA` for one repo) |
+|---|---|
+| A different default AI | `config set default_platform copilot` (`claude`, `copilot`, `cursor` or a custom id) |
+| A model for a platform | `config set platforms.claude.model <model>` |
+| A strong model to analyse and a cheaper one to code | `config set analysis.platform claude`, `config set analysis.model <strong-model>`, `config set coding.model <cheaper-model>` |
+| A different reviewer than the coder | `config set review.platform claude` (the review says whether it was really independent) |
+| Failing tests written first for features and bugs | `config set tests_first true` |
+| Stricter scope: fail when a session touches files outside the plan | `config set scope_check fail` (`off`, `warn` is the default) and `config set scope_allow "package-lock.json,docs/**"` |
+| Branch names | `branch set "feature/{key}"` (the default is `story/{key}`) |
+| Tickets are GitHub issues, not Jira | `tickets set github` |
+| Run several stories in parallel | `config set worktree true` and `config set worktree_setup "npm ci"`. Each task gets its own full copy of the repo |
+| Cap sessions per platform | `config set platforms.claude.max_concurrent 2` |
+| The CI gate, PR feedback, test levels, database structure | `features set ci_gate=on pr_feedback=on --repo D:/work/ProjectA`. All are off by default. `ci detect --repo D:/work/ProjectA` reads the required checks from GitHub |
+| Browser verification or end-to-end tests | `config set verify_url https://app.example.test`, or `config set e2e_command "pnpm e2e"` with `e2e_paths` |
+| A check of your own before a step | `hooks add lint-first --event pre_transition --stage test --command "npm run lint"` |
+
+The five kinds of work are `triage`, `analysis`, `coding`, `test` and `review`. A kind with no entry uses `default_platform` and that platform's model, so set a kind only when it should differ. `default` as a value clears a setting you set earlier.
+
+### Check what is in effect
+
+```
+sdlc-orchestrator config show --repo D:/work/ProjectA     everything set for the repo
+sdlc-orchestrator model show --repo D:/work/ProjectA      the platform and model each kind of work uses, and why. A kind marked NO MODEL SET will be refused
+sdlc-orchestrator features show --repo D:/work/ProjectA   options that are on, and any that are NOT READY
+```
+
+Run `model show` after the wizard. It is the quickest way to catch a missing model before the first dispatch.
+
+### An example `config.json`
+
+This is the shape the wizard writes on a first run. Each kind of work points at a **model group**: a list of `platform` and `model` pairs. The first member runs, and the next one takes over when the first hits a usage limit. The repo entries only hold what differs from the global settings.
 
 ```json
 {
-  "default_platform": "cursor",
-  "platforms": {
-    "cursor": { "model": "composer-2.5" },
-    "claude": { "model": "claude-sonnet-5-5" }
+  "default_platform": "claude",
+  "model_groups": {
+    "triage":   [ { "platform": "cursor", "model": "claude-haiku-5-5" },  { "platform": "claude", "model": "claude-haiku-5-5" } ],
+    "analysis": [ { "platform": "cursor", "model": "claude-sonnet-5-5" }, { "platform": "claude", "model": "claude-sonnet-5-5" } ],
+    "coding":   [ { "platform": "cursor", "model": "composer-2.5" } ],
+    "test":     [ { "platform": "cursor", "model": "composer-2.5" } ],
+    "review":   [ { "platform": "claude", "model": "claude-sonnet-5-5" } ]
   },
+  "triage":   { "model_group": "triage" },
+  "analysis": { "model_group": "analysis" },
+  "coding":   { "model_group": "coding" },
+  "test":     { "model_group": "test" },
+  "review":   { "model_group": "review" },
+  "branch_pattern": "story/{key}",
   "projects": {
     "D:/work/ProjectA": {
       "test_command": "npm test",
       "worktree": true,
-      "triage":   { "platform": "claude", "model": "claude-sonnet-5-5" },
-      "analysis": { "platform": "claude", "model": "claude-sonnet-5-5" },
-      "review":   { "platform": "claude", "model": "claude-sonnet-5-5" }
+      "tests_first": true,
+      "scope_check": "fail",
+      "features": { "ci_gate": true, "pr_feedback": true }
+    },
+    "D:/work/ProjectB": {
+      "test_command": "dotnet test App.sln",
+      "ticket_source": "github",
+      "coding": { "platform": "copilot", "model": "my-coding-model" }
     }
   }
 }
 ```
 
-Each role (`triage`, `analysis`, `coding`, `test`, `review`) is set on its own. A role with no entry uses `default_platform` and that platform's model, so triage needs its own entry. The same from the CLI: `config set analysis.platform claude --repo D:/work/ProjectA`. Details: [docs/configuration.md](docs/configuration.md).
+Model names are placeholders. Use names your AI CLI accepts. Here `ProjectA` runs stories in parallel with a CI gate and PR feedback. `ProjectB` reads tickets from GitHub issues and codes on Copilot, because a role set on the repo beats the global group. To build the same groups from the CLI: `groups add analysis cursor:claude-sonnet-5-5 claude:claude-sonnet-5-5`, then `config set analysis.model_group analysis`.
 
-## Use it
+### More than one repo
 
-Talk naturally. Every reply ends with numbered options; answer with the number or the words.
+Register each with `repos add` and give each its own entry under `projects`. A repo with no value for a setting uses the global one. If the folder you register is not a git repo but holds several, list them: `"child_repos": ["api", "web"]`. The agent then splits the work into one task per child repo, each with its own branch and PR.
+
+After you change the agent files or pull an update, run `npm run build` and `sdlc-orchestrator install --target <tool>`, then open a new chat. Every setting and what it means: [docs/configuration.md](docs/configuration.md). Every command: [docs/cli.md](docs/cli.md).
+
+## Your first story
+
+Pick a small, real change in the repo you registered. A one-file change is a good first run. It exercises the whole loop at low cost.
+
+**1. Describe it.**
 
 ```
 Work on D:/work/ProjectA: add retry with backoff to the email sender
-start jira PROJ-123
-fix this bug: ...      a failing test is written and frozen first
-what's open?           continue 2   |   resume PROJ-123   |   show the plan   |   remove 2
 ```
 
-While you are away, `sdlc-orchestrator autopilot start --repo D:/work/ProjectA --hours 8` works the queue within your policy and parks the rest ([autonomous-mode.md](docs/autonomous-mode.md)). `sdlc-orchestrator ui` opens the dashboard, `tasks stats` shows where time goes.
+A Jira key works too (`start jira PROJ-123`). Name the repo, the file if you know it, and what "done" looks like.
+
+**2. Triage.** The agent rates the story and a short read-only session measures the repo. It tells you which path the story takes:
+
+- **Light** (small, reversible, clear): straight to implementation.
+- **Heavy** (breaking, irreversible, vague, or many files): requirement, design and plan first.
+- **Big** (many parts or repos): it shows a numbered list of parts and creates nothing until you agree.
+
+**3. Requirement, design, plan (heavy path).** Each is a separate read-only session, about 1 to 5 minutes. The agent shows a short summary and the document is saved as a Markdown file. You are asked three kinds of things:
+
+- **Answer open questions** in the requirement. It cannot move on while a question is open or a criterion is not testable.
+- **Confirm or revise** the document. Say what to change, or edit the file yourself in any editor. A revision makes a new version, and the next stage reads your edits.
+- **Approve the plan** if it is risky. Coding is refused until you do. If you revise the plan afterwards, you approve again.
+
+**4. Implementation.** A coding session works on its own branch (`story/<key>`, never `main`). The plan's file list is its allowed scope. The server checks the result and the agent reports what changed, including files outside the plan.
+
+**5. Test.** The server runs your test command. On failure the output goes back to the coder, up to 3 times by default. Then the task is flagged `needs_attention` and waits for you.
+
+**6. Review.** The agent offers an independent AI review of the branch: lint, typecheck and a security pass first, then a reviewer judges the diff against the requirement. If it asks for changes, they go back to implementation (up to 2 times by default). With the options on, it also reads CI checks and PR comments and asks you what to fix.
+
+**7. Done.** Look at the branch, open the PR and **merge it yourself**. The orchestrator never merges or pushes.
+
+While a session runs, the agent tells you how long it has been running and what it last printed. It never cancels on its own. If a session looks stuck, it offers to keep waiting, cancel and retry, or retry on another platform.
+
+### Words you can use at any time
+
+```
+what's open?           list unfinished stories, numbered
+continue 2             resume story 2 from the list
+resume PROJ-123        resume by Jira key, PR number or task id
+show the plan          show a stage document
+approve the plan       record your approval of a risky plan
+fix this bug: ...      a failing test is written and frozen first
+small tweak: rename X to Y in file.ts     one coding session, no documents regenerated
+skip design            for familiar work, go straight to coding
+remove 2               drop a story
+what did this task cost?
+```
+
+Be specific. Naming the file, line or value saves the worker from searching. Start a **new chat for each task**: a long chat carries every earlier document in every turn. More tips: [docs/working-with-the-agent.md](docs/working-with-the-agent.md).
+
+## Look around
+
+| You want to see | Run |
+|---|---|
+| Inbox, tasks, documents, cost, approvals in a browser | `sdlc-orchestrator ui` |
+| One story from a terminal | `sdlc-orchestrator tasks show <task>` |
+| The stage documents | `~/.ai-sdlc-orchestrator/artifacts/<task>/<stage>.v<N>.md` |
+| Where time goes | `sdlc-orchestrator tasks stats` |
+| What is configured | `sdlc-orchestrator config show --repo D:/work/ProjectA` |
+
+Away from the keyboard: `sdlc-orchestrator autopilot start --repo D:/work/ProjectA --hours 8` works the queue within your policy and parks anything that needs you ([docs/autonomous-mode.md](docs/autonomous-mode.md)). Try it after a few stories by hand, not before.
+
+## What it costs
+
+Every stage is a separate AI session, so cost scales with the number of stages, not only with the code. To keep it down:
+
+- Say how big the change is. "Small tweak" skips the documents.
+- Pin a model per kind of work, with the wizard or `config set <role>.model` (see [Configure a repo](#configure-a-repo)).
+- Set `test_command` explicitly for repos with several projects, or the test step fails at once.
+- Keep worktrees off unless you run stories in parallel: each one is a full copy of the repo.
+- Ask `what did this task cost?`. Copilot reports no usage, so its numbers are lower bounds.
+
+Details: [docs/cost-and-evals.md](docs/cost-and-evals.md).
+
+## If something goes wrong
+
+| Symptom | Likely fix |
+|---|---|
+| The agent is not in the list | Open a **new** chat. Run `sdlc-orchestrator install --target <tool>` again |
+| The agent says a tool is missing | Both MCP servers (`workflow-state`, `dispatch`) must be started and their tools enabled in your chat tool |
+| A dispatch is refused with a message about a model | No model is set for that kind of work. Run `model show --repo <path>`, then `config set <role>.model <name>` or `config set platforms.<id>.model <name>` |
+| After `git pull` nothing changes | `npm run build`, then `sdlc-orchestrator install --target <tool>`, then a new chat |
+
+Other symptoms (a worker that fails at once, the test step, `needs_attention`, Windows errors) are in [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Change the workflow
 
@@ -112,19 +318,33 @@ Step by step, including where a new rule, tool or option goes: [docs/workflow.md
 
 | Read this | When |
 |---|---|
-| [docs/cli.md](docs/cli.md) | Every command, the setup wizard, settings keys, what `install` writes, updating |
+| **Learn** | |
 | [docs/workflow.md](docs/workflow.md) | A story step by step, the components, how to change the workflow |
+| [docs/working-with-the-agent.md](docs/working-with-the-agent.md) | How to phrase requests, and how to keep the cost down |
 | [docs/lifecycle-workflow.md](docs/lifecycle-workflow.md) | The full lifecycle (Jira, build, PR, CI, deploy, bugs): what is built and what is not |
+| **Set up and use** | |
+| [docs/cli.md](docs/cli.md) | Every command, the setup wizard, settings keys, what `install` writes, updating |
 | [docs/configuration.md](docs/configuration.md) | Files, worktrees, branches, models, review, options, policy |
-| [docs/hooks.md](docs/hooks.md), [docs/autonomous-mode.md](docs/autonomous-mode.md) | Commands at workflow events; unattended runs |
-| [docs/security.md](docs/security.md), [docs/cost-and-evals.md](docs/cost-and-evals.md) | Redaction and worker limits; token use, budgets, skill evals |
-| [docs/working-with-the-agent.md](docs/working-with-the-agent.md), [docs/troubleshooting.md](docs/troubleshooting.md) | Phrasing and cost tips; symptoms and fixes |
-| [docs/features.md](docs/features.md), [docs/architecture.md](docs/architecture.md), [docs/mcp-servers.md](docs/mcp-servers.md) | Feature list; how it fits together; every tool |
-| [docs/knowledge-pipeline.md](docs/knowledge-pipeline.md), [docs/learnings.md](docs/learnings.md) | Project knowledge and team notes |
+| [docs/dashboard.md](docs/dashboard.md) | The local dashboard: inbox, tasks, documents, cost, approvals |
+| [docs/hooks.md](docs/hooks.md), [docs/autonomous-mode.md](docs/autonomous-mode.md) | Your own commands at workflow events; unattended runs |
+| [docs/troubleshooting.md](docs/troubleshooting.md) | Symptoms and fixes |
+| **Safety and cost** | |
+| [docs/security.md](docs/security.md) | Redaction, worker limits, browser verification |
+| [docs/cost-and-evals.md](docs/cost-and-evals.md) | Token use, budgets, skill evals |
+| **Knowledge and memory** | |
+| [docs/knowledge-pipeline.md](docs/knowledge-pipeline.md), [docs/learnings.md](docs/learnings.md) | Project knowledge pages and team notes |
+| **Reference** | |
+| [docs/mcp-servers.md](docs/mcp-servers.md) | Every MCP tool |
+| [docs/document-templates.md](docs/document-templates.md) | What each stage document contains |
+| [docs/features.md](docs/features.md) | The feature list and a log of what shipped |
+| **Design and contributing** | |
+| [docs/architecture.md](docs/architecture.md) | How it fits together, and the decisions behind it |
+| [ai-factory-architecture.md](ai-factory-architecture.md), [docs/ai-factory-migration-plan.md](docs/ai-factory-migration-plan.md) | The target split into a plugin, a general-purpose core and a runtime adapter, and the plan to get there |
+| [docs/lifecycle-design.md](docs/lifecycle-design.md), [docs/dashboard-design.md](docs/dashboard-design.md), [docs/knowledge-base-design.md](docs/knowledge-base-design.md) | Design notes for the lifecycle, the dashboard and the knowledge base |
 | [AGENTS.md](AGENTS.md) | Rules for AI assistants and contributors (open work is in the GitHub issues) |
 
 State lives under `~/.ai-sdlc-orchestrator/` (override with `SDLC_DATA_DIR`): config, policy, the task database, stage documents, learnings and dispatch records.
 
 ## Development
 
-`npm run build` compiles to `dist/`; `npm test` builds, runs every test and `evals check`. The source is layered (interfaces, domains, stores and settings, shared; a module imports only from its own layer or below): [architecture.md](docs/architecture.md#code-layers). The Copilot CLI and Cursor adapters have been run against the real CLIs; the Claude Code adapter follows that tool's documented flags but has not been verified against it.
+`npm run build` compiles to `dist/`; `npm test` builds, runs every test and `evals check`. The source is layered (interfaces, domains, stores and settings, shared; a module imports only from its own layer or below): [architecture.md](docs/architecture.md#code-layers). The product is also being split into a plugin, a general-purpose core and a runtime adapter: [ai-factory-architecture.md](ai-factory-architecture.md). The Copilot CLI and Cursor adapters have been run against the real CLIs; the Claude Code adapter follows that tool's documented flags but has not been verified against it.

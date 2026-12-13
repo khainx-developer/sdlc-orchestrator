@@ -167,7 +167,7 @@ The orchestrator should notice what is missing, such as a decision with no ADR, 
 Triage, requirement, design, plan, gate, implementation, test, review. Two additions:
 
 - The requirement and design stages **read the linked Confluence pages** as context, so the worker follows the agreed architecture and ADRs.
-- A worker that finds the code must **contradict an ADR** stops and reports it as an open question, like "spec is wrong" ([workflow.md](workflow.md#7-when-the-spec-is-wrong)). It never silently deviates.
+- A worker that finds the code must **contradict an ADR** stops and reports it as an open question, like "spec is wrong" ([workflow.md](workflow.md#8-when-the-spec-is-wrong)). It never silently deviates.
 
 ### C. Docs stay true (code back to Confluence)
 
