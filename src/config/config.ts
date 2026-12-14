@@ -92,11 +92,14 @@ export interface OrchestratorConfig extends CoreConfig {
     coding?: RoleConfig;
     test?: RoleConfig;
     review?: RoleConfig;
+    verify?: RoleConfig;
     triage_model?: string;
     analysis_model?: string;
     coding_model?: string;
     test_model?: string;
     review_model?: string;
+    verify_model?: string;
+    verify_platform?: string;
     retry_model?: string;
     hooks?: HookDef[];
     features?: FeaturesConfig;
@@ -126,12 +129,15 @@ export interface OrchestratorConfig extends CoreConfig {
   coding?: RoleConfig;
   test?: RoleConfig;
   review?: RoleConfig;
+  verify?: RoleConfig;
   review_platform?: string;
+  verify_platform?: string;
   triage_model?: string;
   analysis_model?: string;
   coding_model?: string;
   test_model?: string;
   review_model?: string;
+  verify_model?: string;
   retry_model?: string;
   autopilot?: AutopilotConfig;
   shared_dir?: string;
@@ -175,9 +181,9 @@ export function childRepos(root: string): string[] {
   return absChildren(root, entry?.[1]);
 }
 
-export const MODEL_ROLES = ["triage", "analysis", "coding", "test", "review"] as const;
+export const MODEL_ROLES = ["triage", "analysis", "coding", "test", "review", "verify"] as const;
 export type ModelRole = (typeof MODEL_ROLES)[number];
-export const GROUP_ROLES = ["triage", "analysis", "coding", "test", "review"] as const;
+export const GROUP_ROLES = ["triage", "analysis", "coding", "test", "review", "verify"] as const;
 export type GroupRole = (typeof GROUP_ROLES)[number];
 
 function layerValue(e: any, role: ModelRole, field: "platform" | "model" | "model_group"): string | null | undefined {

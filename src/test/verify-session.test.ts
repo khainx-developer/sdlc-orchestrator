@@ -271,8 +271,26 @@ test("refusals: no criteria, main, missing branch, platform without mcp_client",
   await assert.rejects(startVerify({ ...base, task_id: taskId(), branch: "main" }), /main/);
   await assert.rejects(startVerify({ ...base, task_id: taskId(), branch: "story/missing" }), /does not exist/);
   assert.equal(git("branch", "--list", "story/missing"), "");
-  await assert.rejects(startVerify({ ...base, task_id: taskId(), branch: "story/v1", platform: "plain" }), /claude, w|w, claude/);
+  await assert.rejects(startVerify({ ...base, task_id: taskId(), branch: "story/v1", platform: "plain" }), /claude, copilot, w/);
   assert.deepEqual(dispatchIds(), before);
+});
+
+test("verify role: a model group picks the first member that can drive a browser; a model or platform on the call skips the group", async () => {
+  writeCfg({}, { model_groups: { vg: [{ platform: "plain", model: "no-browser" }, { platform: "w", model: "group-model" }] }, verify: { model_group: "vg" } });
+  const r = await begin("ok", {}, { platform: undefined });
+  const done = await settle(r.dispatch_id);
+  assert.equal(done.platform, "w");
+  assert.equal(done.model, "group-model");
+  const named = await begin("ok", {}, { platform: undefined, model: "on-the-call" });
+  const namedDone = await settle(named.dispatch_id);
+  assert.equal(namedDone.platform, "w");
+  assert.equal(namedDone.model, "on-the-call");
+  writeCfg({}, { verify: { platform: "w", model: "role-model" } });
+  const role = await begin("ok", {}, { platform: undefined });
+  const roleDone = await settle(role.dispatch_id);
+  assert.equal(roleDone.platform, "w");
+  assert.equal(roleDone.model, "role-model");
+  writeCfg();
 });
 
 test("AC2 AC3 handover: waiting status with reason, then done resumes the worker", async () => {

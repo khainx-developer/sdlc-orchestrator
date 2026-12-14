@@ -268,20 +268,32 @@ test("verify output is redacted in every stored text field even with redact_secr
   delete process.env.SDLC_TEST_SECRET;
 });
 
-test("platforms: verify mode on claude is restricted; mcp_client is claude-only unless a config entry declares it", () => {
+test("platforms: verify mode is restricted on claude and copilot; mcp_client is for claude and copilot unless a config entry declares it", () => {
   const base = { prompt: "P", promptFile: join(dir, "p.md"), projectRoot: repo, extraReadRoots: [join(dir, "wt")] };
   const args = PLATFORMS.claude.build({ ...base, ...accessFor("verify") }, {}, "P").args.join(" ");
   assert.match(args, /--allowedTools Read,Grep,Glob,mcp__playwright,mcp__dispatch__verify_request_handover,mcp__dispatch__verify_checkpoint/);
   assert.match(args, /--disallowedTools Edit,Write,MultiEdit,NotebookEdit,Bash,mcp__workflow-state/);
   assert.match(args, /--add-dir .*wt/);
   assert.doesNotMatch(args, /acceptEdits/);
-  assert.match(PLATFORMS.copilot.build({ ...base, ...accessFor("verify") }, {}, "P").args.join(" "), /--deny-tool shell/);
+  const mcp = { servers: { playwright: { command: "npx", args: ["-y", "@playwright/mcp@latest", "--user-data-dir", join(dir, "profile"), "--headless"] } }, allow: [{ server: "playwright" }, { server: "dispatch", tool: "verify_checkpoint" }], deny: [{ server: "workflow-state" }] };
+  const cop = PLATFORMS.copilot.build({ ...base, ...accessFor("verify"), mcp }, {}, "P");
+  const copArgs = cop.args.join(" ");
+  assert.match(copArgs, /--deny-tool shell/);
+  assert.match(copArgs, /--deny-tool write/);
+  assert.match(copArgs, /--deny-tool workflow-state/);
+  assert.match(copArgs, /--allow-tool playwright --allow-tool dispatch\(verify_checkpoint\)/);
+  assert.doesNotMatch(copArgs, /--allow-all-tools/);
+  const cfgFile = cop.files![0];
+  assert.ok(cop.args.includes(`@${cfgFile.path}`));
+  const server = JSON.parse(cfgFile.content).mcpServers.playwright;
+  assert.ok(server.args.includes("@playwright/mcp@latest") && server.args.includes(join(dir, "profile")) && server.args.includes("--headless"));
+  assert.doesNotMatch(PLATFORMS.copilot.build({ ...base, ...accessFor("analysis") }, {}, "P").args.join(" "), /playwright|additional-mcp-config/);
   assert.equal(PLATFORMS.claude.mcp_client, true);
-  assert.equal(PLATFORMS.copilot.mcp_client, undefined);
+  assert.equal(PLATFORMS.copilot.mcp_client, true);
   assert.equal(PLATFORMS.cursor.mcp_client, undefined);
   assert.equal(resolvePlatform("mine", { mine: { command: "x", mcp_client: true } }).platform.mcp_client, true);
   assert.equal(resolvePlatform("mine", { mine: { command: "x" } }).platform.mcp_client, undefined);
-  assert.deepEqual(mcpClientPlatforms({ mine: { command: "x", mcp_client: true }, copilot: { mcp_client: true }, other: { command: "y" } }).sort(), ["claude", "mine"]);
+  assert.deepEqual(mcpClientPlatforms({ mine: { command: "x", mcp_client: true }, copilot: { mcp_client: true }, other: { command: "y" } }).sort(), ["claude", "copilot", "mine"]);
 });
 
 test("verifyPrompt carries the criteria, url, evidence folder and profile label, and no key or path to the profile", () => {

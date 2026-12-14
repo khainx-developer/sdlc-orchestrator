@@ -86,7 +86,7 @@ Branches are created in the child repos, never in the root, by giving each repo 
 }
 ```
 Here ProjectA codes and writes tests on Cursor (`default_platform`), and analyses, triages and reviews on Claude. Rules:
-- Roles are `triage`, `analysis`, `coding`, `test` and `review`. Each stands alone: a role you don't set uses `default_platform`, even when a related role (triage and analysis, test and coding) is customized.
+- Roles are `triage`, `analysis`, `coding`, `test`, `review` and `verify`. Each stands alone: a role you don't set uses `default_platform`, even when a related role (triage and analysis, test and coding) is customized.
 - A field left out inherits: the repo's value, then the global one, then the flat keys below, then `default_platform` (platform) or the platform's own model (model).
 - `"platform": null` means "use `default_platform`" and stops the search, so a repo can opt out of a global role platform. `"model": null` means "no role model". `config set <role>.platform default` writes the `null`.
 - The model must be valid for the platform that role runs on. Put a model on a role only to differ from `platforms.<id>.model`; leave it out and a repo that changes a role's platform gets that platform's model.
@@ -102,6 +102,7 @@ Here ProjectA codes and writes tests on Cursor (`default_platform`), and analyse
 | coding | the coding session | `coding_model` |
 | test | test-authoring and e2e | `test_model` |
 | review | the independent code review | `review_model` |
+| verify | the browser verification session | `verify_model` (platform: `verify_platform`) |
 
 `retry_model` is not a role: when set, a coding session on a task whose tests already failed once (retry count above 0) uses it instead of `coding_model`, so a cheap model does the first try and a stronger one the retry. The `model` named on the call still wins.
 
@@ -124,7 +125,7 @@ If the same model is reachable through more than one CLI (for example Claude Cod
 
 - Define with `groups add <name> <platform>[:<model>]...` (a member without a model uses the platform's own). A group name cannot be a platform id. List and remove with `groups list` and `groups remove`; a group still used by a role cannot be removed.
 - **Order.** By default a group is a `sequence`: every dispatch starts at the first member and moves on only when a member hits a limit. With `groups add <name> ... --rotate` the group is written as `{ "strategy": "rotate", "members": [...] }` and each new dispatch starts at the next member (first, second, third, first again...), then falls through the rest in order on a limit. That spreads load across platforms, but the same task can run on a different platform each time. The position is kept in `group-cursors.json` in the data folder; a call that names its own `platform` or `model` does not move it, and a group of one keeps no state. For the review role the independence order still comes first.
-- Use with `config set <role>.model_group <name>` (per repo with `--repo`, or global) for `triage`, `analysis`, `coding`, `test` and `review`. A repo's own role group beats the global one; a platform or model set on the repo's role beats a global group; `default` turns a group off. A `platform` or `model` named on a single dispatch call also skips the group. With a group, `retry_model` is not used.
+- Use with `config set <role>.model_group <name>` (per repo with `--repo`, or global) for `triage`, `analysis`, `coding`, `test`, `review` and `verify`. A repo's own role group beats the global one; a platform or model set on the repo's role beats a global group; `default` turns a group off. A `platform` or `model` named on a single dispatch call also skips the group. With a group, `retry_model` is not used.
 - Nothing is checked before a session starts: the first member runs. If it fails with a usage or rate-limit message (nonzero exit and a limit phrase in its last output; extend the phrases per platform with `platforms.<id>.limit_patterns`, a list of regular expressions), the server starts a new dispatch on the next member with the same request. `get_dispatch_result` on the original id follows to the newest one and lists the members that hit a limit in `rotated_from`. Each member is tried once; if all hit a limit the last dispatch fails with `rate_limited`.
 - Review: the reviewer is the first member that is independent of the coder (a different platform, or a different model on the same platform); a member that is not independent is used only when no member is. A limit rotates only among members of the same independence, so what the review reports about independence stays true.
 - Analysis sessions are always rotated. A coding, test-authoring or e2e session is rotated only when it changed no file before the limit; otherwise it fails with `rate_limited` and `rotation_skipped`, so the next member never builds on partial work, and the human decides.
@@ -174,7 +175,9 @@ Three checks on the implementation stage. They are enforced by the dispatch serv
 | `verify_headed` | `true` opens a visible browser window, so you can finish a login yourself. `false` is headless | `true` |
 | `verify_handover_timeout` | Minutes an open handover or pause may last before the session ends as failed. Any number above 0 | `30` |
 
-The platform must be able to drive a browser through MCP. The built-in `claude` platform can. For a custom platform set `platforms.<id>.mcp_client` to `true` in `config.json`; a platform without it is refused. The tool you use also needs a browser MCP server of its own, set up in that tool. See [mcp-servers.md](mcp-servers.md#verification-session) and [security.md](security.md#browser-verification).
+The session's platform and model come from the `verify` role: `verify.platform` and `verify.model` (or `verify_platform` and `verify_model`), or a model group set with `config set verify.model_group <name>`. A `platform` or `model` named on the call wins. With a group, the first member whose platform can drive a browser is used; there is no rotation on a usage limit for verify. `require_model` applies as for every role.
+
+The platform must be able to drive a browser through MCP. The built-in `claude` and `copilot` platforms can. For a custom platform set `platforms.<id>.mcp_client` to `true` in `config.json`; a platform without it is refused. With `claude`, the tool needs a browser MCP server of its own, set up in that tool. With `copilot`, nothing needs to be set up: each verify session starts its own Playwright server through `npx` (so Node and network access to the npm registry are needed on first use), with the repo's browser profile and the session's evidence folder, and allows only that server and the two verify tools. See [mcp-servers.md](mcp-servers.md#verification-session) and [security.md](security.md#browser-verification).
 
 **Wrong specs.** If a coding session finds that the plan (or design, or requirement) itself cannot be right, it says so instead of working around it. The task goes back to that stage with the problem added as an open question, you answer it, and the revised plan needs approval again. A task can be sent back twice by default (`max_spec_wrong_returns` in `policy.json`), then the orchestrator asks you.
 

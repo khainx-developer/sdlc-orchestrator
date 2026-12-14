@@ -12,6 +12,7 @@ export const PROJECT_SETTINGS: Record<string, Spec & { global?: boolean }> = {
   analysis_platform: { kind: "platform", global: true, help: "platform for read-only analysis stages" },
   coding_platform: { kind: "platform", global: true, help: "platform for coding sessions" },
   review_platform: { kind: "platform", global: true, help: "platform for the independent code review" },
+  verify_platform: { kind: "platform", global: true, help: "platform for the browser verification session" },
   model: { kind: "string", help: "model name as the repo's AI CLI expects it" },
   triage_model: { kind: "string", global: true, help: "model for the triage-analysis session (default: the repo's model)" },
   analysis_model: { kind: "string", global: true, help: "model for requirement, design, plan, breakdown, bug analysis and knowledge sessions (default: the repo's model)" },
@@ -19,6 +20,7 @@ export const PROJECT_SETTINGS: Record<string, Spec & { global?: boolean }> = {
   test_model: { kind: "string", global: true, help: "model for the test-authoring and e2e sessions (default: the repo's model)" },
   retry_model: { kind: "string", global: true, help: "model for a coding session that retries after failed tests, e.g. a stronger one than coding_model (default: the coding model)" },
   review_model: { kind: "string", global: true, help: "model for the independent code review (default: the platform's own)" },
+  verify_model: { kind: "string", global: true, help: "model for the browser verification session (default: the repo's model)" },
   branch_pattern: { kind: "branch_pattern", global: true, help: "task branch name, e.g. feature/{key}" },
   ticket_source: { kind: "ticket_source", global: true, help: "jira | github: where this repo's tickets live (default jira); github makes the agent read GitHub issues" },
   test_command: { kind: "string", help: "command that runs the repo's tests" },
@@ -79,7 +81,7 @@ export const ROLE_SETTINGS: Record<string, string> = Object.fromEntries(MODEL_RO
 ]));
 
 function clearNested(holder: any, key: string) {
-  const m = /^(triage|analysis|coding|test|review)_(platform|model)$/.exec(key);
+  const m = /^(triage|analysis|coding|test|review|verify)_(platform|model)$/.exec(key);
   if (!m || !holder?.[m[1]]) return;
   delete holder[m[1]][m[2]];
   if (!Object.keys(holder[m[1]]).length) delete holder[m[1]];
@@ -290,7 +292,7 @@ export function updateSetting(root: string | undefined, key: string, value: unkn
     writeRawConfig(cfg);
     return { scope: "global", key, value: cfg.autopilot?.[ap[1]] ?? null, unset };
   }
-  const rs = /^(triage|analysis|coding|test|review)\.(platform|model|model_group)$/.exec(key);
+  const rs = /^(triage|analysis|coding|test|review|verify)\.(platform|model|model_group)$/.exec(key);
   if (rs) {
     const [, role, field] = rs;
     if (field === "model_group" && !(GROUP_ROLES as readonly string[]).includes(role)) throw new Error(`${key}: model groups are not supported for the ${role} role (supported: ${GROUP_ROLES.join(", ")})`);

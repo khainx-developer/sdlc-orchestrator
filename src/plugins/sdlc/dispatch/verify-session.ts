@@ -2,7 +2,8 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { dataDir, normRoot } from "../../../shared/paths.js";
-import { loadConfig, verifySettings } from "../../../config/config.js";
+import { loadConfig, verifySettings, modelFor, rolePlatform } from "../../../config/config.js";
+import { memberPlan } from "./context.js";
 import { redactSecrets } from "../../../config/redact.js";
 import { dispatchDir, isRunning, readDispatchMeta, type DispatchMeta } from "../stores/dispatch-store.js";
 import { ensureProfileDir, evidenceDir, expiredDeadline, openHandover, profileDir, readVerifyState, updateVerifyState, verifyFile, type VerifyState } from "../stores/verify-state.js";
@@ -221,14 +222,17 @@ async function preChecks(a: StartVerifyArgs) {
   catch { throw new Error(`branch '${a.branch}' does not exist in ${a.project_root}: verify only checks a branch that already exists`); }
   if (!ctx) throw noCriteria;
   const cfg = loadConfig();
-  const platformId = a.platform ?? cfg.default_platform;
+  const members = memberPlan(a.project_root, "verify", a, () => ({ platform: a.platform ?? rolePlatform(a.project_root, "verify") ?? cfg.default_platform, model: modelFor(a.project_root, "verify", a.model) }));
+  const capable = members.filter((m) => resolvePlatform(m.platform, cfg.platforms ?? {}).platform.mcp_client);
+  const member = capable[0] ?? members[0];
+  const platformId = member.platform;
   const { platform } = resolvePlatform(platformId, cfg.platforms ?? {});
   if (!platform.mcp_client) throw new Error(`platform '${platformId}' cannot drive a browser through MCP. Platforms that can: ${mcpClientPlatforms(cfg.platforms ?? {}).join(", ") || "none"}. Declare platforms.<id>.mcp_client in config.json for your own.`);
-  return { ctx, settings: { ...settings, url: settings.url }, platformId };
+  return { ctx, settings: { ...settings, url: settings.url }, platformId, model: member.model };
 }
 
 export async function startVerify(a: StartVerifyArgs) {
-  const { ctx, settings, platformId } = await preChecks(a);
+  const { ctx, settings, platformId, model } = await preChecks(a);
   const workDir = await prepareWorkDir(a.project_root, a.branch, a.task_id, a.base_branch);
   const intervalMs = a.intervalMs ?? 1000;
   const readyTimeoutMs = a.readyTimeoutMs ?? 120_000;
@@ -276,6 +280,15 @@ export async function startVerify(a: StartVerifyArgs) {
       evidence = evidenceDir(a.task_id, id);
       hooks.cwd = join(dispatchDir(id), "work");
       return verifyPrompt({ projectRoot: workDir, branch: a.branch, url: settings.url, headed: settings.headed, criteria: ctx.criteria, evidenceDir: evidence, profileLabel: label, skillBody: skill });
+    },
+    mcp() {
+      profile = ensureProfileDir(a.project_root);
+      const args = ["-y", "@playwright/mcp@latest", "--user-data-dir", profile, "--output-dir", evidence, ...(settings.headed ? [] : ["--headless"])];
+      return {
+        servers: { playwright: { command: "npx", args } },
+        allow: [{ server: "playwright" }, { server: "dispatch", tool: "verify_request_handover" }, { server: "dispatch", tool: "verify_checkpoint" }],
+        deny: [{ server: "workflow-state" }],
+      };
     },
     env() {
       return {
@@ -362,7 +375,7 @@ export async function startVerify(a: StartVerifyArgs) {
   const m = await startAgentDispatch({
     kind: "verify", session: hooks, task_id: a.task_id, platformId, branch: a.branch,
     workDir: workDir === a.project_root ? undefined : workDir, overrideBudget: a.override_budget,
-    req: { projectRoot: a.project_root, extraReadRoots: [], model: a.model, prompt: "" },
+    req: { projectRoot: a.project_root, extraReadRoots: [], model, prompt: "" },
   });
   return {
     dispatch_id: m.dispatch_id, platform: m.platform, branch: a.branch, status: m.status, worktree: m.worktree,

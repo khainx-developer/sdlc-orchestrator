@@ -21,7 +21,19 @@ export interface ReadOnlyTools {
   deny: string[];
 }
 
+export interface McpToolRef {
+  server: string;
+  tool?: string;
+}
+
+export interface McpAccess {
+  servers: Record<string, { command: string; args: string[] }>;
+  allow: McpToolRef[];
+  deny: McpToolRef[];
+}
+
 export interface DispatchRequest {
+  mcp?: McpAccess;
   permission: Permission;
   label?: string;
   readOnlyTools?: ReadOnlyTools;
@@ -116,14 +128,32 @@ const claude: Platform = {
   },
 };
 
+function copilotMcpServer(s: { command: string; args: string[] }) {
+  const wrap = process.platform === "win32" && s.command === "npx";
+  return { type: "local", command: wrap ? "cmd" : s.command, args: wrap ? ["/c", s.command, ...s.args] : s.args, tools: ["*"] };
+}
+
+const copilotToolRef = (r: McpToolRef) => (r.tool ? `${r.server}(${r.tool})` : r.server);
+
 const copilot: Platform = {
-  id: "copilot", label: "GitHub Copilot CLI", command: "copilot", enforcesReadOnly: true, promptVia: "arg", supportsAddDir: true, loadsRepoInstructions: true,
+  id: "copilot", label: "GitHub Copilot CLI", command: "copilot", enforcesReadOnly: true, promptVia: "arg", supportsAddDir: true, loadsRepoInstructions: true, mcp_client: true,
   build(req, ov, promptArg) {
     const args = ["-p", promptArg, "--silent", "--no-color", "--no-ask-user"];
     if (req.model ?? ov.model) args.push("--model", (req.model ?? ov.model)!);
     for (const d of req.extraReadRoots) args.push("--add-dir", d);
     if (req.permission !== "read-write") args.push("--deny-tool", "write", "--deny-tool", "shell");
     else args.push("--allow-all-tools");
+    const files: { path: string; content: string }[] = [];
+    if (req.mcp) {
+      for (const r of req.mcp.allow) args.push("--allow-tool", copilotToolRef(r));
+      for (const r of req.mcp.deny) args.push("--deny-tool", copilotToolRef(r));
+      if (Object.keys(req.mcp.servers).length) {
+        const file = join(dirname(req.promptFile), "mcp.session.json");
+        const mcpServers = Object.fromEntries(Object.entries(req.mcp.servers).map(([k, v]) => [k, copilotMcpServer(v)]));
+        files.push({ path: file, content: JSON.stringify({ mcpServers }, null, 2) });
+        args.push("--additional-mcp-config", `@${file}`);
+      }
+    }
     const x = req.restrictions;
     const report: RestrictionsReport = { applied: [], not_enforced: [] };
     if (x?.enabled) {
@@ -138,7 +168,7 @@ const copilot: Platform = {
         }
       }
     }
-    return { command: ov.command ?? "copilot", args: [...args, ...(ov.extra_args ?? [])], restrictions: report };
+    return { command: ov.command ?? "copilot", args: [...args, ...(ov.extra_args ?? [])], files: files.length ? files : undefined, restrictions: report };
   },
   parseOutput: (o) => o,
 };
