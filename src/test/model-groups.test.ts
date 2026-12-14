@@ -220,7 +220,7 @@ test("require_model refuses a session with no model, accepts one with a model, a
 test("roles_without_model lists the roles that would run on the CLI's own default", async () => {
   const { rolesWithoutModel } = await import("../config/config.js");
   writeCfg({ good: platform("good", "ok") }, { model_groups: { g: [{ platform: "good", model: "a" }] }, triage: { model_group: "g" }, coding: { model: "m" }, review: { platform: "good" } });
-  assert.deepEqual(rolesWithoutModel(rootKey), ["analysis", "test", "review"]);
+  assert.deepEqual(rolesWithoutModel(rootKey), ["analysis", "test", "review", "verify"]);
   writeCfg({ good: { ...platform("good", "ok"), model: "pm" } }, { default_platform: "good" });
   assert.deepEqual(rolesWithoutModel(rootKey), [], "a platform model counts as a model");
 });

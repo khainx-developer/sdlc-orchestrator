@@ -18,7 +18,7 @@ export interface SetupDeps { prompt: Prompter; detect?: (platformId: string) => 
 const show = (v: unknown) => (v === undefined || v === null || v === "" ? "(not set)" : Array.isArray(v) ? v.join(", ") || "(not set)" : String(v));
 
 const PLATFORM_COMMANDS: Record<string, string> = { claude: "claude", cursor: "cursor-agent", copilot: "copilot" };
-const DEFAULT_GROUP_MODELS: Record<ModelRole, string> = { triage: "claude-haiku-5-5", analysis: "claude-sonnet-5-5", coding: "claude-sonnet-5-5", test: "claude-sonnet-5-5", review: "claude-sonnet-5-5" };
+const DEFAULT_GROUP_MODELS: Record<ModelRole, string> = { triage: "claude-haiku-5-5", analysis: "claude-sonnet-5-5", coding: "claude-sonnet-5-5", test: "claude-sonnet-5-5", review: "claude-sonnet-5-5", verify: "claude-sonnet-5-5" };
 const SUGGESTED_PLATFORMS = ["claude", "cursor"];
 
 function platformInstalled(id: string): boolean {
@@ -29,7 +29,8 @@ function platformInstalled(id: string): boolean {
   return r.status === 0;
 }
 
-const hasGlobalDefaults = (cfg: ReturnType<typeof loadConfig>) => Object.keys(cfg.model_groups ?? {}).length > 0 || MODEL_ROLES.some((r) => (cfg as any)[r]?.model_group || (cfg as any)[r]?.platform || (cfg as any)[r]?.model);
+const SETUP_ROLES = MODEL_ROLES.filter((r) => r !== "verify");
+const hasGlobalDefaults = (cfg: ReturnType<typeof loadConfig>) => Object.keys(cfg.model_groups ?? {}).length > 0 || SETUP_ROLES.some((r) => (cfg as any)[r]?.model_group || (cfg as any)[r]?.platform || (cfg as any)[r]?.model);
 
 export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied: number; cancelled: boolean }> {
   const { prompt: p } = deps;
@@ -60,7 +61,7 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
       const installed = SUGGESTED_PLATFORMS.filter((id) => (deps.detect ?? platformInstalled)(id));
       log(installed.length ? `  Found on this machine: ${installed.join(", ")}.` : "  Neither claude nor cursor-agent was found on this machine; type the members yourself.");
       const chosen: string[] = [];
-      for (const role of MODEL_ROLES) {
+      for (const role of SETUP_ROLES) {
         const suggestion = installed.map((id) => `${id}:${DEFAULT_GROUP_MODELS[role]}`).join(",");
         let members: string[] = [];
         for (let attempt = 0; attempt < 3; attempt++) {
@@ -91,6 +92,7 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
     coding: "coding (writes the code from the plan)",
     test: "test (writes the failing tests and the e2e tests)",
     review: "review (the code review; a different platform or model than the coder gives a real second opinion)",
+    verify: "verify (drives a browser against the running app; needs a platform that can use an MCP browser server, such as claude or copilot)",
   };
   const roleNow = (role: ModelRole) => {
     const o = own() as any;
@@ -103,8 +105,8 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
       changes.push({ label: `${role} ${field}`, from: show(from), to: "(default)", apply: () => { updateSetting(root, key, null); const flat = `${role}_${field}`; if (PROJECT_SETTINGS[flat]) updateSetting(root, flat, null); } });
     } else set(key, `${role} ${field}`, from, to);
   };
-  if (await p.confirm("Customize some kinds of work (platform or model per role)?", MODEL_ROLES.some((r) => roleNow(r).platform || roleNow(r).model))) {
-    for (const role of MODEL_ROLES) {
+  if (await p.confirm("Customize some kinds of work (platform or model per role)?", SETUP_ROLES.some((r) => roleNow(r).platform || roleNow(r).model))) {
+    for (const role of SETUP_ROLES) {
       const cur = roleNow(role);
       const pl = await p.choose(`Platform for ${ROLE_HELP[role]}`, [{ value: "default", label: `default (${dp})` }, ...ids.map((v) => ({ value: v, label: v }))], cur.platform ?? "default");
       const platform = pl === "default" ? undefined : pl;

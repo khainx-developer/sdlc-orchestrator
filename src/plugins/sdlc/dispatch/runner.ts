@@ -15,7 +15,7 @@ import { snapshotBefore, reviewSession } from "./pipeline.js";
 import type { Slot } from "../../../ai-factory-core/client.js";
 import { promptAccessRequest, resolvePlatform, detectLimit, localRuntime, selectRuntime, resolveExe, withGitBashOnPath, killTree, checkProcess, assertWithinCostLimit, executionEvents, startExecution, scheduler, runCommand, trustCopilotFolder, type ExecutionEvent } from "../../../ai-factory-core/client.js";
 import { installHookSubscriber } from "./hook-subscriber.js";
-import type { DispatchRequest, Permission } from "../../../ai-runtime-adapter/platforms/platforms.js";
+import type { McpAccess, DispatchRequest, Permission } from "../../../ai-runtime-adapter/platforms/platforms.js";
 import { accessFor } from "./session-mode.js";
 import { classifyTestRun } from "./guards.js";
 
@@ -33,6 +33,7 @@ export interface SessionHooks {
   cwd: string;
   prompt(dispatchId: string): string;
   env(meta: DispatchMeta): Record<string, string>;
+  mcp?(): McpAccess;
   prepare(meta: DispatchMeta, ctl: SessionControl): Promise<void>;
   onFinish(meta: DispatchMeta, r: { code: number | null; text: string }): Promise<void>;
 }
@@ -194,7 +195,8 @@ async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: ()
   const writes = a.kind !== "analysis" && !verifying && !generic;
   const grantsWrite = generic ? a.permission === "read-write" : writes;
   const extraReadRoots = verifying && !a.req.extraReadRoots.includes(root) ? [...a.req.extraReadRoots, root] : a.req.extraReadRoots;
-  const req = promptAccessRequest({ ...a.req, extraReadRoots, projectRoot: a.workDir ?? a.req.projectRoot, ...accessFor(verifying ? "verify" : grantsWrite ? "coding" : "analysis"), promptFile, restrictions: restrictionsFor(cfgRoot) }, platform, via);
+  const mcp = verifying ? a.session?.mcp?.() : undefined;
+  const req = promptAccessRequest({ ...a.req, ...(mcp ? { mcp } : {}), extraReadRoots, projectRoot: a.workDir ?? a.req.projectRoot, ...accessFor(verifying ? "verify" : grantsWrite ? "coding" : "analysis"), promptFile, restrictions: restrictionsFor(cfgRoot) }, platform, via);
   const inv = platform.build(req, override, promptArg);
   for (const f of inv.files ?? []) writeFileSync(f.path, f.content);
   const repos = a.repos ?? [root];
