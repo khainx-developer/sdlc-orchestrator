@@ -36,6 +36,18 @@ const AutonomySchema = z.object({
 });
 export type AutonomyPolicy = z.infer<typeof AutonomySchema>;
 
+export const ROUTE_NAMES = ["full", "light", "direct", "answer"] as const;
+export type RouteName = (typeof ROUTE_NAMES)[number];
+
+const RouteSchema = z.object({
+  stages: z.array(z.string()),
+  tier: z.enum(["small", "medium", "large"]),
+  dispatch: z.enum(["coding", "analysis"]),
+});
+export type Route = z.infer<typeof RouteSchema>;
+
+const RoutesSchema = z.object({ full: RouteSchema, light: RouteSchema, direct: RouteSchema, answer: RouteSchema }).strict();
+
 export const PolicySchema = z
   .object({
     version: z.string(),
@@ -43,6 +55,7 @@ export const PolicySchema = z
     terminal_stages: z.array(z.string()),
     transitions: z.record(z.string(), z.array(z.string())),
     heavy_pipeline: z.array(z.string()),
+    routes: RoutesSchema,
     light_start_stage: z.string(),
     heavy_start_stage: z.string(),
     requires_human_approval: z.array(Gate),
@@ -76,6 +89,20 @@ export const PolicySchema = z
       if (!known.has(s)) bad(`unknown stage '${s}' referenced`);
     for (const g of p.requires_human_approval) if (!known.has(g.stage)) bad(`gate: unknown stage '${g.stage}'`);
     for (const s of p.spec_wrong_return_to) if (!known.has(s)) bad(`spec_wrong_return_to: unknown stage '${s}'`);
+    for (const [name, r] of Object.entries(p.routes)) {
+      for (const s of r.stages) if (!known.has(s)) bad(`routes.${name}: unknown stage '${s}'`);
+      if (new Set(r.stages).size !== r.stages.length) bad(`routes.${name}: a stage is listed twice`);
+      if (r.stages.some((s) => !known.has(s))) continue;
+      const chain = r.dispatch === "coding" ? [...r.stages, "implementation"] : r.stages;
+      if (r.dispatch === "coding" && !known.has("implementation")) bad(`routes.${name}: the policy has no 'implementation' stage`);
+      if (r.dispatch === "analysis" && !r.stages.length) bad(`routes.${name}: an analysis route needs at least one stage`);
+      for (let i = 0; i + 1 < chain.length; i++)
+        if (!(p.transitions[chain[i]] ?? []).includes(chain[i + 1])) bad(`routes.${name}: '${chain[i]}' cannot be followed by '${chain[i + 1]}' (transitions)`);
+      if (r.dispatch === "analysis" && r.stages.length) {
+        const last = r.stages[r.stages.length - 1];
+        if (!(p.transitions[last] ?? []).some((t) => p.terminal_stages.includes(t) && t !== "cancelled")) bad(`routes.${name}: '${last}' cannot reach a terminal stage other than cancelled, so the route cannot end`);
+      }
+    }
     if (known.has(VERIFICATION)) {
       const g = p.requires_human_approval.find((x) => x.stage === VERIFICATION);
       if (!g) bad("the verification stage needs a human approval gate");
@@ -88,6 +115,10 @@ export type Policy = z.infer<typeof PolicySchema>;
 const here = dirname(fileURLToPath(import.meta.url));
 const defaultPolicyPath = join(here, "..", "..", "..", "..", "config", "policy.default.json");
 
+export function shippedRoutes(): Policy["routes"] {
+  return defaults().routes;
+}
+
 export function policyPath(): string {
   return join(teamDir(), "policy.json");
 }
@@ -99,8 +130,19 @@ function addUnique(list: unknown, item: string, before?: string): void {
   else list.push(item);
 }
 
+function defaultRoutes(heavy: string[]) {
+  return {
+    full: { stages: [...heavy], tier: "large", dispatch: "coding" },
+    light: { stages: ["requirement", "plan"], tier: "medium", dispatch: "coding" },
+    direct: { stages: [], tier: "small", dispatch: "coding" },
+    answer: { stages: ["requirement"], tier: "small", dispatch: "analysis" },
+  };
+}
+
 function migrate(raw: any): any {
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.stages)) return raw;
+  if (!raw.routes) raw.routes = defaultRoutes(Array.isArray(raw.heavy_pipeline) ? raw.heavy_pipeline : []);
+  if (raw.transitions && typeof raw.transitions === "object" && Array.isArray(raw.transitions.requirement) && raw.stages.includes("done")) addUnique(raw.transitions.requirement, "done", "cancelled");
   if (!raw.stages.includes(BUG_ANALYSIS)) {
     raw.stages.push(BUG_ANALYSIS);
     if (raw.transitions && typeof raw.transitions === "object") raw.transitions[BUG_ANALYSIS] ??= [];

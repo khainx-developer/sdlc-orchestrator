@@ -8,7 +8,7 @@ Every `sdlc-orchestrator` command and setting. `sdlc-orchestrator --help` prints
 
 | Step | What it asks |
 |---|---|
-| First run only | On a machine with no model groups or global roles, the wizard offers default model groups, one per kind of work and named after it (members: claude and cursor-agent when found on the machine, e.g. `claude:claude-haiku-5-5`, `cursor:claude-haiku-5-5`), and points each global role at its group |
+| First run only | On a machine with no model groups, the wizard offers the three tier groups `small`, `medium` and `large` (members: claude and cursor-agent when found on the machine, e.g. `claude:claude-haiku-5-5`, `cursor:claude-haiku-5-5`) |
 | 1. AI and model | Optionally, a platform and a model per kind of work (triage, analysis, coding, test, review). A role left alone uses `default_platform` and that platform's model; `default` clears a role you set earlier |
 | 2. Tests | The test command (it offers the one it detected) |
 | 3. Coding checks | Tests first, what to do about files outside the plan, a git worktree per task, a static analysis command (the dependency audit is detected from the lock file) |
@@ -30,18 +30,13 @@ sdlc-orchestrator hooks add lint-first --event pre_transition --stage test --com
 sdlc-orchestrator config show --repo D:/work/ProjectA
 
 # which AI does the work (claude | copilot | cursor | a custom id) and with what model
-sdlc-orchestrator config set default_platform copilot                 # used when no role sets a platform
-sdlc-orchestrator config set analysis_platform claude                 # read-only stages on another tool
-sdlc-orchestrator config set coding_platform copilot --repo D:/work/ProjectA
-sdlc-orchestrator model set gpt-6-luna --repo D:/work/ProjectA        # model for this repo (reset: model reset)
-sdlc-orchestrator config set analysis_model <strong-model> --repo D:/work/ProjectA   # a model per role: triage, analysis, coding, test, review
-sdlc-orchestrator config set coding_model <cheaper-model> --repo D:/work/ProjectA    # a role left unset uses the repo model, then the platform's
-sdlc-orchestrator config set analysis.platform claude --repo D:/work/ProjectA          # nested form: a platform and model per role (triage, analysis, coding, test, review)
-sdlc-orchestrator config set analysis.model claude-sonnet-5-5 --repo D:/work/ProjectA  # 'default' instead of a value means: use the default platform / no role model
-sdlc-orchestrator model show --repo D:/work/ProjectA                  # what each role uses, and where it comes from
-sdlc-orchestrator groups add claude-haiku claude:haiku cursor:claude-4.5-haiku copilot:claude-haiku-4.5   # one model, three platforms
-sdlc-orchestrator config set triage.model_group claude-haiku --repo D:/work/ProjectA   # triage runs the members in order, moving on at a usage limit
-sdlc-orchestrator groups add spread claude:claude-haiku-5-5 cursor:claude-haiku-5-5 --rotate   # each dispatch starts at the next member
+sdlc-orchestrator config set default_platform copilot                 # used when no group applies
+sdlc-orchestrator model set gpt-6-luna --repo D:/work/ProjectA        # model for this repo when no group applies (reset: model reset)
+sdlc-orchestrator model show --repo D:/work/ProjectA                  # the repo model and the three tier groups
+sdlc-orchestrator groups add small claude:claude-haiku-5-5 cursor:claude-haiku-5-5   # the small tier: members run in order, moving on at a usage limit
+sdlc-orchestrator groups add medium claude:claude-sonnet-5-5
+sdlc-orchestrator groups add large claude:claude-opus-5-5
+sdlc-orchestrator groups add small claude:claude-haiku-5-5 cursor:claude-haiku-5-5 --rotate   # each dispatch starts at the next member
 sdlc-orchestrator groups list | groups remove <name>
 
 # how tests run
@@ -61,6 +56,8 @@ sdlc-orchestrator config unset worktree --repo D:/work/ProjectA
 
 # checks on coding sessions
 sdlc-orchestrator config set tests_first true --repo D:/work/ProjectA          # write and freeze failing tests first
+sdlc-orchestrator config set routing assessment --repo D:/work/ProjectA        # let the assessment choose the route (full | light | direct | answer)
+sdlc-orchestrator assessments [--repo <path>] [--json]                        # assessment next to the outcome, one row per task
 sdlc-orchestrator config set scope_check fail --repo D:/work/ProjectA          # off | warn (default) | fail
 sdlc-orchestrator config set scope_allow "package-lock.json,docs/**" --repo D:/work/ProjectA
 
@@ -83,7 +80,7 @@ Settings take effect on the next dispatch. Every setting and its meaning: [docs/
 ```
 setup     [--repo <path>]      (the wizard: platform, models, tests, checks, CI gate, PR feedback, database structure; shows every change and writes only after you confirm)
 install   --target copilot-cli|claude|cursor|all [--repo <path>]... [--mode global|repo] [--platform p] [--dry-run]
-          also: --analysis-platform, --coding-platform, --test-command, --no-integrations, --jira-server, --github-server, --github-token-env
+          also: --small, --medium, --large (the tier groups, each `platform:model[,platform:model]...`), --test-command, --no-integrations, --jira-server, --github-server, --github-token-env
 repos     list | add <path>... | remove <path>...
 config    show [--repo p] | set <key> <value> [--repo p] | unset <key> [--repo p] | add-project <p> | remove-project <p>
 model     show | set <name> --repo p | reset --repo p
@@ -105,7 +102,7 @@ verify    status | done | pause | resume | profile clear     (browser verificati
 
 **`advance`** does one step of a task's requirement -> design -> plan -> implementation -> test stages, chosen by the server (the same logic as the `advance_task` tool). It prints the action, its outcome and the next action. `--wait N` waits up to N seconds (0 to 55) for a running dispatch; `--follow` repeats the step (waiting 30 seconds at a time unless `--wait` is given) until the next action needs a human: open questions, a plan approval, or a judgment call. `--dry-run` only shows the action. `--review` starts the optional independent AI review at the review stage (only when you want it). `--json` prints the result. It starts real worker sessions, so it costs tokens like a dispatch. It never approves or waives a gate. It stops at `needs_judgment` for a parked task, a dispatch that changed files although read-only, a stage after `review`, a coding session that reports a wrong spec, and a stage that used `max_dispatch_retries + 1` attempts. See [workflow.md](workflow.md#3-the-analysis-stages).
 
-`sdlc-orchestrator --help` has the full text. Settings keys for `config set`: `<role>.platform` and `<role>.model` (role: `triage`, `analysis`, `coding`, `test`, `review`, `verify`; `<role>.model_group`, see [configuration.md](configuration.md#model-groups-one-name-for-the-same-model-on-several-platforms); `default` resets one; per repo, or global without `--repo`), `platform`, `analysis_platform`, `coding_platform`, `review_platform`, `model`, `triage_model`, `analysis_model`, `coding_model`, `test_model`, `review_model`, `verify_model`, `verify_platform`, `retry_model`, `branch_pattern`, `ticket_source` (also `tickets set`), `test_command`, `dependency_audit_command`, `static_analysis_command`, `tests_first`, `scope_check`, `scope_allow`, `redact_secrets`, `require_model`, `e2e_command`, `e2e_paths`, `verify_url`, `verify_start_command`, `verify_headed`, `verify_handover_timeout`, `worktree`, `worktree_setup` (per repo, or global without `--repo`); `ci_required_checks`, `pr_feedback_authors` (per repo only); `default_platform`, `dispatch_timeout_minutes`, `dispatch_retention_days`, `max_concurrent`, `platforms.<id>.model`, `platforms.<id>.max_concurrent`, `platforms.<id>.runtime` (`local` or `container`), `container.image`, `container.engine`, `container.network`, `container.memory_mb`, `container.cpus`, `container.env`, `autopilot.platform`, `autopilot.agent`, `autopilot.command`, `autopilot.interval_seconds`, `autopilot.tick_timeout_minutes` (global only).
+`sdlc-orchestrator --help` has the full text. Settings keys for `config set`: `model`, `branch_pattern`, `ticket_source` (also `tickets set`), `test_command`, `dependency_audit_command`, `static_analysis_command`, `tests_first`, `routing`, `scope_check`, `scope_allow`, `redact_secrets`, `require_model`, `e2e_command`, `e2e_paths`, `verify_url`, `verify_start_command`, `verify_headed`, `verify_handover_timeout`, `worktree`, `worktree_setup` (per repo, or global without `--repo`); `ci_required_checks`, `pr_feedback_authors` (per repo only); `default_platform`, `dispatch_timeout_minutes`, `dispatch_retention_days`, `max_concurrent`, `platforms.<id>.model`, `platforms.<id>.max_concurrent`, `platforms.<id>.runtime` (`local` or `container`), `container.image`, `container.engine`, `container.network`, `container.memory_mb`, `container.cpus`, `container.env`, `autopilot.platform`, `autopilot.agent`, `autopilot.command`, `autopilot.interval_seconds`, `autopilot.tick_timeout_minutes` (global only).
 
 What `install` writes (copilot-cli and cursor never modify the repo; `--repo` only updates the orchestrator's config):
 

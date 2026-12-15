@@ -17,6 +17,7 @@ const { runPrecheck, detectLintCommand, detectTypecheckCommand } = await import(
 const { parseVerdict, recordReviewStarted, recordHumanDecision, reviewStats, formatStats } = await import("../plugins/sdlc/stores/review-outcomes.js");
 const { dispatchDir, metaFile } = await import("../plugins/sdlc/stores/dispatch-store.js");
 const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+(await import("./auto-assess.js")).autoAssessAll(Workflow);
 
 
 test("criteria are read from the Acceptance Criteria list, numbered when they carry no label", () => {

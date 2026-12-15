@@ -7,6 +7,7 @@ import { join } from "node:path";
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-q-"));
 const { parseOpenQuestions, applyAnswers, renderGuidance } = await import("../plugins/sdlc/workflow/questions.js");
 const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+(await import("./auto-assess.js")).autoAssessAll(Workflow);
 
 const NEW_DOC = `# Requirement: demo
 

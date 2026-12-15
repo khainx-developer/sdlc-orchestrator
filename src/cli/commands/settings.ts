@@ -1,7 +1,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fwd, readRawConfig } from "../args.js";
-import { branchName, DEFAULT_BRANCH_PATTERN, roleModels, rolePlatform, roleGroup, MODEL_ROLES } from "../../config/config.js";
+import { branchName, DEFAULT_BRANCH_PATTERN, tierGroups, TIERS } from "../../config/config.js";
 import * as ce from "../../config/config-edit.js";
 
 export function reposCommand(a: string[]): void {
@@ -37,20 +37,13 @@ export function modelCommand(a: string[]): void {
     const rows = Object.entries<any>(cfg.projects ?? {}).filter(([k]) => !key || k === key);
     for (const [k, v] of rows) {
       console.log(`${k}: ${v?.model ?? `(platform default, ${platformOf(v)}: ${cfg.platforms?.[platformOf(v)]?.model ?? "CLI default"})`}`);
-      const roles = roleModels(k);
-      for (const r of MODEL_ROLES) {
-        const group = roleGroup(k, r);
-        if (group) { console.log(`  ${r.padEnd(9)} group ${group.name}${group.strategy === "rotate" ? " (rotate)" : ""}: ${group.members.map((m) => `${m.platform}${m.model ? `:${m.model}` : ""}`).join(group.strategy === "rotate" ? " | " : " -> ")}`); continue; }
-        const plat = rolePlatform(k, r) ?? cfg.default_platform;
-        console.log(`  ${r.padEnd(9)} ${plat}: ${roles[r].model ?? (cfg.platforms?.[plat]?.model ? `${cfg.platforms[plat].model} (platform model)` : "NO MODEL SET: the CLI picks its own default")}  [${roles[r].from}]`);
-      }
     }
     const groups = ce.listModelGroups();
     if (Object.keys(groups).length) {
       console.log("model groups (groups list):");
       for (const [n, ms] of Object.entries(groups)) console.log(`  ${n}: ${ms.members.map((m) => `${m.platform}${m.model ? `:${m.model}` : ""}`).join(ms.strategy === "rotate" ? " | " : " -> ")}${ms.strategy === "rotate" ? " (rotate)" : ""}`);
     }
-    console.log("Set a role with: config set <role>.platform <id> --repo <path>  and  config set <role>.model <name> --repo <path>   (roles: " + MODEL_ROLES.join(", ") + "; 'default' resets one; a role left unset uses the repo model, then the platform's). retry_model, when set, is used by a coding session that retries after failed tests.");
+    console.log("Every session runs on the model group of the tier the assessment picks: " + TIERS.map((t) => { const g = tierGroups()[t]; return g ? `${t} (${g.members.map((m) => `${m.platform}${m.model ? `:${m.model}` : ""}`).join(g.strategy === "rotate" ? " | " : " -> ")})` : `${t} (not defined)`; }).join(", ") + ". Define a tier with: groups add <small|medium|large> <platform>[:<model>]...; a tier without a group falls back to the nearest defined one, then to the repo model or the platform's own.");
     return;
   }
   if (sub === "set") {

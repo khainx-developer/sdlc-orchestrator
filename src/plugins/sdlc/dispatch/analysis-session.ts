@@ -14,18 +14,19 @@ export interface AnalysisSessionArgs {
   override_budget?: boolean;
   model?: string;
   request_metadata?: Record<string, unknown>;
+  tier?: "small" | "medium" | "large";
+  assessment?: boolean;
 }
 
 export async function startAnalysisSession(a: AnalysisSessionArgs) {
   const cfg = loadConfig();
   const skill = loadSkill(a.skill, cfg.skills_dir ?? bundledSkillsDir);
   const roots = a.additional_read_roots ?? [];
-  const role = a.skill === "triage-analysis" ? "triage" : "analysis";
-  const plan = memberPlan(a.project_root, role, a, () => ({ platform: pickPlatform("analysis", a.project_root, a.platform, role), model: modelFor(a.project_root, role, a.model), source: modelSource(a.project_root, role, a.model) }));
+  const plan = memberPlan({ ...a, tier: a.skill === "assessment-analysis" ? "small" : a.tier }, () => ({ platform: pickPlatform(a.platform), model: modelFor(a.project_root, a.model), source: modelSource(a.project_root, a.model) }));
   const build = (mem: PlannedMember): StartArgs => {
     const ctx = sessionContext({ projectRoot: a.project_root, platformId: mem.platform, extraReadRoots: roots, withRepoInstructions: true });
     return {
-      kind: "analysis", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, skill_version: skill.version, repos: ctx.repos, repoInstructions: ctx.repoInstructionsMode,
+      kind: "analysis", assessmentSession: a.assessment, overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, skill_version: skill.version, repos: ctx.repos, repoInstructions: ctx.repoInstructionsMode,
       requestMetadata: a.request_metadata,
       req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: analysisPrompt({ skill: a.skill, skillBody: skill.body, instructions: a.instructions, projectRoot: a.project_root, readRoots: roots, learnings: ctx.learnings, knowledge: ctx.knowledge, repoInstructions: ctx.repoInstructions }) },
     };

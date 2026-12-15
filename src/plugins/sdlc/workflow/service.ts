@@ -5,10 +5,13 @@ import { execFileSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dataDir, normRoot } from "../../../shared/paths.js";
-import { branchName, teamDir, loadConfig, featureState, ciRequiredChecks } from "../../../config/config.js";
+import { branchName, teamDir, loadConfig, featureState, ciRequiredChecks, routingMode } from "../../../config/config.js";
 import { requireFeature } from "./features.js";
 import { evaluateChecks, ciFailureInstructions, redactCi, type CiCheckInput, type CiState } from "./ci-gate.js";
-import { loadPolicy, policyVersion, type Policy } from "./policy.js";
+import { loadPolicy, policyVersion, type Policy, type RouteName } from "./policy.js";
+import { chooseRoute, type RouteChoice } from "./router.js";
+import type { Assessment } from "../../../shared/assessment.js";
+import type { AssessmentState } from "../../../shared/tier.js";
 import { SCHEMA } from "./schema.js";
 import { migrateOlderTables } from "./migrations.js";
 import { WorkflowError, ConflictError } from "../../../shared/errors.js";
@@ -28,6 +31,8 @@ import { extractAcceptanceCriteria } from "../../../shared/criteria.js";
 import { checkVerification } from "../stores/verification-doc.js";
 import { usageSummary } from "../stores/usage.js";
 import { budgetStatus } from "../stores/budget.js";
+import { markAssessmentRequired, appendAssessmentRecord, taskAssessment, type TaskRewrite } from "../stores/assessment-store.js";
+import { parseRequest, type AssessedRequest } from "../../../shared/assessment.js";
 import { routeFor, parseTriageAnalysis, type ComputedTriage, type TriageRules } from "./triage.js";
 import { parseOpenQuestions, renderGuidance, applyAnswers, addOpenQuestion, type Answer, type OpenQuestion } from "./questions.js";
 
@@ -94,7 +99,7 @@ export class Workflow {
     this.allowGithubSource();
     const taskCols = this.db.prepare("PRAGMA table_info(tasks)").all() as { name: string }[];
     if (!taskCols.some((c) => c.name === "base_branch")) this.db.exec("ALTER TABLE tasks ADD COLUMN base_branch TEXT");
-    for (const [col, ddl] of [["autonomous", "INTEGER DEFAULT 0"], ["run_id", "TEXT"], ["parked_reason", "TEXT"], ["parked_at", "TEXT"], ["kind", "TEXT DEFAULT 'feature'"], ["hotfix", "INTEGER DEFAULT 0"], ["repro_dispatch_id", "TEXT"], ["repro_waived_reason", "TEXT"], ["root_cause", "TEXT"]] as const)
+    for (const [col, ddl] of [["autonomous", "INTEGER DEFAULT 0"], ["run_id", "TEXT"], ["parked_reason", "TEXT"], ["parked_at", "TEXT"], ["kind", "TEXT DEFAULT 'feature'"], ["hotfix", "INTEGER DEFAULT 0"], ["repro_dispatch_id", "TEXT"], ["repro_waived_reason", "TEXT"], ["root_cause", "TEXT"], ["route", "TEXT"], ["route_reasons_json", "TEXT"], ["route_source", "TEXT"]] as const)
       if (!taskCols.some((c) => c.name === col)) this.db.exec(`ALTER TABLE tasks ADD COLUMN ${col} ${ddl}`);
     this.autonomy = new Autonomy(this);
     this.candidates = new Candidates(this);
@@ -176,6 +181,9 @@ export class Workflow {
       target_files: (p(r.target_files_json) ?? []) as string[],
       base_branch: (r.base_branch ?? null) as string | null,
       kind: ((r.kind as string | null) ?? "feature") as TaskKind,
+      route: (r.route ?? null) as RouteName | null,
+      route_reasons: (p(r.route_reasons_json) ?? []) as string[],
+      route_source: (r.route_source ?? null) as "triage" | "setting" | "assessment" | null,
       autonomous: !!r.autonomous,
       run_id: (r.run_id ?? null) as string | null,
       parked_reason: (r.parked_reason ?? null) as string | null,
@@ -231,7 +239,10 @@ export class Workflow {
     }
     const route = routeFor(flags, pol.triage);
     const heavy = route.heavy;
-    const stage = heavy && !a.hotfix ? pol.heavy_start_stage : pol.light_start_stage;
+    const forced = routingMode(a.project_root) === "full" && !a.hotfix;
+    const routeName: RouteName = forced || (heavy && !a.hotfix) ? "full" : "direct";
+    const routeReasons = forced ? ["routing is set to full"] : a.hotfix ? ["hotfix"] : route.reasons.length ? route.reasons : ["triage: light pipeline"];
+    const stage = this.startStage(pol, routeName);
     const id = `task_${randomUUID().slice(0, 8)}`;
     const t = now();
     this.db
@@ -243,13 +254,66 @@ export class Workflow {
         id, normRoot(a.project_root), a.parent_task_id ?? null, a.title, a.description ?? null, a.source, stage, t,
         j(flags), j(a.linked_refs ?? {}), j(a.related_repos ?? []), a.coordinated_release ? 1 : 0, a.base_branch?.trim() || this.currentBase(a.project_root), t, t
       );
+    this.db.prepare("UPDATE tasks SET route=?, route_reasons_json=?, route_source=? WHERE task_id=?").run(routeName, j(routeReasons), forced ? "setting" : "triage", id);
     this.db
       .prepare("INSERT INTO transitions (task_id,from_stage,to_stage,reason,policy_version,created_at) VALUES (?,?,?,?,?,?)")
       .run(id, null, stage, `triage: ${heavy ? "heavy" : "light"} pipeline${heavy ? ` (${route.reasons.join(", ")})` : ""}${flags.computed ? `; repo analysis ${flags.computed.files_affected} files, precedent ${flags.computed.has_precedent ? "yes" : "no"}, text guess ${flags.estimated!.files_affected} files, precedent ${flags.estimated!.has_precedent ? "yes" : "no"}` : ""}`, policyVersion(pol), t);
     if (kind === "bug") this.db.prepare("UPDATE tasks SET kind='bug', hotfix=? WHERE task_id=?").run(a.hotfix ? 1 : 0, id);
     if (inherit) this.autonomy.enroll(id, inherit.run_id);
     if (flags.computed) this.logTriage(id, flags, heavy);
+    markAssessmentRequired(id);
     return this.getTask(id);
+  }
+
+  rewriteView(task_id: string): TaskRewrite {
+    this.row(task_id);
+    return taskAssessment(task_id).rewrite;
+  }
+
+  decideRewrite(task_id: string, a: { decision: "approved" | "rejected"; by: string; edited?: unknown }): TaskRewrite {
+    this.row(task_id);
+    const cur = taskAssessment(task_id);
+    if (cur.rewrite.status === "none") throw new WorkflowError(`task ${task_id} has no rewritten request to decide on`);
+    if (cur.rewrite.status !== "pending") throw new WorkflowError(`the rewritten request of ${task_id} is already ${cur.rewrite.status} by ${cur.rewrite.decided_by}`);
+    const by = a.by.trim();
+    if (!by) throw new WorkflowError("say who decides: the name of the user who approved or rejected the rewritten request");
+    if (by.startsWith(AUTONOMOUS_PREFIX)) throw new WorkflowError("the rewritten request is approved by the user, never by an autonomous run: park the task and ask them");
+    if (a.decision !== "approved" && a.decision !== "rejected") throw new WorkflowError("decision must be approved or rejected");
+    let request: AssessedRequest | undefined;
+    if (a.edited !== undefined) {
+      if (a.decision === "rejected") throw new WorkflowError("a rejected rewrite cannot carry an edit: approve the edited version instead");
+      const parsed = parseRequest(a.edited);
+      if (!parsed) throw new WorkflowError("the edited request needs a non-empty goal and the lists acceptance_criteria, out_of_scope and open_questions (text items, at most 20, each at most 500 characters; goal at most 1000)");
+      const clean = (s: string) => redactSecrets(s).text;
+      request = { goal: clean(parsed.goal), acceptance_criteria: parsed.acceptance_criteria.map(clean), out_of_scope: parsed.out_of_scope.map(clean), open_questions: parsed.open_questions.map(clean) };
+    }
+    appendAssessmentRecord({ type: "decision", at: now(), task_id, assessment_id: cur.assessment_id!, decision: a.decision, by, edited: !!request, ...(request ? { request } : {}) });
+    return taskAssessment(task_id).rewrite;
+  }
+
+  private startStage(pol: Policy, route: RouteName): string {
+    return route === "full" ? pol.heavy_start_stage : pol.routes[route].stages[0] ?? pol.light_start_stage;
+  }
+
+  routeTask(task_id: string, a: { status: AssessmentState; assessment?: Assessment | null }): RouteChoice | null {
+    const t = this.shape(this.row(task_id));
+    if (t.route_source !== "triage" || t.kind === "bug") return null;
+    const untouched = !this.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=?").get(task_id)
+      && !this.db.prepare("SELECT 1 FROM approvals WHERE task_id=?").get(task_id)
+      && !t.dispatch_id
+      && (this.db.prepare("SELECT COUNT(*) AS n FROM transitions WHERE task_id=?").get(task_id) as { n: number }).n === 1;
+    if (!untouched) return null;
+    const pol = this.policy();
+    const choice = chooseRoute({
+      kind: /^\s*Kind:\s*investigation\b/i.test(t.description ?? "") ? "investigation" : t.kind, status: a.status, assessment: a.assessment, flags: t.flags,
+      retried_after_test_failure: t.retry_count > 0, rewrite: taskAssessment(task_id).rewrite.status, routes: pol.routes, triage: pol.triage,
+    });
+    const stage = this.startStage(pol, choice.route);
+    const at = now();
+    this.db.prepare("UPDATE tasks SET route=?, route_reasons_json=?, route_source='assessment', stage=?, stage_entered_at=?, updated_at=? WHERE task_id=?").run(choice.route, j(choice.reasons), stage, at, at, task_id);
+    this.db.prepare("INSERT INTO transitions (task_id,from_stage,to_stage,reason,policy_version,created_at) VALUES (?,?,?,?,?,?)")
+      .run(task_id, t.stage, stage, `route: ${choice.route} on the ${choice.tier} tier (${choice.reasons.join(", ")})`, policyVersion(pol), at);
+    return choice;
   }
 
   private computedTriage(dispatch_id: string, project_root: string): ComputedTriage {

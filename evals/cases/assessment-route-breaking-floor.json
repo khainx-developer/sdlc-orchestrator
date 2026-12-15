@@ -1,0 +1,14 @@
+{
+  "name": "assessment-route-breaking-floor",
+  "skill": "assessment-analysis",
+  "instructions": "Assess this task. Do not solve it.\nTitle: Rename a public field\nDescription: (none)",
+  "checks": {
+    "assessment_json": true,
+    "assessment_route": {
+      "breaking": true,
+      "reversible": true,
+      "requirement_clarity": "high",
+      "expect": "full"
+    }
+  }
+}

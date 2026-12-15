@@ -16,6 +16,7 @@ switch (cmd) {
   case "docs": (await import("./commands/lifecycle.js")).docsCommand(argv.slice(1)); break;
   case "setup": await (await import("./commands/setup.js")).setupCommand(argv.slice(1)); break;
   case "ci": await (await import("./commands/ci.js")).ciCommand(argv.slice(1)); break;
+  case "assessments": (await import("./commands/assessments.js")).assessmentsCommand(argv); break;
   case "reviews": (await import("./commands/reviews.js")).reviewsCommand(argv); break;
   case "evals": await (await import("./commands/evals.js")).evalsCommand(argv); break;
   case "autopilot": await (await import("./commands/autopilot.js")).autopilotCommand(argv); break;

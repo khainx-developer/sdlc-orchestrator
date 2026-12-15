@@ -40,6 +40,7 @@ git("commit", "-q", "-m", "init");
 git("branch", "story/vt");
 
 const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+(await import("./auto-assess.js")).autoAssessAll(Workflow);
 const { registerSessionTools } = await import("../mcp/dispatch/session-tools.js");
 const { registerConfigTools } = await import("../mcp/dispatch/config-tools.js");
 const { registerKnowledgeTools } = await import("../mcp/dispatch/knowledge-tools.js");

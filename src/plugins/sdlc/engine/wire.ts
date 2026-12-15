@@ -1,4 +1,4 @@
-import { featureState, repoSettings } from "../../../config/config.js";
+import { routingMode, featureState, repoSettings } from "../../../config/config.js";
 import type { Workflow } from "../workflow/service.js";
 import { parseOpenQuestions } from "../workflow/questions.js";
 import { startAnalysisSession } from "../dispatch/analysis-session.js";
@@ -15,6 +15,8 @@ import { AUTONOMOUS_PREFIX } from "../workflow/autonomy.js";
 import { Engine } from "./engine.js";
 import { driveTask, type AutonomyPort, type DriveResult } from "./drive.js";
 import { bugFixGuard } from "../workflow/bug.js";
+import { ensureAssessment } from "../dispatch/assessment.js";
+import { taskAssessment as assessmentView } from "../stores/assessment-store.js";
 import { BUG_STAGE, ENGINE_SOURCE, type InputRef } from "./next-action.js";
 import type { ArtifactInfo, DispatchPort, DispatchView, GateInfo, PipelineInfo, TaskInfo, WorkflowPort } from "./ports.js";
 
@@ -25,12 +27,21 @@ function workflowPort(wf: Workflow): WorkflowPort {
       return {
         task_id, project_root: t.project_root, title: t.title, description: t.description, kind: t.kind, stage: t.stage,
         stage_entered_at: t.stage_entered_at, terminal: wf.policy().terminal_stages.includes(t.stage), autonomous: t.autonomous,
-        parked_reason: t.parked_reason, branch: t.branch, branch_error: t.branch_error ?? null, base_branch: t.base_branch, retry_count: t.retry_count, dispatch_id: t.dispatch_id, dispatch_status: t.dispatch_status as TaskInfo["dispatch_status"], flags: t.flags,
+        parked_reason: t.parked_reason, branch: t.branch, branch_error: t.branch_error ?? null, base_branch: t.base_branch, retry_count: t.retry_count, route: t.route, request: assessmentView(task_id).rewrite.approved, rewrite: assessmentView(task_id).rewrite.status, dispatch_id: t.dispatch_id, dispatch_status: t.dispatch_status as TaskInfo["dispatch_status"], flags: t.flags,
       };
     },
-    pipeline(): PipelineInfo {
+    pipeline(task_id): PipelineInfo {
       const p = wf.policy();
-      return { stages: p.heavy_pipeline, after: p.light_start_stage, max_attempts: p.max_dispatch_retries + 1, max_test_retries: p.max_test_retries };
+      const t = wf.shape(wf.row(task_id));
+      const route = t.route ? p.routes[t.route] : null;
+      const have = new Set((wf.db.prepare("SELECT DISTINCT stage FROM stage_artifacts WHERE task_id=?").all(task_id) as { stage: string }[]).map((r) => r.stage));
+      const stages = route ? p.heavy_pipeline.filter((s) => route.stages.includes(s) || s === t.stage || have.has(s)) : p.heavy_pipeline;
+      return { stages, after: p.light_start_stage, max_attempts: p.max_dispatch_retries + 1, max_test_retries: p.max_test_retries, ends: route?.dispatch === "analysis" ? "answer" : "coding", route_tier: route?.tier ?? null };
+    },
+    routing: (root) => routingMode(root),
+    routeTask(task_id, a) {
+      const r = wf.routeTask(task_id, a);
+      return r ? { route: r.route, tier: r.tier, reasons: r.reasons } : null;
     },
     artifact(task_id, stage): ArtifactInfo | null {
       if (!wf.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=? AND stage=?").get(task_id, stage)) return null;
@@ -101,10 +112,17 @@ function viewOf(m: ReturnType<typeof getDispatch>): DispatchView {
 
 function dispatchPortFor(wf: Workflow): DispatchPort {
   return {
+  async assess(a) {
+    const target = { task_id: a.task_id, project_root: a.project_root, title: a.title, description: a.description };
+    const cur = await ensureAssessment(target);
+    if (cur.status !== "pending" || !cur.dispatch_id || a.wait_seconds <= 0) return cur;
+    await factoryClient.get(cur.dispatch_id, a.wait_seconds);
+    return ensureAssessment(target);
+  },
   async startAnalysis(a) {
     const r = await startAnalysisSession({
       task_id: a.task_id, project_root: a.project_root, skill: a.skill, instructions: a.instructions,
-      request_metadata: { source: ENGINE_SOURCE, stage: a.stage, input_refs: a.input_refs },
+      request_metadata: { source: ENGINE_SOURCE, stage: a.stage, input_refs: a.input_refs }, tier: a.tier,
     });
     return { dispatch_id: r.dispatch_id, platform: r.platform, skill_version: r.skill_version };
   },
@@ -130,7 +148,7 @@ function dispatchPortFor(wf: Workflow): DispatchPort {
   async startAuthoring(a) {
     const r = await startTestAuthoringSession({
       task_id: a.task_id, project_root: a.project_root, branch: a.branch, base_branch: a.base_branch, instructions: a.instructions,
-      request_metadata: { source: ENGINE_SOURCE, stage: a.stage, input_refs: a.input_refs },
+      request_metadata: { source: ENGINE_SOURCE, stage: a.stage, input_refs: a.input_refs }, tier: a.tier,
     });
     return { dispatch_id: r.dispatch_id, platform: r.platform };
   },
@@ -140,7 +158,7 @@ function dispatchPortFor(wf: Workflow): DispatchPort {
       task_id: a.task_id, project_root: a.project_root, branch: a.branch, base_branch: a.base_branch,
       instructions: guard ? `${guard.instructions_prefix}\n\n${a.instructions}` : a.instructions,
       target_files: a.target_files.length ? a.target_files : undefined, frozen_from_dispatch: guard ? guard.frozen_from_dispatch : a.frozen_from ?? undefined, scope_check: guard?.scope_check,
-      retrying: a.retrying, request_metadata: { source: ENGINE_SOURCE, stage: a.stage, input_refs: a.input_refs },
+      retrying: a.retrying, tier: a.tier, request_metadata: { source: ENGINE_SOURCE, stage: a.stage, input_refs: a.input_refs },
     });
     return { dispatch_id: r.dispatch_id, platform: r.platform };
   },

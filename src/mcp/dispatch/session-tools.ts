@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { repoSettings, verifySettingsView, e2eSettings, featureStates, ticketSource, modelFor, roleModels, roleGroups, rolesWithoutModel } from "../../config/config.js";
+import { repoSettings, verifySettingsView, e2eSettings, featureStates, ticketSource, modelFor, tierGroups, tiersWithoutModel } from "../../config/config.js";
 import { frozenFilesFrom } from "../../plugins/sdlc/stores/dispatch-store.js";
 import { budgetStatus } from "../../plugins/sdlc/stores/budget.js";
 import { usageSummary } from "../../plugins/sdlc/stores/usage.js";
@@ -9,6 +9,7 @@ import { codingPrompt, e2ePrompt } from "../../plugins/sdlc/dispatch/prompt.js";
 import { startCodingSession } from "../../plugins/sdlc/dispatch/coding-session.js";
 import { startTestAuthoringSession } from "../../plugins/sdlc/dispatch/test-authoring-session.js";
 import { startAnalysisSession } from "../../plugins/sdlc/dispatch/analysis-session.js";
+import { ensureAssessment } from "../../plugins/sdlc/dispatch/assessment.js";
 import { pickPlatform, sessionContext, memberPlan, modelSource, type PlannedMember } from "../../plugins/sdlc/dispatch/context.js";
 import { startVerify, type VerifyReader } from "../../plugins/sdlc/dispatch/verify-session.js";
 import { startReview } from "../../plugins/sdlc/dispatch/review-session.js";
@@ -33,6 +34,18 @@ function workflowReader(): Workflow | null {
 const noRequirements: VerifyReader = { verifyContext: () => { throw new Error("no requirement with acceptance criteria for this task"); } };
 
 export function registerSessionTools(server: McpServer): void {
+  server.tool(
+    "assess_task",
+    "Assess a task before any session is started for it. A small model rates the task read-only and the server records the result (difficulty, risk, suggested_tier); until a result is recorded, every other dispatch tool refuses the task. The first call starts the assessment session and returns status \"pending\" with its dispatch_id; call again until status is \"assessed\", \"unparsed\" or \"failed\" (the last two send the task to the full route; the task is not blocked). Safe to repeat: it never starts a second assessment. advance_task does this for you.",
+    { task_id: z.string() },
+    (a) => run(async () => {
+      const t = workflowReader()?.getTask(a.task_id);
+      if (!t) throw new WorkflowError(`unknown task '${a.task_id}'`);
+      const r = await ensureAssessment({ task_id: t.task_id, project_root: t.project_root, title: t.title, description: t.description });
+      return { task_id: t.task_id, status: r.status, assessment_id: r.assessment_id, assessment: r.assessment, dispatch_id: r.dispatch_id, next: r.status === "pending" ? "call assess_task again until the status changes" : r.status === "none" ? "this task was created before assessments were required; nothing to do" : "sessions may start for this task" };
+    }),
+  );
+
   server.tool(
     "dispatch_analysis_task",
     "Start a READ-ONLY session on the chosen AI platform running a stage skill (requirement-analysis, task-breakdown, design-analysis, plan-creation). Knowledge pages: when the user names a folder or module, dispatch a worker with skill module-analysis (or conventions, domain-rules, decision-mining), task_id and stage \"knowledge\", and the folder in instructions; never survey the repository on your own initiative. Returns a dispatch_id immediately; poll get_dispatch_result. The result's `artifact` field is the clean stage document; store it with record_stage_artifact(dispatch_id=...) rather than copying the text (skill_version and platform are recorded from the dispatch).",
@@ -72,7 +85,7 @@ export function registerSessionTools(server: McpServer): void {
     "get_repo_settings",
     "Per-repo switches for the write sessions: e2e_ready (true when e2e_command and e2e_paths are both set, so dispatch_e2e_task can be used), tests_first (write failing tests in a separate session and freeze them), scope_check (off | warn | fail: what happens when a coding session touches files outside the plan's scope), scope_allow (extra always-allowed paths), shape_check (off | warn | fail: forbidden C# shapes in added lines, checked before the AI review) and the test command. Also `ticket_source` (jira | github): where the repo's tickets live; fetch a ticket from that tracker only. Also `models`: the model each agent role (triage, analysis, coding, test, review, verify) would use and where that comes from (null = the platform's own default). Also `features`: which optional lifecycle options (confluence_pull, confluence_push, jira_write, ci_gate, pr_feedback, test_levels) are on for the repo, where the value came from and what is still missing; never offer a step whose option is off. Also `verify`: url, start_command, headed, handover_timeout_minutes and `ready` (true when verify_url is set, so dispatch_verify_task can be offered). Also `roles_without_model`: roles that have no model group, no model and no platform model, so their sessions run on the AI CLI's own default model (and are refused unless require_model is false): tell the human before dispatching for such a role. Also `model_groups`: roles that use a model group instead of a fixed platform and model (members tried in order; the next one is used when one hits a usage limit). Also `features`: which optional lifecycle options (confluence_pull, confluence_push, jira_write, ci_gate, pr_feedback, test_levels) are on for the repo, where the value came from and what is still missing; never offer a step whose option is off. Read once before the implementation stage.",
     { project_root: z.string() },
-    (a) => run(() => ({ ...repoSettings(a.project_root), verify: verifySettingsView(a.project_root), models: roleModels(a.project_root), model_groups: roleGroups(a.project_root), roles_without_model: rolesWithoutModel(a.project_root), features: featureStates(a.project_root), ticket_source: ticketSource(a.project_root), e2e_ready: !!e2eSettings(a.project_root).command && e2eSettings(a.project_root).paths.length > 0 }))
+    (a) => run(() => ({ ...repoSettings(a.project_root), verify: verifySettingsView(a.project_root), model_tiers: tierGroups(), tiers_without_model: tiersWithoutModel(), features: featureStates(a.project_root), ticket_source: ticketSource(a.project_root), e2e_ready: !!e2eSettings(a.project_root).command && e2eSettings(a.project_root).paths.length > 0 }))
   );
   
   server.tool(
@@ -104,7 +117,7 @@ export function registerSessionTools(server: McpServer): void {
       if (!e2e.command || !e2e.paths.length) throw new Error(`e2e is not set up for ${a.project_root}: set both e2e_command and e2e_paths (sdlc-orchestrator config set e2e_command "<cmd>" --repo <path>; config set e2e_paths "e2e" --repo <path>).`);
       const workDir = await prepareWorkDir(a.project_root, a.branch, a.task_id, a.base_branch, e2e.paths);
       const roots = a.additional_read_roots ?? [];
-      const plan = memberPlan(a.project_root, "test", a, () => ({ platform: pickPlatform("coding", a.project_root, a.platform ?? undefined, "test"), model: modelFor(a.project_root, "test", a.model), source: modelSource(a.project_root, "test", a.model) }));
+      const plan = memberPlan(a, () => ({ platform: pickPlatform(a.platform), model: modelFor(a.project_root, a.model), source: modelSource(a.project_root, a.model) }));
       const build = (mem: PlannedMember): StartArgs => {
         const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots });
         return {

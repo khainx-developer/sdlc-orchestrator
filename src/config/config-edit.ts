@@ -2,25 +2,14 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { dataDir, normRoot } from "../shared/paths.js";
 import { BUILTIN_PLATFORM_IDS } from "./builtin-platforms.js";
-import { TICKET_SOURCES, HOOK_EVENTS, FEATURE_OPTIONS, FEATURE_NEEDS, MODEL_ROLES, GROUP_ROLES, GROUP_STRATEGIES, normalizeGroup, type GroupMember, type GroupDef, type GroupStrategy, type ResolvedGroup, type HookDef, type HookEvent, type FeatureOption } from "./config.js";
+import { ROUTING_MODES, TICKET_SOURCES, HOOK_EVENTS, FEATURE_OPTIONS, FEATURE_NEEDS, GROUP_STRATEGIES, normalizeGroup, type GroupMember, type GroupDef, type GroupStrategy, type ResolvedGroup, type HookDef, type HookEvent, type FeatureOption } from "./config.js";
 
 
-type Kind = "ticket_source" | "string" | "boolean" | "number" | "string[]" | "platform" | "scope_check" | "branch_pattern" | "url" | "positive_number";
+type Kind = "ticket_source" | "string" | "boolean" | "number" | "string[]" | "platform" | "scope_check" | "routing" | "branch_pattern" | "url" | "positive_number";
 interface Spec { kind: Kind; help: string }
 
 export const PROJECT_SETTINGS: Record<string, Spec & { global?: boolean }> = {
-  analysis_platform: { kind: "platform", global: true, help: "platform for read-only analysis stages" },
-  coding_platform: { kind: "platform", global: true, help: "platform for coding sessions" },
-  review_platform: { kind: "platform", global: true, help: "platform for the independent code review" },
-  verify_platform: { kind: "platform", global: true, help: "platform for the browser verification session" },
   model: { kind: "string", help: "model name as the repo's AI CLI expects it" },
-  triage_model: { kind: "string", global: true, help: "model for the triage-analysis session (default: the repo's model)" },
-  analysis_model: { kind: "string", global: true, help: "model for requirement, design, plan, breakdown, bug analysis and knowledge sessions (default: the repo's model)" },
-  coding_model: { kind: "string", global: true, help: "model for coding sessions (default: the repo's model)" },
-  test_model: { kind: "string", global: true, help: "model for the test-authoring and e2e sessions (default: the repo's model)" },
-  retry_model: { kind: "string", global: true, help: "model for a coding session that retries after failed tests, e.g. a stronger one than coding_model (default: the coding model)" },
-  review_model: { kind: "string", global: true, help: "model for the independent code review (default: the platform's own)" },
-  verify_model: { kind: "string", global: true, help: "model for the browser verification session (default: the repo's model)" },
   branch_pattern: { kind: "branch_pattern", global: true, help: "task branch name, e.g. feature/{key}" },
   ticket_source: { kind: "ticket_source", global: true, help: "jira | github: where this repo's tickets live (default jira); github makes the agent read GitHub issues" },
   test_command: { kind: "string", help: "command that runs the repo's tests" },
@@ -30,6 +19,7 @@ export const PROJECT_SETTINGS: Record<string, Spec & { global?: boolean }> = {
   static_analysis_command: { kind: "string", help: "static analysis run before the AI review, e.g. semgrep --config auto --error or bandit -r . (default: none; a non-zero exit fails the pre-review)" },
   require_model: { kind: "boolean", global: true, help: "refuse a worker session that has no model set (no role model_group, role model, repo model or platform model) instead of letting the AI CLI pick its own default (default true; false allows the CLI default)" },
   tests_first: { kind: "boolean", global: true, help: "write failing tests in a separate session first and freeze them" },
+  routing: { kind: "routing", global: true, help: "triage | assessment | full: how a new task gets its route. triage (default) keeps the heavy or light choice from the triage flags (full or direct route); assessment lets the small model's rating choose full, light, direct or answer, with hard floors; full sends every task to the full route" },
   scope_check: { kind: "scope_check", global: true, help: "off | warn | fail: files touched outside the plan's scope" },
   shape_check: { kind: "scope_check", global: true, help: "off | warn | fail: built-in scan of added C# lines for forbidden shapes (throw ex;, async void, .Result, empty catch, string-built SQL), run before the AI review (default fail)" },
   scope_allow: { kind: "string[]", global: true, help: "extra paths always allowed by the scope check" },
@@ -73,19 +63,6 @@ export const AUTOPILOT_SETTINGS: Record<string, Spec> = {
   tick_timeout_minutes: { kind: "number", help: "one agent turn is stopped after this many minutes (default 30)" },
   max_concurrent_turns: { kind: "number", help: "turns run at once, only for tasks in repos with worktree on (default 1)" },
 };
-
-export const ROLE_SETTINGS: Record<string, string> = Object.fromEntries(MODEL_ROLES.flatMap((r) => [
-  [`${r}.platform`, `platform for ${r} sessions (default: default_platform); 'default' = default_platform`],
-  [`${r}.model`, `model for ${r} sessions, as that platform's CLI expects it; 'default' = no ${r} model (the repo's model, then the platform's)`],
-  ...((GROUP_ROLES as readonly string[]).includes(r) ? [[`${r}.model_group`, `model group for ${r} sessions: its members are tried in order, moving to the next when one hits a usage limit (define groups with: sdlc-orchestrator groups add); 'default' = no group`]] : []),
-]));
-
-function clearNested(holder: any, key: string) {
-  const m = /^(triage|analysis|coding|test|review|verify)_(platform|model)$/.exec(key);
-  if (!m || !holder?.[m[1]]) return;
-  delete holder[m[1]][m[2]];
-  if (!Object.keys(holder[m[1]]).length) delete holder[m[1]];
-}
 
 const configFile = () => process.env.SDLC_CONFIG ?? join(dataDir(), "config.json");
 
@@ -139,6 +116,9 @@ function coerce(key: string, spec: Spec, raw: unknown, cfg: any): unknown {
     case "ticket_source":
       if (typeof text === "string" && (TICKET_SOURCES as readonly string[]).includes(text)) return text;
       throw bad(`expected ${TICKET_SOURCES.join(" or ")}`);
+    case "routing":
+      if (typeof text === "string" && (ROUTING_MODES as readonly string[]).includes(text)) return text;
+      throw bad(`expected ${ROUTING_MODES.join(", ")}`);
     case "scope_check":
       if (text === "off" || text === "warn" || text === "fail") return text;
       throw bad("expected off, warn or fail");
@@ -197,15 +177,9 @@ export function setModelGroup(name: string, memberSpecs: string[], strategy: Gro
   return { name, members, strategy, replaced };
 }
 
-function usesGroup(holder: any, name: string): string[] {
-  return GROUP_ROLES.filter((r) => holder?.[r]?.model_group === name);
-}
-
 export function removeModelGroup(name: string): { name: string; removed: boolean } {
   const cfg = readRawConfig();
   if (!cfg.model_groups?.[name]) return { name, removed: false };
-  const users = [...usesGroup(cfg, name).map((r) => `global ${r}`), ...Object.entries<any>(cfg.projects ?? {}).flatMap(([k, v]) => usesGroup(v, name).map((r) => `${k} ${r}`))];
-  if (users.length) throw new Error(`group '${name}' is still used by: ${users.join(", ")}. Unset those first (config unset <role>.model_group)`);
   delete cfg.model_groups[name];
   if (!Object.keys(cfg.model_groups).length) delete cfg.model_groups;
   writeRawConfig(cfg);
@@ -292,35 +266,11 @@ export function updateSetting(root: string | undefined, key: string, value: unkn
     writeRawConfig(cfg);
     return { scope: "global", key, value: cfg.autopilot?.[ap[1]] ?? null, unset };
   }
-  const rs = /^(triage|analysis|coding|test|review|verify)\.(platform|model|model_group)$/.exec(key);
-  if (rs) {
-    const [, role, field] = rs;
-    if (field === "model_group" && !(GROUP_ROLES as readonly string[]).includes(role)) throw new Error(`${key}: model groups are not supported for the ${role} role (supported: ${GROUP_ROLES.join(", ")})`);
-    let holder: any = cfg;
-    let scope = "global";
-    if (root) {
-      scope = projectKey(cfg, root);
-      if (!cfg.projects?.[scope]) throw new Error(`${scope} is not registered; add it first: sdlc-orchestrator repos add <path>`);
-      holder = cfg.projects[scope];
-    }
-    if (unset) {
-      if (holder[role]) { delete holder[role][field]; if (!Object.keys(holder[role]).length) delete holder[role]; }
-    } else {
-      const text = typeof value === "string" ? value.trim() : value;
-      const reset = text === "default" || text === "null";
-      if (field === "model_group" && !reset && !cfg.model_groups?.[String(text)]) throw new Error(`${key}: no model group named '${text}' (define it first: sdlc-orchestrator groups add ${text} <platform>[:<model>]...; defined: ${Object.keys(cfg.model_groups ?? {}).join(", ") || "none"})`);
-      const v = reset ? null : coerce(key, { kind: field === "platform" ? "platform" : "string", help: "" }, value, cfg);
-      holder[role] = { ...(holder[role] ?? {}), [field]: v };
-    }
-    writeRawConfig(cfg);
-    return { scope, key, value: holder[role]?.[field] ?? null, unset };
-  }
   if (root) {
     const spec = PROJECT_SETTINGS[key];
-    if (!spec) throw new Error(`'${key}' cannot be set per repo. Settable: ${[...Object.keys(PROJECT_SETTINGS), ...Object.keys(ROLE_SETTINGS)].join(", ")}`);
+    if (!spec) throw new Error(`'${key}' cannot be set per repo. Settable: ${Object.keys(PROJECT_SETTINGS).join(", ")}`);
     const pk = projectKey(cfg, root);
     if (!cfg.projects?.[pk]) throw new Error(`${pk} is not registered; add it first: sdlc-orchestrator repos add <path>`);
-    clearNested(cfg.projects[pk], key);
     if (unset) delete cfg.projects[pk][key];
     else cfg.projects[pk][key] = coerce(key, spec, value, cfg);
     writeRawConfig(cfg);
@@ -328,11 +278,10 @@ export function updateSetting(root: string | undefined, key: string, value: unkn
   }
   const spec = GLOBAL_ONLY_SETTINGS[key] ?? (PROJECT_SETTINGS[key]?.global ? PROJECT_SETTINGS[key] : undefined);
   if (!spec) {
-    const ok = [...Object.keys(GLOBAL_ONLY_SETTINGS), ...Object.entries(PROJECT_SETTINGS).filter(([, v]) => v.global).map(([k]) => k), "platforms.<id>.model", "platforms.<id>.max_concurrent", ...Object.keys(ROLE_SETTINGS)];
+    const ok = [...Object.keys(GLOBAL_ONLY_SETTINGS), ...Object.entries(PROJECT_SETTINGS).filter(([, v]) => v.global).map(([k]) => k), "platforms.<id>.model", "platforms.<id>.max_concurrent"];
     throw new Error(`'${key}' cannot be set globally. Settable: ${ok.join(", ")}`);
   }
   if (key === "default_platform" && unset) throw new Error("default_platform cannot be unset");
-  clearNested(cfg, key);
   if (unset) delete cfg[key]; else cfg[key] = coerce(key, spec, value, cfg);
   writeRawConfig(cfg);
   return { scope: "global", key, value: cfg[key] ?? null, unset };
@@ -449,7 +398,7 @@ export function describeConfig(root?: string) {
   const cfg = readRawConfig();
   const global: Record<string, unknown> = {};
   const globalKeys = [...Object.keys(GLOBAL_ONLY_SETTINGS), ...Object.entries(PROJECT_SETTINGS).filter(([, v]) => v.global).map(([k]) => k)];
-  for (const k of [...globalKeys, ...MODEL_ROLES]) if (cfg[k] !== undefined) global[k] = cfg[k];
+  for (const k of globalKeys) if (cfg[k] !== undefined) global[k] = cfg[k];
   const platforms = Object.fromEntries(Object.entries<any>(cfg.platforms ?? {}).map(([id, p]) => [id, { model: p?.model ?? null, command: p?.command ?? null, runtime: p?.runtime ?? "local" }]));
   const want = root ? projectKey(cfg, root) : undefined;
   const projects = Object.fromEntries(Object.entries<any>(cfg.projects ?? {}).filter(([k]) => !want || k === want));
@@ -458,5 +407,5 @@ export function describeConfig(root?: string) {
   if (cfg.model_groups && Object.keys(cfg.model_groups).length) global.model_groups = cfg.model_groups;
   if (cfg.hooks?.length) global.hooks = cfg.hooks;
   if (cfg.features && Object.keys(cfg.features).length) global.features = cfg.features;
-  return { global, platforms, projects, autopilot_settings: Object.fromEntries(Object.entries(AUTOPILOT_SETTINGS).map(([k, v]) => [`autopilot.${k}`, v.help])), container_settings: Object.fromEntries(Object.entries(CONTAINER_SETTINGS).map(([k, v]) => [`container.${k}`, v.help])), project_settings: { ...Object.fromEntries(Object.entries(PROJECT_SETTINGS).map(([k, v]) => [k, v.help])), ...ROLE_SETTINGS } };
+  return { global, platforms, projects, autopilot_settings: Object.fromEntries(Object.entries(AUTOPILOT_SETTINGS).map(([k, v]) => [`autopilot.${k}`, v.help])), container_settings: Object.fromEntries(Object.entries(CONTAINER_SETTINGS).map(([k, v]) => [`container.${k}`, v.help])), project_settings: { ...Object.fromEntries(Object.entries(PROJECT_SETTINGS).map(([k, v]) => [k, v.help])) } };
 }

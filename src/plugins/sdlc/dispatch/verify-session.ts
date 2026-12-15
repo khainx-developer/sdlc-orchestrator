@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { dataDir, normRoot } from "../../../shared/paths.js";
-import { loadConfig, verifySettings, modelFor, rolePlatform } from "../../../config/config.js";
+import { loadConfig, verifySettings, modelFor } from "../../../config/config.js";
 import { memberPlan } from "./context.js";
 import { redactSecrets } from "../../../config/redact.js";
 import { dispatchDir, isRunning, readDispatchMeta, type DispatchMeta } from "../stores/dispatch-store.js";
@@ -222,7 +222,7 @@ async function preChecks(a: StartVerifyArgs) {
   catch { throw new Error(`branch '${a.branch}' does not exist in ${a.project_root}: verify only checks a branch that already exists`); }
   if (!ctx) throw noCriteria;
   const cfg = loadConfig();
-  const members = memberPlan(a.project_root, "verify", a, () => ({ platform: a.platform ?? rolePlatform(a.project_root, "verify") ?? cfg.default_platform, model: modelFor(a.project_root, "verify", a.model) }));
+  const members = memberPlan(a, () => ({ platform: a.platform ?? cfg.default_platform, model: modelFor(a.project_root, a.model) }));
   const capable = members.filter((m) => resolvePlatform(m.platform, cfg.platforms ?? {}).platform.mcp_client);
   const member = capable[0] ?? members[0];
   const platformId = member.platform;

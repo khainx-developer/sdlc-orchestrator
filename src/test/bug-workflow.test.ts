@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-bug-"));
 const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+(await import("./auto-assess.js")).autoAssessAll(Workflow);
 const { bugFixGuard } = await import("../plugins/sdlc/workflow/bug.js");
 const { FeatureOffError } = await import("../plugins/sdlc/workflow/features.js");
 const { metaFile, dispatchDir } = await import("../plugins/sdlc/stores/dispatch-store.js");

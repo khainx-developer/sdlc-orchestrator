@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 const data = mkdtempSync(join(tmpdir(), "sdlc-ui-"));
 process.env.SDLC_DATA_DIR = data;
 const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+(await import("./auto-assess.js")).autoAssessAll(Workflow);
 const { updatePolicy } = await import("../plugins/sdlc/workflow/policy.js");
 const { createUiServer } = await import("../ui/server.js");
 

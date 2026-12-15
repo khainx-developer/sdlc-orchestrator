@@ -275,8 +275,8 @@ test("refusals: no criteria, main, missing branch, platform without mcp_client",
   assert.deepEqual(dispatchIds(), before);
 });
 
-test("verify role: a model group picks the first member that can drive a browser; a model or platform on the call skips the group", async () => {
-  writeCfg({}, { model_groups: { vg: [{ platform: "plain", model: "no-browser" }, { platform: "w", model: "group-model" }] }, verify: { model_group: "vg" } });
+test("verify tier: the task's tier group picks the first member that can drive a browser; a model or platform on the call skips the group", async () => {
+  writeCfg({}, { model_groups: { large: [{ platform: "plain", model: "no-browser" }, { platform: "w", model: "group-model" }] } });
   const r = await begin("ok", {}, { platform: undefined });
   const done = await settle(r.dispatch_id);
   assert.equal(done.platform, "w");
@@ -285,11 +285,6 @@ test("verify role: a model group picks the first member that can drive a browser
   const namedDone = await settle(named.dispatch_id);
   assert.equal(namedDone.platform, "w");
   assert.equal(namedDone.model, "on-the-call");
-  writeCfg({}, { verify: { platform: "w", model: "role-model" } });
-  const role = await begin("ok", {}, { platform: undefined });
-  const roleDone = await settle(role.dispatch_id);
-  assert.equal(roleDone.platform, "w");
-  assert.equal(roleDone.model, "role-model");
   writeCfg();
 });
 

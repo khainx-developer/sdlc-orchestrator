@@ -1,31 +1,34 @@
 import { rotatedOrder } from "../../../ai-factory-core/client.js";
-import { loadConfig, knowledgeInPrompts, repoInstructionsMax, rolePlatform, roleGroup, roleModels, type ModelRole, type GroupMember, type ResolvedGroup } from "../../../config/config.js";
+import { lastTier } from "../stores/assessment-store.js";
+import { loadConfig, knowledgeInPrompts, repoInstructionsMax, projectConfig, tierGroup, type ModelTier, type GroupMember, type ResolvedGroup } from "../../../config/config.js";
 import { knowledgeIndex } from "../stores/knowledge-index.js";
 import { learningsText } from "../stores/learnings.js";
 import { repoInstructionsText, loadsItself } from "./repo-instructions.js";
 import { projectRepos } from "./target.js";
 
-export function pickPlatform(mode: "analysis" | "coding", root: string, explicit?: string, role: ModelRole = mode) {
-  return explicit ?? rolePlatform(root, role) ?? loadConfig().default_platform;
+export function pickPlatform(explicit?: string | null) {
+  return explicit || loadConfig().default_platform;
 }
 
 export interface PlannedMember extends GroupMember {
   source?: string;
 }
 
-export function modelSource(root: string, role: ModelRole, explicitModel?: string | null, retry = false): string | undefined {
+export function modelSource(root: string, explicitModel?: string | null): string | undefined {
   if (explicitModel) return "named on the call";
-  if (retry && role === "coding") return "retry_model";
-  const r = roleModels(root)[role];
-  return r.model ? r.from : undefined;
+  return projectConfig(root)?.model ? "repo model" : undefined;
 }
 
 export function orderedMembers(group: ResolvedGroup): GroupMember[] {
   return rotatedOrder(group.name, group.strategy, group.members);
 }
 
-export function memberPlan(root: string, role: ModelRole, explicit: { platform?: string | null; model?: string | null }, single: () => PlannedMember): PlannedMember[] {
-  const group = explicit.platform || explicit.model ? undefined : roleGroup(root, role);
+export function taskTier(task_id: string | undefined): ModelTier {
+  return (task_id ? lastTier(task_id) : undefined) ?? "large";
+}
+
+export function memberPlan(explicit: { task_id?: string; platform?: string | null; model?: string | null; tier?: ModelTier }, single: () => PlannedMember): PlannedMember[] {
+  const group = explicit.platform || explicit.model ? undefined : tierGroup(explicit.tier ?? taskTier(explicit.task_id));
   return group ? orderedMembers(group).map((m) => ({ ...m, source: `model group '${group.name}'` })) : [single()];
 }
 

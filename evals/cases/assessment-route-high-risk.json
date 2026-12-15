@@ -1,0 +1,14 @@
+{
+  "name": "assessment-route-high-risk",
+  "skill": "assessment-analysis",
+  "instructions": "Assess this task. Do not solve it.\nTitle: Change how tokens are checked\nDescription: (none)",
+  "checks": {
+    "assessment_json": true,
+    "assessment_route": {
+      "breaking": false,
+      "reversible": true,
+      "requirement_clarity": "high",
+      "expect": "full"
+    }
+  }
+}

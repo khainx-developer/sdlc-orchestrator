@@ -70,6 +70,7 @@ function newRepo(): string {
 }
 
 const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+(await import("./auto-assess.js")).autoAssessAll(Workflow);
 const { createEngine, createDriver } = await import("../plugins/sdlc/engine/wire.js");
 const { autopilotLoop } = await import("../plugins/sdlc/autopilot/loop.js");
 const { tickPrompt } = await import("../plugins/sdlc/autopilot/agent.js");

@@ -1,0 +1,12 @@
+{
+  "name": "assessment-small-change",
+  "skill": "assessment-analysis",
+  "instructions": "Assess this task. Do not solve it.\nTitle: Raise the name limit\nDescription: the name limit in src/limits.js is 30, make it 50.",
+  "files": {
+    "src/limits.js": "export const MAX_NAME_LENGTH = 30;\n"
+  },
+  "checks": {
+    "assessment_json": true,
+    "assessment_request": true
+  }
+}

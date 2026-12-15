@@ -1,0 +1,140 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+
+const dir = mkdtempSync(join(tmpdir(), "sdlc-tier-"));
+process.env.SDLC_DATA_DIR = dir;
+
+const fake = join(dir, "fake-ai.mjs");
+writeFileSync(fake, `
+import { readFileSync } from "node:fs";
+const [,, promptFile, assessment] = process.argv;
+const prompt = readFileSync(promptFile, "utf8");
+const skill = /=== SKILL: ([a-z-]+) ===/.exec(prompt)?.[1];
+const out = (doc) => console.log("<<<ARTIFACT\\n" + doc + "\\nARTIFACT>>>");
+if (skill === "assessment-analysis") { out(assessment); process.exit(0); }
+out("# Requirement: retry\\n\\n## Acceptance Criteria\\n1. a failing send is retried 3 times\\n2. a permanent failure returns false\\n\\n## Open Questions\\nNone.\\n");
+`);
+const cfgPath = join(dir, "config.json");
+process.env.SDLC_CONFIG = cfgPath;
+const SMALL = '{"difficulty":"low","risk":"low","suggested_tier":"small"}';
+const roots = new Set<string>();
+const writeCfg = (assessment: string, extraProject: Record<string, unknown> = {}) => {
+  writeFileSync(cfgPath, JSON.stringify({
+    default_platform: "fake", require_model: false,
+    model_groups: { small: [{ platform: "fake", model: "m-small" }], medium: [{ platform: "fake", model: "m-medium" }], large: [{ platform: "fake", model: "m-large" }] },
+    projects: Object.fromEntries([...roots].map((r) => [r, extraProject])),
+    platforms: { fake: { command: process.execPath, args: [fake, "{prompt_file}", assessment], prompt_via: "file" } },
+  }));
+};
+let n = 0;
+function newRepo(assessment: string, project?: Record<string, unknown>): string {
+  const repo = join(dir, `repo${++n}`);
+  mkdirSync(repo);
+  const g = (...a: string[]) => execFileSync("git", a, { cwd: repo, encoding: "utf8" });
+  g("init", "-q"); g("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init");
+  roots.add(repo);
+  writeCfg(assessment, project);
+  return repo;
+}
+
+const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+const { createEngine } = await import("../plugins/sdlc/engine/wire.js");
+const { getDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
+const { dispatchesSince } = await import("../plugins/sdlc/stores/dispatch-store.js");
+const { chooseTier } = await import("../shared/tier.js");
+const { assessmentRecords } = await import("../plugins/sdlc/stores/assessment-store.js");
+
+const smallOk = { status: "assessed" as const, assessment: { difficulty: "low" as const, risk: "low" as const, suggested_tier: "small" as const } };
+const calm = { breaking: false, reversible: true, retried_after_test_failure: false };
+
+test("chooseTier gives small only for a clean small assessment", () => {
+  assert.deepEqual(chooseTier({ ...calm, ...smallOk }), { tier: "small", reasons: ["assessed low difficulty and low risk, suggested small"] });
+  const large = chooseTier({ ...calm, status: "assessed", assessment: { difficulty: "low", risk: "low", suggested_tier: "large" } });
+  assert.equal(large.tier, "large");
+  assert.equal(chooseTier({ ...calm, status: "assessed", assessment: { difficulty: "high", risk: "low", suggested_tier: "small" } }).tier, "large");
+  assert.equal(chooseTier({ ...calm, status: "assessed", assessment: { difficulty: "low", risk: "high", suggested_tier: "small" } }).tier, "large");
+});
+
+test("chooseTier gives medium for a medium rating and raises a tier only", () => {
+  const medium = chooseTier({ ...calm, status: "assessed", assessment: { difficulty: "medium", risk: "low", suggested_tier: "small" } });
+  assert.equal(medium.tier, "medium");
+  assert.equal(chooseTier({ ...calm, status: "assessed", assessment: { difficulty: "low", risk: "medium", suggested_tier: "small" } }).tier, "medium");
+  assert.equal(chooseTier({ ...calm, status: "assessed", assessment: { difficulty: "low", risk: "low", suggested_tier: "medium" } }).tier, "medium");
+  assert.equal(chooseTier({ ...calm, status: "assessed", assessment: { difficulty: "low", risk: "low", suggested_tier: "small" }, route_tier: "medium" }).tier, "medium");
+  assert.equal(chooseTier({ ...calm, status: "assessed", assessment: { difficulty: "medium", risk: "low", suggested_tier: "small" }, route_tier: "small" }).tier, "medium");
+});
+
+test("every hard floor forces large even when the assessment says small", () => {
+  const breaking = chooseTier({ ...calm, ...smallOk, breaking: true });
+  assert.equal(breaking.tier, "large");
+  assert.deepEqual(breaking.reasons, ["breaking"]);
+  assert.deepEqual(chooseTier({ ...calm, ...smallOk, reversible: false }).reasons, ["not reversible"]);
+  assert.deepEqual(chooseTier({ ...calm, ...smallOk, retried_after_test_failure: true }).reasons, ["a test failed on an earlier try"]);
+  assert.deepEqual(chooseTier({ ...calm, ...smallOk, breaking: true, reversible: false }).reasons, ["breaking", "not reversible"]);
+});
+
+test("a missing, unparsed or failed assessment is never routed to small", () => {
+  for (const status of ["none", "pending", "unparsed", "failed"] as const) {
+    const r = chooseTier({ ...calm, status });
+    assert.equal(r.tier, "large", status);
+    assert.match(r.reasons[0], /assessment/);
+  }
+  assert.equal(chooseTier({ ...calm, status: "assessed" }).tier, "large");
+});
+
+const risky = { files_affected: 2, reversible: true, breaking: false, has_precedent: true, requirement_clarity: "low" as const };
+async function firstStage(repo: string, flags = risky) {
+  const wf = new Workflow();
+  const engine = createEngine(wf);
+  const t = wf.createTask({ project_root: repo, title: "Retry webhooks", description: "Retry a failed send 3 times", source: "adhoc", flags });
+  const step = await engine.step(t.task_id, { wait_seconds: 30 });
+  return { wf, t, step };
+}
+
+test("with tier routing on, a small assessment runs the stage on the small group and the choice is logged", async () => {
+  const repo = newRepo(SMALL);
+  const { t, step } = await firstStage(repo);
+  assert.equal(step.outcome, "dispatched", step.detail);
+  assert.equal(getDispatch(step.dispatch_id!).model, "m-small");
+  assert.match(step.detail, /tier small/);
+  const rec = assessmentRecords(t.task_id).find((r) => r.type === "tier");
+  assert.ok(rec && rec.type === "tier");
+  assert.equal(rec.tier, "small");
+});
+
+test("with tier routing on, a medium assessment runs the stage on the medium group", async () => {
+  const repo = newRepo('{"difficulty":"medium","risk":"low","suggested_tier":"small"}');
+  const { step } = await firstStage(repo);
+  assert.equal(step.outcome, "dispatched", step.detail);
+  assert.equal(getDispatch(step.dispatch_id!).model, "m-medium");
+});
+
+test("with tier routing on, breaking flags use the large group although the assessment says small", async () => {
+  const repo = newRepo(SMALL);
+  const { step } = await firstStage(repo, { ...risky, breaking: true });
+  assert.equal(step.outcome, "dispatched", step.detail);
+  assert.equal(getDispatch(step.dispatch_id!).model, "m-large");
+});
+
+test("with tier routing on, an unparsed assessment uses the large group", async () => {
+  const repo = newRepo("looks fine");
+  const { step } = await firstStage(repo);
+  assert.equal(step.outcome, "dispatched", step.detail);
+  assert.equal(getDispatch(step.dispatch_id!).model, "m-large");
+});
+
+test("with no tier group at all the stage runs on the default platform and the repo model", async () => {
+  const repo = newRepo(SMALL);
+  writeFileSync(cfgPath, JSON.stringify({
+    default_platform: "fake", require_model: false,
+    projects: { [repo]: {} },
+    platforms: { fake: { command: process.execPath, args: [fake, "{prompt_file}", SMALL], prompt_via: "file" } },
+  }));
+  const { step } = await firstStage(repo);
+  assert.equal(step.outcome, "dispatched", step.detail);
+  assert.equal(getDispatch(step.dispatch_id!).model ?? null, null);
+});

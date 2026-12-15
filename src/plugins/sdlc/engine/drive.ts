@@ -58,6 +58,11 @@ export async function driveTask(engine: Engine, auto: AutonomyPort, task_id: str
       }
       continue;
     }
+    if (a.kind === "needs_judgment" && a.code === "request_approval") {
+      auto.park(task_id, "the assessment rewrote the request and it needs the user's approval, which only they can give", "Approve, edit or reject the rewritten request?");
+      steps.push("parked: the rewritten request needs the user's approval");
+      return stop();
+    }
     if (a.kind === "needs_judgment") {
       if (a.code === "ready_for_review" && t.stage === "review") {
         if (t.needs_attention) auto.park(task_id, "tests still failing after the retry limit; the task is in review flagged for attention", "Which tests fail, and is the plan wrong?");

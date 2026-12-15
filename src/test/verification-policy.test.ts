@@ -13,6 +13,7 @@ process.env.SDLC_CONFIG = join(dir, "config.json");
 writeFileSync(process.env.SDLC_CONFIG, JSON.stringify({ projects: {} }));
 
 const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+(await import("./auto-assess.js")).autoAssessAll(Workflow);
 const { loadPolicy, updatePolicy, policyPath } = await import("../plugins/sdlc/workflow/policy.js");
 const { completedArtifact, dispatchDir, metaFile } = await import("../plugins/sdlc/stores/dispatch-store.js");
 const { evidenceDir, updateVerifyState } = await import("../plugins/sdlc/stores/verify-state.js");

@@ -10,6 +10,7 @@ process.env.SDLC_CONFIG = join(dir, "config.json");
 writeFileSync(process.env.SDLC_CONFIG, JSON.stringify({ default_platform: "x" }));
 
 const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+(await import("./auto-assess.js")).autoAssessAll(Workflow);
 const { MAX_PENDING } = await import("../plugins/sdlc/workflow/candidates.js");
 const L = await import("../plugins/sdlc/stores/learnings.js");
 

@@ -66,116 +66,39 @@ test("remove a project", () => {
   assert.throws(() => addProject(join(dir, "missing")), /not found/);
 });
 
-test("agent roles: a model per role, repo over global, role over repo model, nothing set means the platform's own default", async () => {
-  const { roleModel, modelFor, roleModels } = await import("../config/config.js");
-  const root = "D:/work/RoleRepo";
-  writeFileSync(cfgPath, JSON.stringify({ default_platform: "claude", platforms: {}, projects: { [root]: {} } }));
-  assert.equal(modelFor(root, "coding"), undefined, "nothing set: the platform's default");
-  assert.equal(roleModels(root).coding.from, "default");
-  updateSetting(root, "model", "repo-model");
-  assert.equal(modelFor(root, "coding"), "repo-model", "no role model: the repo's model, as before roles existed");
-  updateSetting(undefined, "analysis_model", "global-strong");
-  assert.equal(modelFor(root, "analysis"), "global-strong", "a global role model beats the repo model");
-  assert.equal(modelFor(root, "coding"), "repo-model", "other roles are untouched");
-  updateSetting(root, "analysis_model", "repo-strong");
-  updateSetting(root, "coding_model", "cheap");
-  assert.equal(roleModel(root, "analysis"), "repo-strong", "the repo's role model beats the global one");
-  assert.equal(modelFor(root, "coding"), "cheap");
-  assert.equal(modelFor(root, "coding", "one-off"), "one-off", "a model on the call beats everything");
-  assert.equal(modelFor(root, "review"), "repo-model");
-  assert.deepEqual(roleModels(root).coding, { model: "cheap", from: "role (repo)" });
-  assert.equal(roleModels(root).triage.from, "repo model");
-  updateSetting(root, "coding_model", null);
-  assert.equal(modelFor(root, "coding"), "repo-model", "unset goes back to the fallback");
-  assert.throws(() => updateSetting(root, "coder_model", "x"), /cannot be set per repo/);
-});
-
-test("retry_model: a coding session after failed tests uses it, other roles and first tries do not, and a model on the call still wins", async () => {
-  const { modelFor } = await import("../config/config.js");
-  const root = "D:/work/RetryRepo";
-  writeFileSync(cfgPath, JSON.stringify({ default_platform: "claude", platforms: {}, projects: { [root]: {} } }));
-  updateSetting(root, "coding_model", "cheap");
-  assert.equal(modelFor(root, "coding", undefined, { retry: true }), "cheap", "no retry_model: nothing changes");
-  updateSetting(undefined, "retry_model", "global-strong");
-  assert.equal(modelFor(root, "coding", undefined, { retry: true }), "global-strong");
-  assert.equal(modelFor(root, "coding"), "cheap", "a first try keeps the coding model");
-  assert.equal(modelFor(root, "review", undefined, { retry: true }), undefined, "only coding sessions use it");
-  updateSetting(root, "retry_model", "repo-strong");
-  assert.equal(modelFor(root, "coding", undefined, { retry: true }), "repo-strong", "the repo's value beats the global one");
-  assert.equal(modelFor(root, "coding", "one-off", { retry: true }), "one-off");
-});
-
-test("nested roles: analysis: { platform, model } routes and picks the model; nested beats flat, repo beats global, null means the default platform", async () => {
-  const { rolePlatform, modelFor, roleModels } = await import("../config/config.js");
+test("a session's model is the one on the call, then the repo's model, and the platform is the one on the call or the default", async () => {
+  const { modelFor, tiersWithoutModel, tierGroup } = await import("../config/config.js");
   const { pickPlatform } = await import("../plugins/sdlc/dispatch/context.js");
-  const root = "D:/work/NestedRepo";
-  writeFileSync(cfgPath, JSON.stringify({ default_platform: "cursor", platforms: { claude: {}, copilot: {}, cursor: {} }, projects: { [root]: {} } }));
-  assert.equal(pickPlatform("analysis", root), "cursor", "nothing set: the default platform");
-  assert.equal(pickPlatform("coding", root), "cursor");
-  updateSetting(root, "analysis.platform", "claude");
-  updateSetting(root, "analysis.model", "claude-sonnet-5-5");
-  assert.deepEqual(saved().projects[root].analysis, { platform: "claude", model: "claude-sonnet-5-5" });
-  assert.equal(pickPlatform("analysis", root), "claude");
-  assert.equal(pickPlatform("coding", root), "cursor", "coding keeps the default platform");
-  assert.equal(pickPlatform("analysis", root, undefined, "triage"), "cursor", "triage does not follow analysis: no setting of its own means the default platform");
-  assert.equal(pickPlatform("coding", root, undefined, "test"), "cursor");
-  assert.equal(pickPlatform("analysis", root, "copilot"), "copilot", "a platform on the call wins");
-  assert.equal(modelFor(root, "analysis"), "claude-sonnet-5-5");
-  assert.deepEqual(roleModels(root).analysis, { model: "claude-sonnet-5-5", from: "role (repo)" });
-
-  updateSetting(root, "triage.platform", "copilot");
-  assert.equal(pickPlatform("analysis", root, undefined, "triage"), "copilot");
-  const withFlat = saved();
-  withFlat.projects[root].analysis_platform = "cursor"; // as an older config file would have it
-  writeFileSync(cfgPath, JSON.stringify(withFlat));
-  assert.equal(pickPlatform("analysis", root), "claude", "nested analysis.platform beats flat analysis_platform");
-  delete withFlat.projects[root].analysis_platform;
-  writeFileSync(cfgPath, JSON.stringify(withFlat));
-
-  updateSetting(undefined, "review.platform", "claude");
-  updateSetting(undefined, "review.model", "claude-sonnet-5-5");
-  assert.equal(rolePlatform(root, "review"), "claude", "inherits the global role");
-  assert.equal(modelFor(root, "review"), "claude-sonnet-5-5");
-  updateSetting(root, "review.platform", "default");
-  assert.equal(saved().projects[root].review.platform, null);
-  assert.equal(rolePlatform(root, "review"), "cursor", "null = the default platform, not the global role");
-  updateSetting(root, "review.platform", null);
-  assert.equal(rolePlatform(root, "review"), "claude", "unset goes back to the global role");
-  assert.equal(rolePlatform(root, "coding"), undefined, "nothing configured: the caller uses default_platform");
-
-  const other = "D:/work/FlatRepo";
-  writeFileSync(cfgPath, JSON.stringify({ default_platform: "claude", platforms: { claude: {}, cursor: {}, copilot: {} }, review_platform: "copilot", projects: { [other]: { analysis_model: "m" } } }));
-  assert.equal(pickPlatform("analysis", other), "claude", "a repo without a platform setting uses the default");
-  assert.equal(pickPlatform("coding", other), "claude");
-  assert.equal(rolePlatform(other, "review"), "copilot", "the global review platform sets the reviewer");
-  assert.equal(modelFor(other, "analysis"), "m");
-
-  writeFileSync(cfgPath, JSON.stringify({ default_platform: "claude", platforms: { claude: {}, cursor: {} }, projects: { [other]: { platform: "cursor" } } }));
-  assert.equal(pickPlatform("analysis", other), "claude", "a platform left in an old config file on the repo is ignored");
-});
-
-test("nested roles: set and unset validate and clean up", () => {
-  const root = "D:/work/NestedEdit";
+  const root = "D:/work/ModelRepo";
   writeFileSync(cfgPath, JSON.stringify({ default_platform: "cursor", platforms: {}, projects: { [root]: {} } }));
-  assert.throws(() => updateSetting(root, "analysis.platform", "nope"), /unknown platform/);
-  assert.throws(() => updateSetting(root, "analysis.colour", "x"), /cannot be set per repo/);
-  assert.throws(() => updateSetting("D:/work/Missing", "analysis.model", "x"), /not registered/);
-  updateSetting(root, "coding.model", "composer-2.5");
-  updateSetting(root, "coding.platform", "cursor");
-  updateSetting(root, "coding.model", null);
-  updateSetting(root, "coding.platform", null);
-  assert.equal(saved().projects[root].coding, undefined, "an emptied role is removed");
-  assert.ok("analysis.platform" in describeConfig(root).project_settings, "config show lists the nested keys");
+  assert.equal(modelFor(root), undefined);
+  assert.equal(pickPlatform(), "cursor");
+  assert.equal(pickPlatform("claude"), "claude");
+  updateSetting(root, "model", "repo-model");
+  assert.equal(modelFor(root), "repo-model");
+  assert.equal(modelFor(root, "one-off"), "one-off");
+  assert.deepEqual(tiersWithoutModel(), ["small", "medium", "large"]);
+  assert.equal(tierGroup("small"), undefined);
 });
 
-test("writing a flat role key clears the nested field, so the newest write wins and is not silently overridden", () => {
-  const root = "D:/work/FlatVsNested";
-  writeFileSync(cfgPath, JSON.stringify({ default_platform: "cursor", platforms: { claude: {}, cursor: {} }, projects: { [root]: { analysis: { platform: "claude", model: "a" } } } }));
-  updateSetting(root, "analysis_model", "b");
-  assert.deepEqual(saved().projects[root].analysis, { platform: "claude" });
-  assert.equal(saved().projects[root].analysis_model, "b");
-  updateSetting(root, "analysis_platform", "cursor");
-  assert.equal(saved().projects[root].analysis, undefined, "an emptied nested role is removed");
+test("a tier without a group falls back to the nearest defined one, the stronger first", async () => {
+  const { tierGroup, tiersWithoutModel } = await import("../config/config.js");
+  writeFileSync(cfgPath, JSON.stringify({ default_platform: "claude", platforms: {}, model_groups: { small: [{ platform: "claude", model: "s" }], large: [{ platform: "claude", model: "l" }] } }));
+  assert.equal(tierGroup("small")?.name, "small");
+  assert.equal(tierGroup("medium")?.name, "large");
+  assert.equal(tierGroup("large")?.name, "large");
+  assert.deepEqual(tiersWithoutModel(), ["medium"]);
+  writeFileSync(cfgPath, JSON.stringify({ default_platform: "claude", platforms: {}, model_groups: { small: [{ platform: "claude", model: "s" }] } }));
+  assert.equal(tierGroup("large")?.name, "small");
+});
+
+test("per-role settings are gone: a role key or the old flat keys are refused", () => {
+  const root = "D:/work/GoneRepo";
+  writeFileSync(cfgPath, JSON.stringify({ default_platform: "cursor", platforms: {}, projects: { [root]: {} } }));
+  for (const key of ["analysis.model", "coding.platform", "review.model_group", "coding_model", "retry_model", "review_platform", "tier_routing"]) {
+    assert.throws(() => updateSetting(root, key, "x"), /cannot be set/, key);
+    assert.throws(() => updateSetting(undefined, key, "x"), /cannot be set|unknown|Settable|Settings/, key);
+  }
 });
 
 test("ticket_source defaults to jira, accepts github per repo, and rejects other values", () => {

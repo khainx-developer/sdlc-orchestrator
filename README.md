@@ -25,7 +25,7 @@ Four things to remember:
 
 ```mermaid
 flowchart LR
-    S([Story]) --> T["Triage"]
+    S([Story]) --> A["Assess<br/>(small model)"] --> T["Triage and route"]
     T -->|small| I
     T -->|risky or vague| R["Requirement"] --> D["Design"] --> P["Plan"] --> G{"Approve?"}
     G --> I["Implementation"] --> Te["Test"] --> Rv["Review"] --> CI["CI and PR feedback"] --> Done([Done])
@@ -37,6 +37,11 @@ flowchart LR
     You([You]) -- chat --> Orch["Orchestrator agent<br/>prompt + skills"]
     Orch --> WF["workflow-state server<br/>stages, gates, documents"]
     Orch --> DP["dispatch server<br/>starts and checks workers"]
+    WF -. "assessment: difficulty, risk" .-> Tier{"Pick tier<br/>(code, with floors)"}
+    Tier -- small --> GS[("small group")]
+    Tier -- medium --> GM[("medium group")]
+    Tier -- large --> GL[("large group")]
+    GS & GM & GL -. "model and platform" .-> DP
     Orch --> EXT["Jira, GitHub, Sonar, database<br/>(your MCP servers, optional)"]
     WF --- Pol[("policy.json<br/>settings, options, hooks")]
     DP -- starts --> W["Worker AI sessions<br/>read-only analysis, coding"]
@@ -45,7 +50,8 @@ flowchart LR
 
 | Stage | Who does it | What you do | What the server enforces |
 |---|---|---|---|
-| **Triage** | Orchestrator agent rates the story; a worker measures the repo | Describe the story | Heavy or light path from policy thresholds |
+| **Assess** | A read-only session on the `small` model group rates difficulty and risk, and may rewrite the request for your approval | Approve or edit a rewrite | No session starts before the assessment is recorded; breaking, irreversible or unassessed work always goes to `large` |
+| **Triage and route** | Orchestrator agent rates the story; a worker measures the repo | Describe the story | Heavy or light path from policy thresholds, or the route chosen from the assessment |
 | **Requirement, design, plan** | Fresh read-only worker session per stage, writing a Markdown document | Answer open questions, confirm or revise each document, approve a risky plan | Read-only sessions; requirement needs testable criteria and no open question; the Test Plan labels each test by level (option); risky plans stop at an approval gate |
 | **Implementation** | Coding worker on a task branch, never `main` | Look at what changed | Optional frozen failing tests first, scope check, secret scan; a bug needs a recorded failing test |
 | **Test** | Your test command | Step in only if retries run out | Retry limit, then the task needs you |
@@ -58,7 +64,8 @@ flowchart LR
 | **Orchestrator agent** | Picks the next step, asks you for decisions, never edits files | `orchestrator-agent/` (prompt, playbooks) |
 | **Skills** | What each worker session writes | `orchestrator-agent/skills/` |
 | **`workflow-state` and `dispatch` servers** | Hold the state and enforce every rule | `src/plugins/sdlc/workflow`, `src/plugins/sdlc/dispatch`, `src/mcp` |
-| **Policy, settings, options, hooks** | Gates, retries, AI and models, opt-in steps, your own checks | `policy.json`, `config.json` |
+| **Policy, settings, options, hooks** | Gates, retries, routes, opt-in steps, your own checks | `policy.json`, `config.json` |
+| **Model tiers** | Three model groups, `small`, `medium` and `large`. The assessment picks the tier for every worker session, so no kind of work is tied to a model | `model_groups` in `config.json`, `src/shared/tier.ts` |
 | **Autopilot, dashboard** | Unattended runs; a local page for inbox, tasks, cost, process numbers | `autopilot`, `ui` |
 
 More: [docs/workflow.md](docs/workflow.md), [docs/architecture.md](docs/architecture.md).
@@ -94,11 +101,11 @@ sdlc-orchestrator setup --repo D:/work/ProjectA
 
 The wizard needs a terminal. It asks plain questions in five steps and **writes nothing until you confirm**. It shows every change next to the current value.
 
-**On a new machine it first offers default model groups.** If there are no model groups and no global role settings yet, it asks "Set up default model groups now?". It looks for the `claude` and `cursor-agent` commands and suggests a group for each kind of work: `claude-haiku-5-5` for triage and `claude-sonnet-5-5` for the rest, on whichever of the two it found. You can edit each line or type `none` to skip it. This is what gives every kind of work a model, so say yes unless you plan to set models by hand. It is asked once per machine.
+**On a new machine it first offers the three model tiers.** If there are no model groups yet, it asks "Set up default model groups now?". It looks for the `claude` and `cursor-agent` commands and suggests a group for each tier: `claude-haiku-5-5` for `small`, `claude-sonnet-5-5` for `medium` and `claude-opus-5-5` for `large`, on whichever of the two it found. You can edit each line or type `none` to skip it. A small model assesses every task, and the workflow picks the tier for each session from that, so you never choose a model per kind of work. It is asked once per machine. The installer can set the same groups: `sdlc-orchestrator install --target claude --small claude:claude-haiku-5-5 --medium claude:claude-sonnet-5-5 --large claude:claude-opus-5-5`.
 
 | Step | What it asks | A safe answer if unsure |
 |---|---|---|
-| 1. AI and model | Which AI and model for each kind of work (triage, analysis, coding, test, review) | Pin a model. Every stage runs in its own CLI session with its own billing, so a CLI default may be costlier than you expect |
+| 1. AI and model | Shows the default platform and says that sessions run on the tier group the assessment picks. Nothing is asked per kind of work | Nothing to answer. Define the tiers once, so a CLI default is never used |
 | 2. Tests | The command that runs your tests | Accept the one it detected. Set it by hand if the repo has more than one project |
 | 3. Coding checks | Tests first, files outside the plan, worktrees, static analysis | Accept the defaults |
 | 4. Pull requests | CI gate, PR feedback, database structure | Leave them off for now. Turn them on later with `features set` |
@@ -135,7 +142,7 @@ Only three things. Everything else is optional.
 | Need | Why | Set it with |
 |---|---|---|
 | The repo is registered | The agent only works on repos it knows | `sdlc-orchestrator repos add D:/work/ProjectA` (the wizard does this) |
-| A platform **and a model** for each kind of work | A worker session with no model is **refused** (`require_model` is on by default), so nothing runs on a CLI's costlier default | `config set default_platform claude`, then `config set platforms.claude.model <model>`, or the wizard |
+| Model groups `small`, `medium`, `large` | A worker session with no model is **refused** (`require_model` is on by default), so nothing runs on a CLI's costlier default | The wizard, `groups add small claude:<model>` (and `medium`, `large`), or `install --small ... --medium ... --large ...` |
 | A test command | The Test stage runs it. It is detected from `package.json`, `pom.xml`, `pyproject.toml` and similar. Set it by hand when the repo has more than one project | `config set test_command "npm test" --repo D:/work/ProjectA` |
 
 ### Common settings
@@ -156,13 +163,13 @@ Only three things. Everything else is optional.
 | Browser verification or end-to-end tests | `config set verify_url https://app.example.test`, or `config set e2e_command "pnpm e2e"` with `e2e_paths` |
 | A check of your own before a step | `hooks add lint-first --event pre_transition --stage test --command "npm run lint"` |
 
-The five kinds of work are `triage`, `analysis`, `coding`, `test` and `review`. A kind with no entry uses `default_platform` and that platform's model, so set a kind only when it should differ. `default` as a value clears a setting you set earlier.
+A tier with no group uses the nearest defined one, the stronger first. With no group at all, a session uses `default_platform` and the repo's `model`. A platform or model named on a single call wins over the tier.
 
 ### Check what is in effect
 
 ```
 sdlc-orchestrator config show --repo D:/work/ProjectA     everything set for the repo
-sdlc-orchestrator model show --repo D:/work/ProjectA      the platform and model each kind of work uses, and why. A kind marked NO MODEL SET will be refused
+sdlc-orchestrator model show --repo D:/work/ProjectA      the repo model and the small, medium and large groups
 sdlc-orchestrator features show --repo D:/work/ProjectA   options that are on, and any that are NOT READY
 ```
 
@@ -170,23 +177,16 @@ Run `model show` after the wizard. It is the quickest way to catch a missing mod
 
 ### An example `config.json`
 
-This is the shape the wizard writes on a first run. Each kind of work points at a **model group**: a list of `platform` and `model` pairs. The first member runs, and the next one takes over when the first hits a usage limit. The repo entries only hold what differs from the global settings.
+This is the shape the wizard writes on a first run. The three **model groups** `small`, `medium` and `large` are the tiers. Each is a list of `platform` and `model` pairs: the first member runs, and the next one takes over when the first hits a usage limit. A small model assesses every task, and the workflow picks the tier for each session from that assessment, so no kind of work is tied to a model. The repo entries only hold what differs from the global settings.
 
 ```json
 {
   "default_platform": "claude",
   "model_groups": {
-    "triage":   [ { "platform": "cursor", "model": "claude-haiku-5-5" },  { "platform": "claude", "model": "claude-haiku-5-5" } ],
-    "analysis": [ { "platform": "cursor", "model": "claude-sonnet-5-5" }, { "platform": "claude", "model": "claude-sonnet-5-5" } ],
-    "coding":   [ { "platform": "cursor", "model": "composer-2.5" } ],
-    "test":     [ { "platform": "cursor", "model": "composer-2.5" } ],
-    "review":   [ { "platform": "claude", "model": "claude-sonnet-5-5" } ]
+    "small":  [ { "platform": "cursor", "model": "claude-haiku-5-5" },  { "platform": "claude", "model": "claude-haiku-5-5" } ],
+    "medium": [ { "platform": "claude", "model": "claude-sonnet-5-5" }, { "platform": "cursor", "model": "composer-2.5" } ],
+    "large":  [ { "platform": "claude", "model": "claude-opus-5-5" } ]
   },
-  "triage":   { "model_group": "triage" },
-  "analysis": { "model_group": "analysis" },
-  "coding":   { "model_group": "coding" },
-  "test":     { "model_group": "test" },
-  "review":   { "model_group": "review" },
   "branch_pattern": "story/{key}",
   "projects": {
     "D:/work/ProjectA": {
@@ -198,14 +198,13 @@ This is the shape the wizard writes on a first run. Each kind of work points at 
     },
     "D:/work/ProjectB": {
       "test_command": "dotnet test App.sln",
-      "ticket_source": "github",
-      "coding": { "platform": "copilot", "model": "my-coding-model" }
+      "ticket_source": "github"
     }
   }
 }
 ```
 
-Model names are placeholders. Use names your AI CLI accepts. Here `ProjectA` runs stories in parallel with a CI gate and PR feedback. `ProjectB` reads tickets from GitHub issues and codes on Copilot, because a role set on the repo beats the global group. To build the same groups from the CLI: `groups add analysis cursor:claude-sonnet-5-5 claude:claude-sonnet-5-5`, then `config set analysis.model_group analysis`.
+Model names are placeholders. Use names your AI CLI accepts. Here `ProjectA` runs stories in parallel with a CI gate and PR feedback. `ProjectB` reads tickets from GitHub issues. To build the same groups from the CLI: `groups add analysis cursor:claude-sonnet-5-5 claude:claude-sonnet-5-5`, then `config set analysis.model_group analysis`.
 
 ### More than one repo
 
@@ -225,7 +224,7 @@ Work on D:/work/ProjectA: add retry with backoff to the email sender
 
 A Jira key works too (`start jira PROJ-123`). Name the repo, the file if you know it, and what "done" looks like.
 
-**2. Triage.** The agent rates the story and a short read-only session measures the repo. It tells you which path the story takes:
+**2. Assessment and triage.** A small model first rates difficulty and risk, and may propose a clearer version of your request, which you approve or edit. The agent then rates the story and a short read-only session measures the repo. It tells you which path the story takes:
 
 - **Light** (small, reversible, clear): straight to implementation.
 - **Heavy** (breaking, irreversible, vague, or many files): requirement, design and plan first.
@@ -281,7 +280,7 @@ Away from the keyboard: `sdlc-orchestrator autopilot start --repo D:/work/Projec
 Every stage is a separate AI session, so cost scales with the number of stages, not only with the code. To keep it down:
 
 - Say how big the change is. "Small tweak" skips the documents.
-- Pin a model per kind of work, with the wizard or `config set <role>.model` (see [Configure a repo](#configure-a-repo)).
+- Put cheap models in the `small` group and strong ones in `large`: the assessment sends only hard or risky tasks to `large`.
 - Set `test_command` explicitly for repos with several projects, or the test step fails at once.
 - Keep worktrees off unless you run stories in parallel: each one is a full copy of the repo.
 - Ask `what did this task cost?`. Copilot reports no usage, so its numbers are lower bounds.
@@ -294,7 +293,7 @@ Details: [docs/cost-and-evals.md](docs/cost-and-evals.md).
 |---|---|
 | The agent is not in the list | Open a **new** chat. Run `sdlc-orchestrator install --target <tool>` again |
 | The agent says a tool is missing | Both MCP servers (`workflow-state`, `dispatch`) must be started and their tools enabled in your chat tool |
-| A dispatch is refused with a message about a model | No model is set for that kind of work. Run `model show --repo <path>`, then `config set <role>.model <name>` or `config set platforms.<id>.model <name>` |
+| A dispatch is refused with a message about a model | No model group applies. Run `model show --repo <path>`, then define the tiers (`groups add small <platform>:<model>`), `config set model <name> --repo <path>` or `config set platforms.<id>.model <name>` |
 | After `git pull` nothing changes | `npm run build`, then `sdlc-orchestrator install --target <tool>`, then a new chat |
 
 Other symptoms (a worker that fails at once, the test step, `needs_attention`, Windows errors) are in [docs/troubleshooting.md](docs/troubleshooting.md).

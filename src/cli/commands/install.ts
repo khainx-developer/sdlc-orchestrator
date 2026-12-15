@@ -9,6 +9,7 @@ import { DEFAULT_BRANCH_PATTERN } from "../../config/config.js";
 import { trustCopilotFolder } from "../../ai-runtime-adapter/platforms/copilot-trust.js";
 import { fwd, optionOf } from "../args.js";
 import { HELP } from "../help.js";
+import { checkModelGroup } from "../../config/config-edit.js";
 import { policyPath, refreshPolicyFile } from "../../plugins/sdlc/workflow/policy.js";
 
 const here = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -184,12 +185,17 @@ export function installCommand(argv: string[]): void {
   }
 
   function writeConfig() {
-    const dp = opt("platform"), ap = opt("analysis-platform"), cp = opt("coding-platform"), tc = opt("test-command");
+    const dp = opt("platform"), tc = opt("test-command");
     const file = join(dataDir(), "config.json");
     const cfg = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { default_platform: "claude", platforms: {} };
     const seed = cfg.branch_pattern === undefined;
     if (seed) cfg.branch_pattern = DEFAULT_BRANCH_PATTERN;
-    if (!seed && !dp && !ap && !cp && !repoArgs.length) return;
+    const tiers = (["small", "medium", "large"] as const).flatMap((t) => { const v = opt(t); return v ? [[t, v] as const] : []; });
+    if (!seed && !dp && !repoArgs.length && !tiers.length) return;
+    for (const [tier, spec] of tiers) {
+      try { cfg.model_groups = { ...(cfg.model_groups ?? {}), [tier]: checkModelGroup(tier, spec.split(",").map((x) => x.trim()).filter(Boolean), cfg) }; }
+      catch (e: any) { fail(`--${tier}: ${e.message}`); }
+    }
     for (const r of repoArgs) {
       cfg.projects = cfg.projects ?? {};
       cfg.projects[fwd(r)] = {
@@ -199,8 +205,6 @@ export function installCommand(argv: string[]): void {
       console.log(`registered repo ${fwd(r)}`);
     }
     if (dp) cfg.default_platform = dp;
-    if (ap) cfg.analysis_platform = ap;
-    if (cp) cfg.coding_platform = cp;
     write(file, JSON.stringify(cfg, null, 2));
   }
 

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { addProject, updateSetting, setFeatures, setModelGroup, checkModelGroup, PROJECT_SETTINGS } from "../../config/config-edit.js";
-import { loadConfig, projectConfig, featureState, ticketSource, MODEL_ROLES, type ModelRole } from "../../config/config.js";
+import { loadConfig, projectConfig, featureState, ticketSource, TIERS, type ModelTier } from "../../config/config.js";
 import { BUILTIN_PLATFORM_IDS } from "../../config/builtin-platforms.js";
 import { detectTestCommand } from "../../plugins/sdlc/dispatch/runner.js";
 import { resolveExe } from "../../ai-runtime-adapter/runtime/process.js";
@@ -18,7 +18,7 @@ export interface SetupDeps { prompt: Prompter; detect?: (platformId: string) => 
 const show = (v: unknown) => (v === undefined || v === null || v === "" ? "(not set)" : Array.isArray(v) ? v.join(", ") || "(not set)" : String(v));
 
 const PLATFORM_COMMANDS: Record<string, string> = { claude: "claude", cursor: "cursor-agent", copilot: "copilot" };
-const DEFAULT_GROUP_MODELS: Record<ModelRole, string> = { triage: "claude-haiku-5-5", analysis: "claude-sonnet-5-5", coding: "claude-sonnet-5-5", test: "claude-sonnet-5-5", review: "claude-sonnet-5-5", verify: "claude-sonnet-5-5" };
+const DEFAULT_GROUP_MODELS: Record<ModelTier, string> = { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" };
 const SUGGESTED_PLATFORMS = ["claude", "cursor"];
 
 function platformInstalled(id: string): boolean {
@@ -29,8 +29,7 @@ function platformInstalled(id: string): boolean {
   return r.status === 0;
 }
 
-const SETUP_ROLES = MODEL_ROLES.filter((r) => r !== "verify");
-const hasGlobalDefaults = (cfg: ReturnType<typeof loadConfig>) => Object.keys(cfg.model_groups ?? {}).length > 0 || SETUP_ROLES.some((r) => (cfg as any)[r]?.model_group || (cfg as any)[r]?.platform || (cfg as any)[r]?.model);
+const hasGlobalDefaults = (cfg: ReturnType<typeof loadConfig>) => Object.keys(cfg.model_groups ?? {}).length > 0;
 
 export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied: number; cancelled: boolean }> {
   const { prompt: p } = deps;
@@ -55,17 +54,17 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
   };
 
   if (!hasGlobalDefaults(cfg)) {
-    log("\nFirst, the default models (once per machine, for every repo)");
-    log("  A model group lists the same kind of model on several platforms. A session tries the first member; if it hits a usage limit, the next one takes over. Each kind of work (triage, analysis, coding, test, review) gets a group of its own name.");
+    log("\nFirst, the model tiers (once per machine, for every repo)");
+    log("  A model group lists the same kind of model on several platforms. A session tries the first member; if it hits a usage limit, the next one takes over. The groups are small, medium and large. A small model assesses every task; the workflow then picks the tier for each session from that assessment, so no kind of work is tied to a model.");
     if (await p.confirm("Set up default model groups now?", true)) {
       const installed = SUGGESTED_PLATFORMS.filter((id) => (deps.detect ?? platformInstalled)(id));
       log(installed.length ? `  Found on this machine: ${installed.join(", ")}.` : "  Neither claude nor cursor-agent was found on this machine; type the members yourself.");
       const chosen: string[] = [];
-      for (const role of SETUP_ROLES) {
+      for (const role of TIERS) {
         const suggestion = installed.map((id) => `${id}:${DEFAULT_GROUP_MODELS[role]}`).join(",");
         let members: string[] = [];
         for (let attempt = 0; attempt < 3; attempt++) {
-          const typed = await p.ask(`Group for ${role}: platform:model members in the order to try, comma separated (type none to skip)`, suggestion);
+          const typed = await p.ask(`Group for ${role} tier: platform:model members in the order to try, comma separated (type none to skip)`, suggestion);
           if (!typed || typed === "none") break;
           const specs = typed.split(",").map((s) => s.trim()).filter(Boolean);
           try { checkModelGroup(role, specs, cfg); members = specs; break; } catch (e: any) { log(`  ${e.message}`); }
@@ -73,7 +72,6 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
         if (!members.length) continue;
         chosen.push(role);
         changes.push({ label: `model group ${role}`, from: "(none)", to: members.join(" -> "), apply: () => { setModelGroup(role, members); } });
-        changes.push({ label: `${role}.model_group`, from: "(none)", to: role, apply: () => { updateSetting(undefined, `${role}.model_group`, role); } });
       }
       if (chosen.length) {
         log("  Every worker session needs a model: one with none is refused (require_model, on by default), so nothing runs on an unexpected CLI default.");
@@ -82,39 +80,7 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
   }
 
   log("\nStep 1 of 5: the AI that does the work");
-  const builtin: string[] = [...BUILTIN_PLATFORM_IDS];
-  const ids = [...builtin, ...Object.keys(cfg.platforms ?? {}).filter((k) => !builtin.includes(k))];
-  const dp = cfg.default_platform;
-  log(`  Every kind of work runs on the default platform (${dp}, model ${cfg.platforms?.[dp]?.model ?? "its CLI default"}) unless you customize it. Customize only what needs another platform or a stronger model.`);
-  const ROLE_HELP: Record<ModelRole, string> = {
-    triage: "triage (measures a ticket against the repo; a small model is fine)",
-    analysis: "analysis (requirement, design, plan, bug analysis; a strong model pays off here)",
-    coding: "coding (writes the code from the plan)",
-    test: "test (writes the failing tests and the e2e tests)",
-    review: "review (the code review; a different platform or model than the coder gives a real second opinion)",
-    verify: "verify (drives a browser against the running app; needs a platform that can use an MCP browser server, such as claude or copilot)",
-  };
-  const roleNow = (role: ModelRole) => {
-    const o = own() as any;
-    return { platform: (o?.[role]?.platform ?? o?.[`${role}_platform`] ?? undefined) as string | undefined, model: (o?.[role]?.model ?? o?.[`${role}_model`] ?? undefined) as string | undefined };
-  };
-  const setRole = (role: ModelRole, field: "platform" | "model", from: string | undefined, to: string | undefined) => {
-    const key = `${role}.${field}`;
-    if (to === undefined) {
-      if (from === undefined) return;
-      changes.push({ label: `${role} ${field}`, from: show(from), to: "(default)", apply: () => { updateSetting(root, key, null); const flat = `${role}_${field}`; if (PROJECT_SETTINGS[flat]) updateSetting(root, flat, null); } });
-    } else set(key, `${role} ${field}`, from, to);
-  };
-  if (await p.confirm("Customize some kinds of work (platform or model per role)?", SETUP_ROLES.some((r) => roleNow(r).platform || roleNow(r).model))) {
-    for (const role of SETUP_ROLES) {
-      const cur = roleNow(role);
-      const pl = await p.choose(`Platform for ${ROLE_HELP[role]}`, [{ value: "default", label: `default (${dp})` }, ...ids.map((v) => ({ value: v, label: v }))], cur.platform ?? "default");
-      const platform = pl === "default" ? undefined : pl;
-      setRole(role, "platform", cur.platform, platform);
-      const m = await p.ask(`Model for ${role} (Enter keeps ${cur.model ?? "the platform's model"}; type default to clear it)`, cur.model);
-      setRole(role, "model", cur.model, m === "default" ? undefined : m || undefined);
-    }
-  }
+  log(`  Every session runs on the model group of the tier the assessment picks (small, medium or large). Without a group it runs on the default platform (${cfg.default_platform}, model ${cfg.platforms?.[cfg.default_platform]?.model ?? "its CLI default"}).`);
 
   const ticketNow = ticketSource(root);
   const tickets = await p.choose("Where do this repo's tickets live?", [

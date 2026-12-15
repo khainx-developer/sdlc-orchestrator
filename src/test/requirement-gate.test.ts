@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-reqgate-"));
 const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+(await import("./auto-assess.js")).autoAssessAll(Workflow);
 const { checkRequirement } = await import("../plugins/sdlc/workflow/requirement-gate.js");
 
 const heavy = { files_affected: 20, reversible: true, breaking: false, has_precedent: false, requirement_clarity: "low" as const };

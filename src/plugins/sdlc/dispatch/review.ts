@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { rolePlatform } from "../../../config/config.js";
 import { latestDispatch } from "../stores/dispatch-store.js";
 
 const execFileP = promisify(execFile);
@@ -164,13 +163,12 @@ export interface ReviewChoice {
 export function chooseReviewer(a: { taskId: string; projectRoot: string; explicit?: string; model?: string; fallback: string; via?: string }): ReviewChoice {
   const coded = latestDispatch(a.taskId, "coding");
   const coded_by = coded ? { platform: coded.platform, model: coded.model } : null;
-  const configured = rolePlatform(a.projectRoot, "review");
-  const platform = a.explicit ?? configured ?? a.fallback;
-  const via = a.via ?? (a.explicit ? "named on the call" : configured ? "the review role in config.json" : "the default platform");
+  const platform = a.explicit ?? a.fallback;
+  const via = a.via ?? (a.explicit ? "named on the call" : "the default platform");
   if (!coded) return { platform, independent: false, coded_by, reason: `No finished coding dispatch is recorded for this task, so independence cannot be checked. Reviewing on ${platform} (${via}).` };
   const otherPlatform = platform !== coded.platform;
   const otherModel = !!a.model && !!coded.model && a.model !== coded.model;
   const independent = otherPlatform || otherModel;
   const why = otherPlatform ? `reviewer ${platform} differs from coder ${coded.platform} (${via})` : otherModel ? `same platform ${platform}, but model ${a.model} differs from the coder's ${coded.model}` : `the reviewer is the same platform${coded.model ? ` and model (${coded.model})` : ""} as the coder`;
-  return { platform, independent, coded_by, reason: independent ? why : `NOT independent: ${why}. Set review.platform in config.json (config set review.platform <id>), or pass platform or model, to get a second opinion from something else.` };
+  return { platform, independent, coded_by, reason: independent ? why : `NOT independent: ${why}. Give the model groups different platforms or models, or pass platform or model, to get a second opinion from something else.` };
 }

@@ -87,6 +87,7 @@ export interface TaskState {
   terminal: boolean;
   parked_reason: string | null;
   autonomous: boolean;
+  rewrite_pending?: boolean;
   kind: TaskKind;
   dispatch_id: string | null;
   dispatch_status: "in-flight" | "completed" | "failed" | null;
@@ -105,6 +106,7 @@ export interface EnginePolicy {
   pipeline: string[];
   after_pipeline: string;
   max_attempts: number;
+  ends?: "coding" | "answer";
 }
 
 export type Artifacts = Record<string, { version: number; open_questions: OpenQuestionView[] }>;
@@ -124,7 +126,7 @@ export type Action =
   | { kind: "start_review" }
   | { kind: "review_result"; dispatch_id: string }
   | { kind: "transition"; target: string; reason: string; needs_attention?: boolean }
-  | { kind: "needs_judgment"; why: string; code?: "ready_for_review" }
+  | { kind: "needs_judgment"; why: string; code?: "ready_for_review" | "request_approval" }
   | { kind: "done"; why: string };
 
 export type TaskKind = "feature" | "bug" | "refactor" | "investigation";
@@ -181,6 +183,7 @@ function analysisFlow(s: TaskState, p: EnginePolicy, a: Artifacts): Action {
     return dispatchAction(s, p, a, s.gates.test_levels.problems, "the plan fails the test levels gate");
   if (s.gates.approval.required && !s.gates.approval.approved) return { kind: "await_human_approval", stage: s.stage };
   const at = p.pipeline.indexOf(s.stage);
+  if (p.ends === "answer" && at === p.pipeline.length - 1) return judgment(`the answer is ready (${s.stage} document v${doc.version}): show it to the human, then close the task with a transition to done. This route is analysis only and writes no code`);
   const target = p.pipeline[at + 1] ?? p.after_pipeline;
   if (target === "verification") return judgment("the engine never moves a task into verification: the developer approves that stage");
   return { kind: "transition", target, reason: `${s.stage} document v${doc.version} accepted by the engine: no open questions, gates clear` };
@@ -294,9 +297,10 @@ function reviewFlow(s: TaskState): Action {
 export function nextAction(s: TaskState, p: EnginePolicy, a: Artifacts): Action {
   if (s.terminal) return { kind: "done", why: `the task is ${s.stage}` };
   if (s.parked_reason) return judgment(`the task is parked: ${s.parked_reason}`);
+  if (s.rewrite_pending) return { kind: "needs_judgment", code: "request_approval", why: "the assessment rewrote the request and the user has not approved it yet: show it with get_request_rewrite (original and rewrite side by side), ask them to approve, edit or reject it, and record that with decide_request_rewrite. The server starts no session until they decide" };
   const inPipeline = p.pipeline.includes(s.stage);
   if (!inPipeline && !ENGINE_STAGES.includes(s.stage)) return judgment(`stage '${s.stage}' is outside the requirement, design, plan, implementation, test and review stages, which is all the engine drives so far; continue with the agent flow`);
-  if (s.kind === "investigation") return judgment("an investigation task has no pipeline: one read-only question is dispatched and answered by the agent");
+  if (s.kind === "investigation" && p.ends !== "answer") return judgment("an investigation task has no pipeline: one read-only question is dispatched and answered by the agent");
   if (s.dispatch_status === "in-flight") return { kind: "wait_dispatch", dispatch_id: s.dispatch_id };
   if (inPipeline) return analysisFlow(s, p, a);
   if (s.stage === "implementation") return implementationFlow(s, p, a);

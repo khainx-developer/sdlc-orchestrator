@@ -1,0 +1,14 @@
+{
+  "name": "assessment-route-direct",
+  "skill": "assessment-analysis",
+  "instructions": "Assess this task. Do not solve it.\nTitle: Raise the name limit\nDescription: (none)",
+  "checks": {
+    "assessment_json": true,
+    "assessment_route": {
+      "breaking": false,
+      "reversible": true,
+      "requirement_clarity": "high",
+      "expect": "direct"
+    }
+  }
+}

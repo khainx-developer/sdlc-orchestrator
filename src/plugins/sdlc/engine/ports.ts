@@ -1,4 +1,7 @@
 import type { GateView, InputRef, OpenQuestionView } from "./next-action.js";
+import type { TaskAssessment } from "../stores/assessment-store.js";
+import type { Assessment, AssessedRequest } from "../../../shared/assessment.js";
+import type { AssessmentState } from "../../../shared/tier.js";
 import type { Change } from "./instructions.js";
 
 export interface TaskInfo {
@@ -18,6 +21,9 @@ export interface TaskInfo {
   branch_error: string | null;
   base_branch: string | null;
   retry_count: number;
+  route: string | null;
+  request: AssessedRequest | null;
+  rewrite: "none" | "pending" | "approved" | "rejected";
   flags: { files_affected: number; reversible: boolean; breaking: boolean; has_precedent: boolean; requirement_clarity: string };
 }
 
@@ -41,11 +47,15 @@ export interface PipelineInfo {
   after: string;
   max_attempts: number;
   max_test_retries: number;
+  ends: "coding" | "answer";
+  route_tier: "small" | "medium" | "large" | null;
 }
 
 export interface WorkflowPort {
   task(task_id: string): TaskInfo;
-  pipeline(): PipelineInfo;
+  pipeline(task_id: string): PipelineInfo;
+  routing(project_root: string): "triage" | "assessment" | "full";
+  routeTask(task_id: string, a: { status: AssessmentState; assessment: Assessment | null }): { route: string; tier: "small" | "medium" | "large"; reasons: string[] } | null;
   artifact(task_id: string, stage: string): ArtifactInfo | null;
   gates(task_id: string): GateInfo;
   changes(task_id: string): Change[];
@@ -105,6 +115,7 @@ export interface DispatchStart {
   skill: string;
   instructions: string;
   input_refs: InputRef[];
+  tier?: "small" | "medium" | "large";
 }
 
 export interface CodingStart {
@@ -117,6 +128,7 @@ export interface CodingStart {
   target_files: string[];
   frozen_from: string | null;
   input_refs: InputRef[];
+  tier?: "small" | "medium" | "large";
   retrying: boolean;
 }
 
@@ -128,6 +140,7 @@ export interface AuthoringStart {
   base_branch: string | null;
   instructions: string;
   input_refs: InputRef[];
+  tier?: "small" | "medium" | "large";
 }
 
 export interface ReviewStart {
@@ -138,7 +151,16 @@ export interface ReviewStart {
   context: string;
 }
 
+export interface AssessmentCheck {
+  task_id: string;
+  project_root: string;
+  title: string;
+  description: string | null;
+  wait_seconds: number;
+}
+
 export interface DispatchPort {
+  assess(a: AssessmentCheck): Promise<TaskAssessment>;
   startReview(a: ReviewStart): Promise<{ started: boolean; dispatch_id?: string; platform?: string; report: string }>;
   startAuthoring(a: AuthoringStart): Promise<{ dispatch_id: string; platform: string }>;
   startCoding(a: CodingStart): Promise<{ dispatch_id: string; platform: string }>;

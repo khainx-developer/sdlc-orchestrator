@@ -3,7 +3,7 @@
   "stages": ["requirement", "design", "plan", "implementation", "test", "verification", "review", "done", "cancelled", "bug-analysis"],
   "terminal_stages": ["done", "cancelled"],
   "transitions": {
-    "requirement": ["design", "plan", "implementation", "cancelled"],
+    "requirement": ["design", "plan", "implementation", "done", "cancelled"],
     "design": ["requirement", "plan", "cancelled"],
     "plan": ["design", "implementation", "cancelled"],
     "implementation": ["test", "plan", "cancelled"],
@@ -15,6 +15,12 @@
     "bug-analysis": []
   },
   "heavy_pipeline": ["requirement", "design", "plan"],
+  "routes": {
+    "full": { "stages": ["requirement", "design", "plan"], "tier": "large", "dispatch": "coding" },
+    "light": { "stages": ["requirement", "plan"], "tier": "medium", "dispatch": "coding" },
+    "direct": { "stages": [], "tier": "small", "dispatch": "coding" },
+    "answer": { "stages": ["requirement"], "tier": "small", "dispatch": "analysis" }
+  },
   "light_start_stage": "implementation",
   "heavy_start_stage": "requirement",
   "requires_human_approval": [

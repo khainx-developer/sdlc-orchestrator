@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-hooks-"));
 const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+(await import("./auto-assess.js")).autoAssessAll(Workflow);
 const { checkHooks, fireHooks, hookLog, hooksFor } = await import("../plugins/sdlc/stores/hooks.js");
 const { addHook, removeHook, listHooks, updateSetting, describeConfig } = await import("../config/config-edit.js");
 

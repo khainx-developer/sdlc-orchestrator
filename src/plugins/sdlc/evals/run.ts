@@ -51,7 +51,7 @@ export interface EvalRun {
 
 export async function runCase(c: EvalCase, o: { platform?: string; model?: string; skillsDir?: string; pollMs?: number } = {}): Promise<EvalResult> {
   const cfg = loadConfig();
-  const platform = o.platform ?? cfg.analysis?.platform ?? cfg.analysis_platform ?? cfg.default_platform;
+  const platform = o.platform ?? cfg.default_platform;
   const skill = loadSkill(c.skill, o.skillsDir ?? cfg.skills_dir ?? bundledSkillsDir);
   const work = join(dataDir(), "evals", "work", `${c.name}-${randomUUID().slice(0, 6)}`);
   mkdirSync(work, { recursive: true });

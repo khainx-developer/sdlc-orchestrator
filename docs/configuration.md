@@ -25,7 +25,7 @@ Everything lives in `~/.ai-sdlc-orchestrator/` (override with `SDLC_DATA_DIR`):
 | Reader | Keys |
 |---|---|
 | Core (`src/ai-factory-core/config/`) | `default_platform`, `platforms`, `model_groups`, `dispatch_timeout_minutes`, `dispatch_retention_days`, `max_concurrent`, `container`, `restrictions`, `require_model`, and in a repo entry `model`, `restrictions`, `require_model` |
-| SDLC plugin (`src/config/config.ts`) | everything else: `projects` and its repo settings, branches, tickets, CI, the per-task `budget`, roles and their models, hooks, features, `autopilot`, `shared_dir` |
+| SDLC plugin (`src/config/config.ts`) | everything else: `projects` and its repo settings, branches, tickets, CI, the per-task `budget`, model groups, hooks, features, `autopilot`, `shared_dir` |
 
 The plugin reader returns the Core keys too, so the `get_config` tool and the `config` and `model` CLI commands show the same data as before. Core ignores keys it does not own, so a new plugin key never reaches it. The per-task `budget` stays with the plugin because it counts per task; Core only gets a cost limit on a request.
 
@@ -72,85 +72,42 @@ Branches are created in the child repos, never in the root, by giving each repo 
 
 **Model per repo.** The model is normally set per platform (`platforms.<id>.model`), so every repo using that platform shares it. To give one repo its own, use `model set` (see [cli.md](cli.md)) or `projects.<root>.model` in `config.json`. Precedence: a model named on a single dispatch, then the repo's `model`, then the platform's `model`, then the CLI's own default. The name must be valid for that repo's AI CLI; a repo whose analysis and coding run on different platforms should keep using the per-platform setting.
 
-**Nested roles: a platform and a model per kind of work.** The simplest way to route work. Each role is an object with an optional `platform` and `model`, in a repo or globally:
-```json
-{
-  "default_platform": "cursor",
-  "platforms": { "cursor": { "model": "composer-2.5" }, "claude": { "model": "claude-sonnet-5-5" } },
-  "projects": {
-    "D:/work/ProjectA": {
-      "analysis": { "platform": "claude", "model": "claude-sonnet-5-5" },
-      "review":   { "platform": "claude" }
-    }
-  }
-}
-```
-Here ProjectA codes and writes tests on Cursor (`default_platform`), and analyses, triages and reviews on Claude. Rules:
-- Roles are `triage`, `analysis`, `coding`, `test`, `review` and `verify`. Each stands alone: a role you don't set uses `default_platform`, even when a related role (triage and analysis, test and coding) is customized.
-- A field left out inherits: the repo's value, then the global one, then the flat keys below, then `default_platform` (platform) or the platform's own model (model).
-- `"platform": null` means "use `default_platform`" and stops the search, so a repo can opt out of a global role platform. `"model": null` means "no role model". `config set <role>.platform default` writes the `null`.
-- The model must be valid for the platform that role runs on. Put a model on a role only to differ from `platforms.<id>.model`; leave it out and a repo that changes a role's platform gets that platform's model.
-- The flat keys (`analysis_platform`, `analysis_model` and so on, described next) still work. Where both are set in the same place, the nested one wins.
-- CLI: `config set <role>.platform <id> --repo <path>`, `config set <role>.model <name> --repo <path>`, `config unset <role>.platform --repo <path>`. `model show --repo <path>` lists what each role runs on.
+**Model tiers: the workflow picks the model.** No kind of work is tied to a platform or model. Define three model groups named `small`, `medium` and `large` (below). A small model assesses every task first; code then picks the tier for each worker session from that assessment (see Assessment and Tiers further down), and the session runs on that tier's group. The earlier per-role settings (`<role>.platform`, `<role>.model`, `<role>.model_group`, the flat `analysis_model` and `coding_platform` style keys, `review_platform` and `retry_model`) are gone; `config set` refuses them, and an old config file that still has them has them ignored. A retry after failed tests now runs on `large` by the floors, which replaces `retry_model`.
 
-**Agent roles: a model per kind of work.** Each worker session has a role, and each role can have its own model, so a strong model can analyse and a cheaper one can code:
+The model that a session starts with is the first of: the `platform` and `model` named on the dispatch call, the group of the task's tier, the repo's `model`, the platform's model (`platforms.<id>.model`), then the AI CLI's own default (which `require_model` refuses). `default_platform` is the platform when none is named and no group applies.
 
-| Role | Sessions | Setting |
-|---|---|---|
-| triage | the triage-analysis session | `triage_model` |
-| analysis | requirement, design, plan, breakdown, bug analysis, knowledge pages | `analysis_model` |
-| coding | the coding session | `coding_model` |
-| test | test-authoring and e2e | `test_model` |
-| review | the independent code review | `review_model` |
-| verify | the browser verification session | `verify_model` (platform: `verify_platform`) |
+### Model groups: the small, medium and large tiers
 
-`retry_model` is not a role: when set, a coding session on a task whose tests already failed once (retry count above 0) uses it instead of `coding_model`, so a cheap model does the first try and a stronger one the retry. The `model` named on the call still wins.
-
-Set one for a repo with `config set coding_model <name> --repo <path>`, or for every repo without `--repo`; a repo's own value wins. The model that a session starts with is the first of: the `model` named on the dispatch call, the role's model (repo, then global), the repo's `model`, the platform's model (`platforms.<id>.model`), then the AI CLI's own default. A role with nothing set therefore behaves as before. Model names are the ones the platform's CLI expects, and a role's model is used on whichever platform that role is routed to (`analysis_platform`, `coding_platform`, `review_platform`), so set the platform and the model together. `model show --repo <path>` lists what each role uses and where that comes from. The review's independence check counts a different `review_model` as a different reviewer.
-
-### Model groups: one name for the same model on several platforms
-
-If the same model is reachable through more than one CLI (for example Claude Code, Cursor and Copilot), define a group once and point roles at it. The members are tried in order:
+A group lists the same kind of model on one or more platforms (for example Claude Code, Cursor and Copilot). The three groups named `small`, `medium` and `large` are the tiers; a group with any other name is not used by sessions. The members are tried in order:
 
 ```json
 "model_groups": {
-  "claude-haiku": [
+  "small": [
     { "platform": "claude",  "model": "haiku" },
     { "platform": "cursor",  "model": "claude-4.5-haiku" },
     { "platform": "copilot", "model": "claude-haiku-4.5" }
-  ]
-},
-"triage": { "model_group": "claude-haiku" }
+  ],
+  "medium": [ { "platform": "claude", "model": "sonnet" } ],
+  "large":  [ { "platform": "claude", "model": "opus" } ]
+}
 ```
 
-- Define with `groups add <name> <platform>[:<model>]...` (a member without a model uses the platform's own). A group name cannot be a platform id. List and remove with `groups list` and `groups remove`; a group still used by a role cannot be removed.
-- **Order.** By default a group is a `sequence`: every dispatch starts at the first member and moves on only when a member hits a limit. With `groups add <name> ... --rotate` the group is written as `{ "strategy": "rotate", "members": [...] }` and each new dispatch starts at the next member (first, second, third, first again...), then falls through the rest in order on a limit. That spreads load across platforms, but the same task can run on a different platform each time. The position is kept in `group-cursors.json` in the data folder; a call that names its own `platform` or `model` does not move it, and a group of one keeps no state. For the review role the independence order still comes first.
-- Use with `config set <role>.model_group <name>` (per repo with `--repo`, or global) for `triage`, `analysis`, `coding`, `test`, `review` and `verify`. A repo's own role group beats the global one; a platform or model set on the repo's role beats a global group; `default` turns a group off. A `platform` or `model` named on a single dispatch call also skips the group. With a group, `retry_model` is not used.
+- Define with `groups add <name> <platform>[:<model>]...` (a member without a model uses the platform's own). A group name cannot be a platform id. List and remove with `groups list` and `groups remove`; 
+- **Order.** By default a group is a `sequence`: every dispatch starts at the first member and moves on only when a member hits a limit. With `groups add <name> ... --rotate` the group is written as `{ "strategy": "rotate", "members": [...] }` and each new dispatch starts at the next member (first, second, third, first again...), then falls through the rest in order on a limit. That spreads load across platforms, but the same task can run on a different platform each time. The position is kept in `group-cursors.json` in the data folder; a call that names its own `platform` or `model` does not move it, and a group of one keeps no state. For the review the independence order still comes first.
+- A tier with no group falls back to the nearest defined one, the stronger first (a missing `medium` uses `large`, then `small`). With no group at all, a session runs on the default platform and the repo model. A `platform` or `model` named on a single dispatch call skips the group. `get_repo_settings` shows `model_tiers` and `tiers_without_model`.
 - Nothing is checked before a session starts: the first member runs. If it fails with a usage or rate-limit message (nonzero exit and a limit phrase in its last output; extend the phrases per platform with `platforms.<id>.limit_patterns`, a list of regular expressions), the server starts a new dispatch on the next member with the same request. `get_dispatch_result` on the original id follows to the newest one and lists the members that hit a limit in `rotated_from`. Each member is tried once; if all hit a limit the last dispatch fails with `rate_limited`.
 - Review: the reviewer is the first member that is independent of the coder (a different platform, or a different model on the same platform); a member that is not independent is used only when no member is. A limit rotates only among members of the same independence, so what the review reports about independence stays true.
 - Analysis sessions are always rotated. A coding, test-authoring or e2e session is rotated only when it changed no file before the limit; otherwise it fails with `rate_limited` and `rotation_skipped`, so the next member never builds on partial work, and the human decides.
 - A rotated dispatch runs under the next member's platform rules: for example Cursor does not enforce read-only analysis or deny rules (the dispatch result's `restrictions.not_enforced` says so). Keep such a member out of a group when that matters. No cooldown is remembered: each new dispatch starts again from the first member.
 
-**Knowing which model ran.** Every dispatch result has `model` and `model_source`: where the model came from (`named on the call`, `model group '<name>'`, `role (repo)`, `role (global)`, `repo model`, `retry_model`, `platforms.<id>.model`) or `CLI default`, which means none was set and the AI CLI chose its own. `get_repo_settings` lists `roles_without_model`, the roles that would run that way, and `model show` marks them `NO MODEL SET`. A CLI default can change with the user's own CLI settings, so the agent tells the human before dispatching for such a role.
+**Knowing which model ran.** Every dispatch result has `model` and `model_source`: where the model came from (`named on the call`, `model group '<name>'`, `repo model`, `platforms.<id>.model`) or `CLI default`, which means none was set and the AI CLI chose its own. `get_repo_settings` lists `tiers_without_model`, the tiers that have no group, and `model show` marks them `NO MODEL SET`. A CLI default can change with the user's own CLI settings, so the agent tells the human before dispatching for such a role.
 
 **`require_model`.** On by default: a worker session that resolves to no model is refused, with a message saying how to set one, so nothing ever runs on the AI CLI's own default model. `config set require_model false` (global, or per repo with `--repo`; a repo's value wins) allows the CLI default again. A group member written without a model (`cursor` alone) counts as no model. A custom platform with its own `platforms.<id>.model` counts as having one.
 
-**Independent review.** After the tests pass, the orchestrator can offer one extra read-only session that reviews the task branch's diff against `main` (or `base_branch`) and judges it against the requirement and plan: see [workflow.md](workflow.md). Like every other role it runs on `default_platform` unless you set `review.platform` (nested or flat `review_platform`); nothing is picked automatically. It says whether it really was independent of the coder (a different platform or model), so set a different `review.platform` or `review.model` when you want a real second opinion. To choose the reviewer yourself:
-```json
-{ "review_platform": "claude", "projects": { "D:/work/ProjectA": { "review_platform": "cursor" } } }
-```
+**Independent review.** After the tests pass, the orchestrator can offer one extra read-only session that reviews the task branch's diff against `main` (or `base_branch`) and judges it against the requirement and plan: see [workflow.md](workflow.md). It runs on the model group of the task's tier (ADR 0016); naming a platform or model on the call overrides it. It says whether it really was independent of the coder (a different platform or model), so set a different `review.platform` or `review.model` when you want a real second opinion. To choose the reviewer yourself:
 A repo-wide `model` is not passed to a reviewer on another platform, because that model name may not exist there; pass `model` on the call to set one. The review is advice, a document with a verdict and findings, and it never changes the task.
 
 **Forbidden C# shapes (built in, no repo changes needed).** Before an independent review starts, next to lint and typecheck, the orchestrator scans the C# lines the task branch added (`git diff base...branch`, added lines only, so existing code never fails) for patterns that are wrong in any code base: `throw ex;`, `async void`, blocking on a Task (`.Result`, `.Wait()`, `.GetAwaiter().GetResult()`), an empty `catch`, string-built SQL, hard-coded secrets and a `TODO` without a ticket id. Generated files (`*.Designer.cs`, `*.g.cs`, `Migrations/`, `Configurations/`) are skipped, and a line with `// allow-forbidden: <reason>` is exempt. It needs no command and works in non-SDK .NET Framework projects where analyzers are not installed. A repo with no C# change skips it. Set `shape_check` to `fail` (default, blocks the review with the lines listed), `warn` (reports only) or `off`, globally or per repo: `config set shape_check warn --repo <path>`. Judgement calls such as method length or naming stay in the repo's own skills and in the AI review.
-
-Routing example: orchestrate from Copilot CLI, analysis on Claude, coding on Copilot, and a different tool for one repo:
-```json
-{
-  "default_platform": "copilot",
-  "analysis_platform": "claude",
-  "projects": { "D:/work/Legacy": { "coding_platform": "cursor", "test_command": "npm test" } }
-}
-```
 
 ## Tests first, scope and wrong specs
 
@@ -164,6 +121,12 @@ Three checks on the implementation stage. They are enforced by the dispatch serv
 
 **Tests first (optional, off by default).** One extra AI session writes the failing tests from the plan's Test Plan before any code exists. The server checks they fail for the right reason, then freezes them: the coding session must make them pass and cannot edit them (a change fails the dispatch, with the original saved aside). It costs roughly one extra session per task, so it is worth it for bug fixes, logic, parsing, validation, API contracts and risky changes, and not for refactors, UI, config, docs or small edits. Turn it on for a repo with `"tests_first": true`; otherwise the orchestrator only offers it as a numbered option when the task looks like a good fit. A smaller model is usually enough for this step (the orchestrator can pass `model` for it).
 
+**Assessment (always on).** Every new task is assessed before any worker session starts for it. The first `advance_task` step starts one read-only `assessment-analysis` session and waits for it (up to `wait_seconds`, then it returns `waiting`); a chat agent that calls the dispatch tools itself uses `assess_task`. A small model rates the task and answers with one JSON object: `difficulty` (`low|medium|high`), `risk` (`low|medium|high`) and `suggested_tier` (`small|medium|large`). The answer is parsed strictly. It is stored as a `result` record with an `assessment_id`; anything unparsable is stored as `unparsed` and a session that fails or cannot start (for example no model is set) as `failed`. Both of those carry `route: "full"` and the task goes on, so a bad assessment never blocks a task for good. Until a `result` exists, the server refuses every session for the task (analysis, coding, test-writing, e2e, review and verify; `run_tests` is not an AI session and is not refused). Tasks created before this rule have no marker and are not refused. The route itself does not change: this step records and gates. The session uses the model group named `small` when you define one in `model_groups`; without it the default platform and the repo's model; with neither the CLI's own model, which `require_model` refuses, and that is recorded as `failed`. Each line of `assessment-log.jsonl` in the data folder is a `required`, `started`, `result`, `tier` or `outcome` record with the task id; text is redacted like any other stored external text. The outcome (current stage, retry count, test failures and files changed by the last coding session) is rewritten at every `advance_task` step, so the last line is the latest state. Read it with `sdlc-orchestrator assessments`. The answer may also carry a `request`, the model's restatement of the task (`goal`, `acceptance_criteria`, `out_of_scope`, `open_questions`; limits: goal 1000 characters, 20 items of 500). A malformed `request` makes the whole answer `unparsed`. A rewrite is stored with the original text, both redacted, and needs the user's approval before any session starts (see [workflow.md](workflow.md)); there is no auto-approval, not even in autopilot.
+
+**Tiers (always on).** A model group named `small`, `medium` or `large` is a tier: the groups are by task complexity, not by kind of work. The assessment is always run by the `small` group. Each engine step that starts a worker session (`advance_task`: the stage skills, the test-writing session and the coding session) runs it on the group of the task's tier. Code chooses the tier from the assessment, not the model: low difficulty and low risk give `small`, a medium rating gives `medium`, a high one gives `large`, and the model's own `suggested_tier` can only raise it. `large` is forced when the task is `breaking` or not reversible, when the assessment is missing, unfinished, unparsed or failed, when the rewritten request is not approved or was rejected, and when a test failed on an earlier try (a coding retry therefore runs on `large`). A route's own tier is a minimum (`full` is `large`, `light` is `medium`). The assessment is always on, so a step that would start a session has already waited for it. The choice and its reasons are in the step's `detail` and in `assessment-log.jsonl` (`tier` record). A tier whose group is not defined falls back as described under Model groups. The independent review and the verify session also run on the group of the task's last recorded tier (so the reviewer is never weaker than the coder); a task with no recorded tier is treated as `large`, and a platform or model named on the call wins. Put a different platform or model in each tier group when you want the review to stay independent of the coder.
+
+**Routes (`routing`, default `triage`).** A task has a named route, kept on the task with its reasons (`route`, `route_reasons`, `route_source`). The routes are entries in `policy.json` under `routes`: `full` (requirement, design, plan, then coding; large tier), `light` (requirement, plan, then coding; medium tier), `direct` (one coding session with its tests, no document stages; small tier) and `answer` (analysis only, no code; the human closes the task with a move to `done`). Each entry has `stages`, `tier` (`small|medium|large`) and `dispatch` (`coding|analysis`). The policy is validated on every edit: the four names are fixed (a route cannot be invented), every stage must exist, the stages must follow each other in the `transitions`, a coding route must reach `implementation`, and an analysis route must be able to reach a terminal stage other than `cancelled`. `routing` is a global or per-repo setting (`config set routing <mode>`): `triage` (default) keeps today's behaviour: a task that triage calls heavy is on `full`, any other on `direct`; `full` puts every task on `full`; `assessment` lets the assessment choose once, before any session starts, by a pure function (`workflow/router.ts`): a high difficulty or risk gives `full`, a medium one `light`, a low one `direct`, a task with `Kind: investigation` gives `answer`. Hard floors always give `full` on the large tier and win over everything else: `breaking`, not reversible, an assessment that is missing, unfinished, unparsed or failed, and a test failure on an earlier try. Low clarity and the triage size rules give `full` too. A task that already has a document, an approval or a dispatch is never re-routed. A move to a stage the route does not list is refused by the gates (`route 'light' has no 'design' stage`). With `routing` not `triage`, a route's tier is a minimum for the task's model tier.
+
 **End-to-end verification (optional, off until configured).** Tests first writes failing tests before the code. This step is the other end: after the code is done, one AI session writes end-to-end tests for the acceptance criteria and runs them against the running app. Set both `e2e_command` (for example `pnpm e2e`; it must exit non-zero when a test fails) and `e2e_paths` (for example `e2e`) for the repo. Without both, `dispatch_e2e_task` refuses. The session may write only inside `e2e_paths` plus `scope_allow`: any other file it touches fails the dispatch, whatever `scope_check` says, and the command is not run. After a clean session the server runs `e2e_command` itself in the task's working copy and keeps the exit code and a redacted output tail, so the verdict does not rest on what the agent says. A failing run is a finding (`e2e_passed: false`), not a failed dispatch. The orchestrator does not start the app or its services: start them first. It never offers this step unless `get_repo_settings` shows `e2e_ready`.
 
 **Browser verification (optional, off until configured).** After the tests pass, one read-only AI session opens your running app in a browser, checks each acceptance criterion and saves evidence. Set `verify_url` (an `http` or `https` address without a user name or password, for example `https://app.example.test`) to turn it on. The browser MCP server must be named exactly `playwright` to match the verify worker's allow list. The worker runs with its working directory in the dispatch folder, so a repo-scoped `.mcp.json` is not loaded: register the `dispatch` and `playwright` servers at user scope. The stored record keeps the app address without credentials, query string or fragment, and redacts secret-looking text in the criteria. Per repo, with `config set ... --repo <path>`:
@@ -175,7 +138,7 @@ Three checks on the implementation stage. They are enforced by the dispatch serv
 | `verify_headed` | `true` opens a visible browser window, so you can finish a login yourself. `false` is headless | `true` |
 | `verify_handover_timeout` | Minutes an open handover or pause may last before the session ends as failed. Any number above 0 | `30` |
 
-The session's platform and model come from the `verify` role: `verify.platform` and `verify.model` (or `verify_platform` and `verify_model`), or a model group set with `config set verify.model_group <name>`. A `platform` or `model` named on the call wins. With a group, the first member whose platform can drive a browser is used; there is no rotation on a usage limit for verify. `require_model` applies as for every role.
+The session's platform and model come from the group of the task's tier. A `platform` or `model` named on the call wins. The first member whose platform can drive a browser is used; there is no rotation on a usage limit for verify. `require_model` applies as for every session.
 
 The platform must be able to drive a browser through MCP. The built-in `claude` and `copilot` platforms can. For a custom platform set `platforms.<id>.mcp_client` to `true` in `config.json`; a platform without it is refused. With `claude`, the tool needs a browser MCP server of its own, set up in that tool. With `copilot`, nothing needs to be set up: each verify session starts its own Playwright server through `npx` (so Node and network access to the npm registry are needed on first use), with the repo's browser profile and the session's evidence folder, and allows only that server and the two verify tools. See [mcp-servers.md](mcp-servers.md#verification-session) and [security.md](security.md#browser-verification).
 
@@ -207,14 +170,14 @@ Existing databases are upgraded when the workflow server next opens them, with n
 | Step | Asks about |
 |---|---|
 | Repo | The path (default: this folder). Warns if it has no `.git`. Registers it if it is new |
-| First run only | When the machine has no `model_groups` and no global role settings, it offers default model groups: one per kind of work, named after it, with `claude` and `cursor` members (only those found on the machine; the models are suggestions you can edit, `none` skips a role). It writes each group and sets the role's `model_group` to it. Once groups exist the repo-wide platform question is skipped, because a repo `platform` beats a global role group. Not asked again on a machine that already has groups or roles |
-| 1. The AI | Shows the default platform and model, then optionally a platform and a model per kind of work (the agent roles above: triage, analysis, coding, test, review). A role left alone uses `default_platform` and that platform's model; answering `default` clears a role you set earlier. It writes the nested `<role>.platform` and `<role>.model` |
+| First run only | When the machine has no `model_groups`, it offers the three tier groups `small`, `medium` and `large`, with `claude` and `cursor` members (only those found on the machine; the models are suggestions you can edit, `none` skips a tier). It writes each group. Not asked again on a machine that already has groups. |
+| 1. The AI | Shows the default platform and model and says that every session runs on the tier group the assessment picks. Nothing per kind of work is asked. |
 | 2. Tests | The test command: shows the detected one and asks you to confirm or type another |
 | 3. Coding checks | `tests_first`, `scope_check`, `worktree` (and its setup command) |
 | 4. PR checks | The CI gate (reads the required checks from GitHub with `gh`, or you type them) and PR feedback (optional trusted authors) |
 | 5. Review | The plan, then the confirmation. Then an optional run of `install` for your chat tool |
 
-The wizard asks whether to customize platform and model per role, then where the repo's tickets live (Jira or GitHub issues, see [Where tickets live](#where-tickets-live-ticket_source)). The Jira and Confluence options are not in the wizard yet; use `atlassian set` and `features set` for them.
+The wizard asks where the repo's tickets live (Jira or GitHub issues, see [Where tickets live](#where-tickets-live-ticket_source)). The Jira and Confluence options are not in the wizard yet; use `atlassian set` and `features set` for them.
 
 ## Lifecycle options
 

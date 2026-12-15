@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-cimig-"));
 const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+(await import("./auto-assess.js")).autoAssessAll(Workflow);
 const { processStats } = await import("../plugins/sdlc/workflow/metrics.js");
 const { SCHEMA } = await import("../plugins/sdlc/workflow/schema.js");
 

@@ -1,0 +1,15 @@
+{
+  "name": "assessment-route-answer",
+  "skill": "assessment-analysis",
+  "instructions": "Assess this task. Do not solve it.\nTitle: Why does the export drop rows?\nDescription: (none)",
+  "checks": {
+    "assessment_json": true,
+    "assessment_route": {
+      "kind": "investigation",
+      "breaking": false,
+      "reversible": true,
+      "requirement_clarity": "high",
+      "expect": "answer"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import { dependencyChanges } from "./security.js";
 import { coverageLines } from "../../../shared/test-levels.js";
-import { projectConfig, repoSettings, roleModel, roleGroup, featureState, } from "../../../config/config.js";
+import { projectConfig, repoSettings, tierGroup, featureState, } from "../../../config/config.js";
 import { recordReviewStarted } from "../stores/review-outcomes.js";
 import { branchDiff, chooseReviewer, type ReviewChoice, reviewInstructions, relatedFiles, extractAcceptanceCriteria } from "./review.js";
 import { runPrecheck } from "./precheck.js";
@@ -9,7 +9,7 @@ import { loadConfig } from "../../../config/config.js";
 import { existingWorktree } from "./checkout.js";
 import type { StartArgs } from "./runner.js";
 import { factoryClient } from "./factory-client.js";
-import { pickPlatform, sessionContext, modelSource, orderedMembers, type PlannedMember } from "./context.js";
+import { pickPlatform, sessionContext, modelSource, orderedMembers, taskTier, type PlannedMember } from "./context.js";
 import { requireGitRepo } from "./target.js";
 
 export interface StartReviewArgs {
@@ -24,6 +24,10 @@ export interface StartReviewArgs {
   platform?: string;
   override_budget?: boolean;
   model?: string;
+}
+
+export function reviewGroup(task_id: string, explicit: { platform?: string; model?: string }) {
+  return explicit.platform || explicit.model ? undefined : tierGroup(taskTier(task_id));
 }
 
 export async function startReview(a: StartReviewArgs) {
@@ -46,9 +50,9 @@ ${pre.report}`,
   const related = await relatedFiles(a.project_root, a.branch, diff);
   const testLevels = featureState(a.project_root, "test_levels").on ? coverageLines(a.context, criteria) : [];
   const dependencies = await dependencyChanges(workDir ?? a.project_root, diff.base, a.branch);
-  const reviewModel = a.model ?? roleModel(a.project_root, "review");
-  const fallback = pickPlatform("analysis", a.project_root, undefined, "review");
-  const group = a.platform || a.model ? undefined : roleGroup(a.project_root, "review");
+  const reviewModel = a.model;
+  const fallback = pickPlatform();
+  const group = reviewGroup(a.task_id, a);
   const candidates: { mem: PlannedMember; choice: ReviewChoice }[] = group
     ? orderedMembers(group).map((m) => ({ mem: { ...m, source: `model group '${group.name}'` } as PlannedMember, choice: chooseReviewer({ taskId: a.task_id, projectRoot: a.project_root, explicit: m.platform, model: m.model, fallback, via: `the review model group '${group.name}'` }) }))
     : (() => { const choice = chooseReviewer({ taskId: a.task_id, projectRoot: a.project_root, explicit: a.platform, model: reviewModel, fallback }); return [{ mem: { platform: choice.platform, model: reviewModel }, choice }]; })();

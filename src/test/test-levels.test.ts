@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-tl-"));
 const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+(await import("./auto-assess.js")).autoAssessAll(Workflow);
 const { FeatureOffError } = await import("../plugins/sdlc/workflow/features.js");
 const { parseTestPlan, checkTestLevels, coverageLines } = await import("../shared/test-levels.js");
 const { reviewInstructions } = await import("../plugins/sdlc/dispatch/review.js");

@@ -40,10 +40,24 @@ export class Gates {
     const forward = idx(to) > idx(t.stage);
     if (forward && to !== "cancelled" && this.requiredGate(t, t.stage, pol) && !this.isApproved(t.task_id, t.stage))
       return `stage '${t.stage}' requires human approval (approve_stage) before leaving it`;
-    if (to === "implementation" && isHeavy(t.flags, pol.triage)) {
-      for (const s of pol.heavy_pipeline) {
+    const route = t.route ? pol.routes[t.route] : null;
+    if (route) {
+      const known = new Set(Object.values(pol.routes).flatMap((r) => r.stages));
+      if (forward && to !== "cancelled" && known.has(to) && !route.stages.includes(to))
+        return `route '${t.route}' has no '${to}' stage (its stages: ${route.stages.join(" -> ") || "none"})`;
+      if (route.dispatch === "analysis" && ["implementation", "test", "verification", "review"].includes(to))
+        return `route '${t.route}' is analysis only: it never reaches '${to}'`;
+      if (to === "done" && t.stage === "requirement" && route.dispatch !== "analysis") return `only an analysis-only route may finish from '${t.stage}'`;
+      if (to === "done" && route.dispatch === "analysis") {
+        const last = route.stages[route.stages.length - 1];
+        if (!this.wf.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=? AND stage=?").get(t.task_id, last)) return `route '${t.route}': the '${last}' document is not recorded yet`;
+      }
+    } else if (to === "done" && t.stage === "requirement") return "only an analysis-only route may finish from 'requirement'";
+    const needed = route ? route.stages : isHeavy(t.flags, pol.triage) ? pol.heavy_pipeline : [];
+    if (to === "implementation") {
+      for (const s of needed) {
         const has = this.wf.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=? AND stage=?").get(t.task_id, s);
-        if (!has) return `heavy task: '${s}' artifact missing (heavy pipeline: ${pol.heavy_pipeline.join(" -> ")})`;
+        if (!has) return !route || t.route === "full" ? `heavy task: '${s}' artifact missing (heavy pipeline: ${needed.join(" -> ")})` : `route '${t.route}': '${s}' artifact missing (stages: ${needed.join(" -> ")})`;
       }
     }
     if (t.stage === "test" && to === "implementation" && t.retry_count >= pol.max_test_retries)

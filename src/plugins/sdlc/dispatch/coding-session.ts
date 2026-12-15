@@ -22,6 +22,7 @@ export interface CodingSessionArgs {
   override_budget?: boolean;
   model?: string;
   request_metadata?: Record<string, unknown>;
+  tier?: "small" | "medium" | "large";
 }
 
 export async function startCodingSession(a: CodingSessionArgs) {
@@ -31,7 +32,7 @@ export async function startCodingSession(a: CodingSessionArgs) {
   const frozenFiles = a.frozen_from_dispatch ? frozenFilesFrom(a.task_id, a.frozen_from_dispatch) : undefined;
   const workDir = await prepareWorkDir(a.project_root, a.branch, a.task_id, a.base_branch, a.target_files);
   const roots = a.additional_read_roots ?? [];
-  const plan = memberPlan(a.project_root, "coding", a, () => ({ platform: pickPlatform("coding", a.project_root, a.platform), model: modelFor(a.project_root, "coding", a.model, { retry: retrying }), source: modelSource(a.project_root, "coding", a.model, retrying) }));
+  const plan = memberPlan({ ...a, tier: a.tier }, () => ({ platform: pickPlatform(a.platform), model: modelFor(a.project_root, a.model), source: modelSource(a.project_root, a.model) }));
   const build = (mem: PlannedMember): StartArgs => {
     const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots, taskFiles: a.target_files });
     return {

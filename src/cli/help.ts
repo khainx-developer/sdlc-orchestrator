@@ -1,5 +1,5 @@
 export const HELP = `sdlc-orchestrator setup [--repo <path>]
-                    guided setup of one repo: asks plain questions (AI and model, a model per role, tests, checks, CI gate, PR feedback), shows what it
+                    guided setup of one repo: asks plain questions (AI and model, tests, checks, CI gate, PR feedback), shows what it
                     detected, lists every change next to the current value, and writes only after you confirm. Start here.
 
 sdlc-orchestrator install [options]
@@ -11,12 +11,12 @@ sdlc-orchestrator install [options]
                       (copilot-cli, cursor: always user-global; --repo only updates config.json)
   --repo <path>       repository; repeat for several. Registered in ~/.ai-sdlc-orchestrator/config.json
   --platform <p>      default AI platform for dispatched work: claude | copilot | cursor | <custom id>
-  --analysis-platform <p>   platform for read-only analysis stages
-  --coding-platform <p>     platform for coding sessions
   --no-integrations   do not register/allow the Jira (Atlassian) and GitHub MCP servers
   --jira-server <name>    MCP server key for Jira (default com.atlassian/atlassian-mcp-server)
   --github-token-env <VAR>  environment variable holding a GitHub token for the GitHub MCP server (Claude Code and Cursor; default: gh auth token; Copilot signs in on its own)
   --github-server <name>  MCP server key for GitHub (default io.github.github/github-mcp-server)
+  --small|--medium|--large <platform:model[,platform:model]...>
+                      the model group of that tier, members in the order to try; the assessment picks the tier for each session
   --test-command <c>  test command to record for the registered repo(s)
   --dry-run           show what would be written, change nothing
   -h, --help
@@ -25,10 +25,10 @@ sdlc-orchestrator advance <task_id|jira-key|pr#> [--follow] [--wait N] [--dry-ru
                                                                      do the next requirement/design/plan step the server chooses (one action; --follow repeats until a human is needed; --wait N seconds for a running dispatch, max 55; --dry-run only shows the action; --review starts the optional independent AI review at the review stage)
 sdlc-orchestrator ui [--port N] [--open] [--read-only]              local dashboard (inbox, tasks, documents, cost, autopilot) on 127.0.0.1; approve a gate and answer open questions from it unless --read-only; Ctrl+C stops it
 sdlc-orchestrator repos list | add <path>... | remove <path>...   manage registered repos in the global config
-sdlc-orchestrator model show [--repo <path>]                        AI model per repo and per role (a role's model beats the repo's, which beats the platform's; a one-off model on a dispatch beats all)
+sdlc-orchestrator model show [--repo <path>]                        the repo model and the small, medium and large tier groups
 sdlc-orchestrator model set <name> --repo <path>                   model name as the repo's AI CLI expects it
 sdlc-orchestrator model reset --repo <path>
-sdlc-orchestrator groups list | add <name> <platform>[:<model>]... [--rotate] | remove <name>   model groups: one name for the same model on several platforms; a role set with config set <role>.model_group <name> tries the members in order and moves to the next when one hits a usage limit; with --rotate each new dispatch starts at the next member instead of the first
+sdlc-orchestrator groups list | add <name> <platform>[:<model>]... [--rotate] | remove <name>   model groups; the groups named small, medium and large are the tiers the assessment picks from. A group tries its members in order and moves to the next when one hits a usage limit; with --rotate each new dispatch starts at the next member instead of the first
 sdlc-orchestrator branch show [--repo <path>]                      branch naming pattern in effect (default story/{key})
 sdlc-orchestrator branch set <pattern> [--repo <path>]             e.g. feature/{key}; without --repo sets the global pattern
 sdlc-orchestrator branch reset [--repo <path>]                     back to the default (or the global pattern, for a repo)
@@ -38,8 +38,7 @@ sdlc-orchestrator tickets reset [--repo <path>]                    back to the d
 sdlc-orchestrator config show [--repo <path>]                      everything configured, global and per repo
 sdlc-orchestrator config add-project <path>                        register a repo
 sdlc-orchestrator config remove-project <path>
-sdlc-orchestrator config set <key> <value> [--repo <path>]         without --repo: a global setting. Keys: analysis_platform, coding_platform,
-                                                                   review_platform, model, <role>.platform, <role>.model, <role>.model_group (role = triage|analysis|coding|test|review|verify; 'default' resets one), triage_model, analysis_model, coding_model, test_model, review_model, verify_model, retry_model, branch_pattern, test_command, lint_command, typecheck_command, dependency_audit_command, static_analysis_command, tests_first, scope_check, shape_check,
+sdlc-orchestrator config set <key> <value> [--repo <path>]         without --repo: a global setting. Keys: model, branch_pattern, test_command, lint_command, typecheck_command, dependency_audit_command, static_analysis_command, tests_first, routing, scope_check, shape_check,
                                                                    scope_allow, redact_secrets, e2e_command, e2e_paths, ci_required_checks, pr_feedback_authors, worktree, worktree_setup, verify_url, verify_start_command, verify_headed, verify_handover_timeout (repo); default_platform,
                                                                    dispatch_timeout_minutes (global); max_concurrent (global); platforms.<id>.model|max_concurrent|runtime (global; runtime = local|container); container.image|engine|network|memory_mb|cpus|env (global);
                                                                    autopilot.platform|agent|command|interval_seconds|tick_timeout_minutes|max_concurrent_turns (global)
@@ -63,6 +62,7 @@ sdlc-orchestrator verify pause|resume <dispatch-id>                pause a verif
 sdlc-orchestrator verify profile clear --repo <path>               delete the saved browser profile of a repo (refused while a verify session of it runs). Interactive terminal only
 sdlc-orchestrator dispatches usage [--task <id>] [--days N]        token use and cost of finished dispatches
 sdlc-orchestrator tasks stats [--repo <path>] [--days N] [--json]       time in each stage, created-to-done time, AI review and CI first-pass rates, test retries
+sdlc-orchestrator assessments [--repo <path>] [--json]  what the small model assessed for each task next to what happened
 sdlc-orchestrator reviews stats [--repo <path>] [--days N] [--json]  how often a human overrules an AI review approval (is the review adding value, or rubber-stamping?)
 sdlc-orchestrator autopilot enable | disable                        turn unattended runs on or off (policy.autonomy.enabled)
 sdlc-orchestrator autopilot start --repo <path> [--tasks a,b] [--hours N] [--max-dispatches N] [--platform copilot|claude] [--no-engine]

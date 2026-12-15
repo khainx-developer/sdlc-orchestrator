@@ -85,7 +85,7 @@ test("the review input carries the requirement and plan, the file list and the d
 });
 
 
-test("with no review setting the reviewer is the default platform, like every other role; independence is reported, never forced", () => {
+test("with no platform named the reviewer is the default platform; independence is reported, never forced", () => {
   seedCoding("d_a0000001", "T1", "claude", "m1", "2026-01-01T00:00:00Z");
   writeCfg({ platforms: { claude: {}, copilot: {}, cursor: {} } });
   const other = chooseReviewer({ taskId: "T1", projectRoot: repo, fallback: "cursor" });
@@ -118,21 +118,7 @@ test("naming the coder's own platform is allowed but flagged as not independent,
   assert.match(otherModel.reason, /model m2 differs from the coder's m1/);
 });
 
-test("review_platform in config wins over the automatic choice; a repo's value wins over the global one", () => {
-  seedCoding("d_a0000005", "T4", "claude", undefined, "2026-01-01T00:00:00Z");
-  writeCfg({ platforms: { claude: {}, copilot: {}, cursor: {} }, review_platform: "cursor" });
-  assert.equal(chooseReviewer({ taskId: "T4", projectRoot: repo, fallback: "claude" }).platform, "cursor");
-  writeCfg({ platforms: { claude: {}, copilot: {}, cursor: {} }, review_platform: "cursor", projects: { [repo.split("\\").join("/")]: { review_platform: "copilot" } } });
-  assert.equal(chooseReviewer({ taskId: "T4", projectRoot: repo, fallback: "claude" }).platform, "copilot");
-  writeCfg();
-});
-
-test("a nested review role sets the reviewer; with no coding record independence cannot be judged", () => {
-  seedCoding("d_a0000006", "T5", "claude", undefined, "2026-01-01T00:00:00Z");
-  writeCfg({ default_platform: "claude", platforms: { claude: {}, cursor: {} }, review: { platform: "cursor", model: "m" } });
-  const c = chooseReviewer({ taskId: "T5", projectRoot: repo, fallback: "claude" });
-  assert.equal(c.platform, "cursor");
-  assert.equal(c.independent, true);
+test("with no coding record independence cannot be judged", () => {
   writeCfg({ default_platform: "claude", platforms: { claude: {} } });
   const none = chooseReviewer({ taskId: "T-none", projectRoot: repo, fallback: "claude" });
   assert.equal(none.independent, false);

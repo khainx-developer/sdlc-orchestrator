@@ -1,0 +1,1 @@
+{"difficulty":"low","risk":"low","suggested_tier":"small","request":{"goal":"Raise the name limit in src/limits.js from 30 to 50","acceptance_criteria":["MAX_NAME_LENGTH is 50"],"out_of_scope":["changing any other limit"],"open_questions":[]}}

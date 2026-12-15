@@ -18,6 +18,7 @@ export interface TestAuthoringSessionArgs {
   override_budget?: boolean;
   model?: string;
   request_metadata?: Record<string, unknown>;
+  tier?: "small" | "medium" | "large";
 }
 
 export async function startTestAuthoringSession(a: TestAuthoringSessionArgs) {
@@ -25,7 +26,7 @@ export async function startTestAuthoringSession(a: TestAuthoringSessionArgs) {
   requireGitRepo(a.project_root);
   const workDir = await prepareWorkDir(a.project_root, a.branch, a.task_id, a.base_branch, a.test_paths);
   const roots = a.additional_read_roots ?? [];
-  const plan = memberPlan(a.project_root, "test", a, () => ({ platform: pickPlatform("coding", a.project_root, a.platform ?? undefined, "test"), model: modelFor(a.project_root, "test", a.model), source: modelSource(a.project_root, "test", a.model) }));
+  const plan = memberPlan(a, () => ({ platform: pickPlatform(a.platform), model: modelFor(a.project_root, a.model), source: modelSource(a.project_root, a.model) }));
   const build = (mem: PlannedMember): StartArgs => {
     const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots });
     return {

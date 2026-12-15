@@ -5,8 +5,8 @@
 | Symptom | Cause and fix |
 |---|---|
 | The agent is not in the list | Run `sdlc-orchestrator install --target <tool>`, then open a **new** chat. An old chat does not see a new agent |
-| A dispatch is refused with a message about a model | No model is set for that kind of work (`require_model` is on by default, so nothing runs on a CLI's own default). Run `sdlc-orchestrator model show --repo <path>`: a kind marked `NO MODEL SET` needs `config set <role>.model <name>` or `config set platforms.<id>.model <name>`. See [configuration.md](configuration.md) (Agent roles) |
-| The setup wizard did not offer default model groups | It offers them once, on a machine with no groups and no global role settings. Add them later with `groups add` and `config set <role>.model_group <name>` |
+| A dispatch is refused with a message about a model | No model applies (`require_model` is on by default, so nothing runs on a CLI's own default). Run `sdlc-orchestrator model show --repo <path>`: define the tier groups with `groups add small|medium|large <platform>:<model>`, or set `config set model <name> --repo <path>` or `config set platforms.<id>.model <name>`. See [configuration.md](configuration.md) (Model tiers) |
+| The setup wizard did not offer default model groups | It offers the small, medium and large groups once, on a machine with no groups. Add them later with `groups add small|medium|large ...` |
 | A dispatch fails at once | The worker CLI is not installed or not signed in. Run it by hand once. `sdlc-orchestrator config show` shows which platform the work goes to |
 | The Test stage fails at once | No test command was found. Set it: `config set test_command "<command>" --repo <path>`. A repo with more than one project needs it |
 | A task says `needs_attention` | Tests, review, CI or PR feedback ran out of retries. Read the findings and tell the agent what to do |
@@ -23,7 +23,7 @@
 | A worker on Windows (for example Cursor) reports "Can't find Bash" and cannot run builds or tests | The first `bash` on PATH is the WSL launcher in `WindowsApps`, which fails without a WSL distribution. Local dispatches now put Git Bash first on the worker's PATH (found through `CLAUDE_CODE_GIT_BASH_PATH`, `git.exe` on PATH, or the default Git for Windows folders). Install Git for Windows if none is found. Container runs are not changed |
 | `spawn ENAMETOOLONG` on Windows | The prompt was too long for a command line. Prompts over 8,000 characters are passed as a file. If you still see it, run `npm run build` and reload your tool |
 | A story is missing from "what's open?" | Check `node dist/cli/index.js tasks list`; make sure the repo is registered (`repos list`) |
-| `Model "x" is not available` | The name is not valid for that platform's CLI. Fix it with `config set <role>.model <name>` or `config set platforms.<id>.model <name>` (in Copilot CLI, `/model` lists the names) |
+| `Model "x" is not available` | The name is not valid for that platform's CLI. Fix the member in its group (`groups add <tier> <platform>:<model>` replaces it) or `config set platforms.<id>.model <name>` (in Copilot CLI, `/model` lists the names) |
 | Dispatch failed for another reason | Read `~/.ai-sdlc-orchestrator/dispatches/<id>/meta.json` (`error`, `stderr_tail`, `output`) |
 | Changes to the code have no effect | Run `npm run build`, then reload your tool (the servers run from `dist/`) |
 | A step is refused with `hook '<name>' (...) refused this step` | A [hook](hooks.md) failed. The message has its exit code and last output; `sdlc-orchestrator hooks log` has more. Fix the cause, or `hooks remove <name>` |

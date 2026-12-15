@@ -1,4 +1,7 @@
-import { parseTriageAnalysis, routeFor } from "../workflow/triage.js";
+import { parseAssessment, parseAssessmentResult } from "../../../shared/assessment.js";
+import { parseTriageAnalysis, routeFor, DEFAULT_TRIAGE } from "../workflow/triage.js";
+import { chooseRoute } from "../workflow/router.js";
+import { shippedRoutes } from "../workflow/policy.js";
 import { checkRequirement } from "../workflow/requirement-gate.js";
 import { checkTestLevels } from "../../../shared/test-levels.js";
 
@@ -17,6 +20,9 @@ export interface EvalChecks {
   min_citations?: number;
   exact?: string;
   max_chars?: number;
+  assessment_json?: boolean;
+  assessment_request?: boolean;
+  assessment_route?: { kind?: string; breaking: boolean; reversible: boolean; requirement_clarity: "high" | "low"; expect: "full" | "light" | "direct" | "answer" };
   triage_route?: { breaking: boolean; reversible: boolean; requirement_clarity: "high" | "low"; expect: "heavy" | "light" };
 }
 
@@ -94,6 +100,14 @@ export function checkArtifact(artifact: string, c: EvalChecks): CheckResult {
       const r = routeFor({ ...base, computed: t });
       if ((expect === "heavy") !== r.heavy) f.push(`route should be ${expect}, but files_affected=${t.files_affected}, has_precedent=${t.has_precedent ? "yes" : "no"} give ${r.heavy ? "heavy" : "light"}`);
     }
+  }
+  if (c.assessment_json && !parseAssessment(md)) f.push("must be only a JSON object with difficulty, risk and suggested_tier (low|medium|high, low|medium|high, small|medium|large)");
+  if (c.assessment_request && !parseAssessmentResult(md)?.request) f.push("must carry a request with goal, acceptance_criteria, out_of_scope and open_questions");
+  if (c.assessment_route) {
+    const { expect, kind, ...flags } = c.assessment_route;
+    const assessment = parseAssessment(md);
+    const r = chooseRoute({ kind: kind ?? "feature", status: assessment ? "assessed" : "unparsed", assessment, flags: { ...flags, files_affected: 1, has_precedent: true }, retried_after_test_failure: false, routes: shippedRoutes(), triage: DEFAULT_TRIAGE });
+    if (r.route !== expect) f.push(`route should be ${expect}, but the router gives ${r.route} (${r.reasons.join("; ")})`);
   }
   if (c.max_chars && md.length > c.max_chars) f.push(`too long: ${md.length} characters (limit ${c.max_chars})`);
   return { pass: !f.length, failures: f };

@@ -44,12 +44,6 @@ export interface HookDef {
   timeout_seconds?: number;
 }
 
-export interface RoleConfig {
-  platform?: string | null;
-  model?: string | null;
-  model_group?: string | null;
-}
-
 export interface AutopilotConfig {
   platform?: string;
   agent?: string;
@@ -69,6 +63,7 @@ export interface OrchestratorConfig extends CoreConfig {
     dependency_audit_command?: string;
     static_analysis_command?: string;
     tests_first?: boolean;
+    routing?: RoutingMode;
     scope_check?: ScopeCheck;
     shape_check?: ScopeCheck;
     scope_allow?: string[];
@@ -86,21 +81,6 @@ export interface OrchestratorConfig extends CoreConfig {
     verify_start_command?: string;
     verify_headed?: boolean;
     verify_handover_timeout?: number;
-    review_platform?: string;
-    triage?: RoleConfig;
-    analysis?: RoleConfig;
-    coding?: RoleConfig;
-    test?: RoleConfig;
-    review?: RoleConfig;
-    verify?: RoleConfig;
-    triage_model?: string;
-    analysis_model?: string;
-    coding_model?: string;
-    test_model?: string;
-    review_model?: string;
-    verify_model?: string;
-    verify_platform?: string;
-    retry_model?: string;
     hooks?: HookDef[];
     features?: FeaturesConfig;
     ci_required_checks?: string[];
@@ -114,6 +94,7 @@ export interface OrchestratorConfig extends CoreConfig {
   branch_pattern?: string;
   ticket_source?: TicketSource;
   tests_first?: boolean;
+  routing?: RoutingMode;
   scope_check?: ScopeCheck;
   shape_check?: ScopeCheck;
   scope_allow?: string[];
@@ -124,21 +105,6 @@ export interface OrchestratorConfig extends CoreConfig {
   budget?: BudgetConfig;
   hooks?: HookDef[];
   features?: FeaturesConfig;
-  triage?: RoleConfig;
-  analysis?: RoleConfig;
-  coding?: RoleConfig;
-  test?: RoleConfig;
-  review?: RoleConfig;
-  verify?: RoleConfig;
-  review_platform?: string;
-  verify_platform?: string;
-  triage_model?: string;
-  analysis_model?: string;
-  coding_model?: string;
-  test_model?: string;
-  review_model?: string;
-  verify_model?: string;
-  retry_model?: string;
   autopilot?: AutopilotConfig;
   shared_dir?: string;
   skills_dir?: string;
@@ -181,77 +147,34 @@ export function childRepos(root: string): string[] {
   return absChildren(root, entry?.[1]);
 }
 
-export const MODEL_ROLES = ["triage", "analysis", "coding", "test", "review", "verify"] as const;
-export type ModelRole = (typeof MODEL_ROLES)[number];
-export const GROUP_ROLES = ["triage", "analysis", "coding", "test", "review", "verify"] as const;
-export type GroupRole = (typeof GROUP_ROLES)[number];
-
-function layerValue(e: any, role: ModelRole, field: "platform" | "model" | "model_group"): string | null | undefined {
-  const nested = e?.[role]?.[field];
-  if (nested !== undefined) return nested;
-  const flat = e?.[`${role}_${field}`];
-  return flat === undefined ? undefined : flat;
-}
-
-export function rolePlatform(root: string, role: ModelRole): string | undefined {
-  const cfg = loadConfig();
-  const repo = layerValue(projectConfig(root), role, "platform");
-  const v = repo !== undefined ? repo : layerValue(cfg, role, "platform");
-  return v === null ? cfg.default_platform : v || undefined;
-}
-
-export function roleModel(root: string, role: ModelRole): string | undefined {
-  const own = layerValue(projectConfig(root), role, "model");
-  if (own !== undefined) return own || undefined;
-  return layerValue(loadConfig(), role, "model") || undefined;
-}
-
-export function roleGroup(root: string, role: ModelRole): ResolvedGroup | undefined {
-  const cfg = loadConfig();
-  const repo = projectConfig(root);
-  const repoGroup = layerValue(repo, role, "model_group");
-  const repoOwnsRole = layerValue(repo, role, "platform") !== undefined || layerValue(repo, role, "model") !== undefined;
-  const name = repoGroup !== undefined ? repoGroup : repoOwnsRole ? undefined : layerValue(cfg, role, "model_group");
-  if (!name) return undefined;
-  const group = normalizeGroup(name, cfg.model_groups?.[name]);
-  if (!group) throw new Error(`${role} uses model group '${name}', which is not defined (sdlc-orchestrator groups list)`);
-  return group;
-}
-
-export function roleGroups(root: string): Partial<Record<GroupRole, ResolvedGroup>> {
-  const out: Partial<Record<GroupRole, ResolvedGroup>> = {};
-  for (const r of GROUP_ROLES) { const g = roleGroup(root, r); if (g) out[r] = g; }
-  return out;
-}
-
-export function rolesWithoutModel(root: string): ModelRole[] {
-  const cfg = loadConfig();
-  const models = roleModels(root);
-  return MODEL_ROLES.filter((r) => {
-    try { if (roleGroup(root, r)) return false; } catch { return false; }
-    if (models[r].model) return false;
-    return !cfg.platforms?.[rolePlatform(root, r) ?? cfg.default_platform]?.model;
-  });
-}
+export const TIERS = ["small", "medium", "large"] as const;
+export type ModelTier = (typeof TIERS)[number];
 
 export function requireModel(root: string): boolean {
   return (projectConfig(root)?.require_model ?? loadConfig().require_model) !== false;
 }
 
-export function modelFor(root: string, role: ModelRole, explicit?: string | null, opts: { retry?: boolean } = {}): string | undefined {
-  const retry = opts.retry && role === "coding" ? (projectConfig(root)?.retry_model || loadConfig().retry_model) : undefined;
-  return explicit || retry || roleModel(root, role) || projectConfig(root)?.model || undefined;
+export function modelFor(root: string, explicit?: string | null): string | undefined {
+  return explicit || projectConfig(root)?.model || undefined;
 }
 
-export function roleModels(root: string): Record<ModelRole, { model: string | null; from: "role (repo)" | "role (global)" | "repo model" | "default" }> {
-  const own = projectConfig(root), cfg = loadConfig();
-  const out = {} as ReturnType<typeof roleModels>;
-  for (const r of MODEL_ROLES) {
-    const o = layerValue(own, r, "model"), g = layerValue(cfg, r, "model");
-    const fallback = own?.model ? { model: own.model, from: "repo model" as const } : { model: null, from: "default" as const };
-    out[r] = o ? { model: o, from: "role (repo)" } : o === null ? fallback : g ? { model: g, from: "role (global)" } : fallback;
-  }
-  return out;
+export function tierGroup(tier: ModelTier | undefined): ResolvedGroup | undefined {
+  if (!tier) return undefined;
+  const groups = loadConfig().model_groups ?? {};
+  const i = TIERS.indexOf(tier);
+  const order = [...TIERS.slice(i), ...TIERS.slice(0, i).reverse()];
+  for (const t of order) { const g = normalizeGroup(t, groups[t]); if (g) return g; }
+  return undefined;
+}
+
+export function tierGroups(): Record<ModelTier, ResolvedGroup | null> {
+  const groups = loadConfig().model_groups ?? {};
+  return { small: normalizeGroup("small", groups.small) ?? null, medium: normalizeGroup("medium", groups.medium) ?? null, large: normalizeGroup("large", groups.large) ?? null };
+}
+
+export function tiersWithoutModel(): ModelTier[] {
+  const g = tierGroups();
+  return TIERS.filter((t) => !g[t]);
 }
 
 export function repoSettings(root: string): { tests_first: boolean; scope_check: ScopeCheck; shape_check: ScopeCheck; scope_allow: string[]; test_command: string | null } {
@@ -266,6 +189,14 @@ export function repoSettings(root: string): { tests_first: boolean; scope_check:
     scope_allow: [...(cfg.scope_allow ?? []), ...(p?.scope_allow ?? [])],
     test_command: p?.test_command ?? null,
   };
+}
+
+export type RoutingMode = "triage" | "assessment" | "full";
+export const ROUTING_MODES: readonly RoutingMode[] = ["triage", "assessment", "full"];
+
+export function routingMode(root: string): RoutingMode {
+  const v = projectConfig(root)?.routing ?? loadConfig().routing;
+  return ROUTING_MODES.includes(v as RoutingMode) ? (v as RoutingMode) : "triage";
 }
 
 export function e2eSettings(root: string): { command: string | null; paths: string[] } {

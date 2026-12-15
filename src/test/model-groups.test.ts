@@ -42,7 +42,7 @@ const { readDispatchMeta, readDispatchRecord } = await import("../plugins/sdlc/s
 const { detectLimit } = await import("../ai-runtime-adapter/platforms/platforms.js");
 const { memberPlan } = await import("../plugins/sdlc/dispatch/context.js");
 const ce = await import("../config/config-edit.js");
-const { roleGroup, roleGroups } = await import("../config/config.js");
+const { tierGroup, tierGroups } = await import("../config/config.js");
 
 async function wait(id: string) {
   for (let i = 0; i < 150; i++) { const m = getDispatch(id); if (m.status !== "in-flight") return m; await new Promise((r) => setTimeout(r, 100)); }
@@ -126,55 +126,40 @@ test("a group of one, or no group, never rotates", async () => {
   assert.ok(!m.superseded_by);
 });
 
-test("groups: define, reject bad input, use from a role, and refuse removal while in use", () => {
+test("groups: define, reject bad input, use as tiers, and remove", () => {
   writeCfg({ first: platform("first", "ok") }, { model_groups: undefined });
   assert.throws(() => ce.setModelGroup("first", ["first"]), /is a platform id/);
   assert.throws(() => ce.setModelGroup("bad name", ["first"]), /group name/);
   assert.throws(() => ce.setModelGroup("g1", []), /at least one member/);
   assert.throws(() => ce.setModelGroup("g1", ["nope:m"]), /unknown platform/);
   assert.throws(() => ce.setModelGroup("g1", ["first:a", "first:a"]), /twice/);
-  const r = ce.setModelGroup("g1", ["first:a", "claude:b", "cursor"]);
+  const r = ce.setModelGroup("small", ["first:a", "claude:b", "cursor"]);
   assert.deepEqual(r.members, [{ platform: "first", model: "a" }, { platform: "claude", model: "b" }, { platform: "cursor" }]);
-  assert.deepEqual(Object.keys(ce.listModelGroups()), ["g1"]);
-
-  assert.throws(() => ce.updateSetting(undefined, "coding.model_group", "missing"), /no model group named 'missing'/);
-  ce.updateSetting(undefined, "coding.model_group", "g1");
-  assert.equal(roleGroup(rootKey, "coding")?.name, "g1");
-  assert.equal(roleGroup(rootKey, "analysis"), undefined);
-  assert.deepEqual(Object.keys(roleGroups(rootKey)), ["coding"]);
-  assert.throws(() => ce.removeModelGroup("g1"), /still used by: global coding/);
-
-  ce.setModelGroup("g2", ["claude:x"]);
-  ce.updateSetting(rootKey, "coding.model_group", "g2");
-  assert.equal(roleGroup(rootKey, "coding")?.name, "g2", "the repo's group beats the global one");
-  ce.updateSetting(rootKey, "coding.model_group", "default");
-  assert.equal(roleGroup(rootKey, "coding"), undefined, "'default' on the repo turns the global group off for it");
-  ce.updateSetting(rootKey, "coding.model_group", null);
-  assert.equal(roleGroup(rootKey, "coding")?.name, "g1");
-  ce.updateSetting(rootKey, "coding.platform", "claude");
-  assert.equal(roleGroup(rootKey, "coding"), undefined, "a platform set on the repo's role beats the global group");
-
-  ce.updateSetting(rootKey, "coding.platform", null);
-  ce.updateSetting(undefined, "coding.model_group", null);
-  assert.equal(ce.removeModelGroup("g1").removed, true);
-  assert.equal(ce.removeModelGroup("g1").removed, false);
+  assert.deepEqual(Object.keys(ce.listModelGroups()), ["small"]);
+  assert.equal(tierGroup("small")?.name, "small");
+  assert.equal(tierGroups().small?.name, "small");
+  assert.equal(tierGroups().large, null);
   assert.ok(ce.describeConfig().global.model_groups);
+  assert.equal(ce.removeModelGroup("small").removed, true);
+  assert.equal(ce.removeModelGroup("small").removed, false);
 });
 
-test("memberPlan uses the group unless the caller names a platform or model", () => {
-  writeCfg({ first: platform("first", "ok") }, { model_groups: { duo: [{ platform: "first", model: "a" }, { platform: "claude", model: "b" }] }, analysis: { model_group: "duo" } });
+test("memberPlan uses the tier's group unless the caller names a platform or model", () => {
+  writeCfg({ first: platform("first", "ok") }, { model_groups: { small: [{ platform: "first", model: "a" }, { platform: "claude", model: "b" }], large: [{ platform: "claude", model: "c" }] } });
   const single = () => ({ platform: "good", model: "z" });
-  assert.deepEqual(memberPlan(rootKey, "analysis", {}, single).map((m) => m.platform), ["first", "claude"]);
-  assert.deepEqual(memberPlan(rootKey, "analysis", { platform: "claude" }, single), [{ platform: "good", model: "z" }]);
-  assert.deepEqual(memberPlan(rootKey, "analysis", { model: "x" }, single), [{ platform: "good", model: "z" }]);
-  assert.deepEqual(memberPlan(rootKey, "coding", {}, single), [{ platform: "good", model: "z" }]);
-  writeCfg({ first: platform("first", "ok") }, { model_groups: {}, analysis: { model_group: "duo" } });
-  assert.throws(() => memberPlan(rootKey, "analysis", {}, single), /not defined/);
+  assert.deepEqual(memberPlan({ tier: "small" }, single).map((m) => m.platform), ["first", "claude"]);
+  assert.deepEqual(memberPlan({ tier: "large" }, single).map((m) => m.model), ["c"]);
+  assert.deepEqual(memberPlan({ tier: "medium" }, single).map((m) => m.model), ["c"], "a missing tier uses the nearest defined group, the stronger first");
+  assert.deepEqual(memberPlan({}, single).map((m) => m.model), ["c"], "no tier and no task means large");
+  assert.deepEqual(memberPlan({ tier: "small", platform: "claude" }, single), [{ platform: "good", model: "z" }]);
+  assert.deepEqual(memberPlan({ tier: "small", model: "x" }, single), [{ platform: "good", model: "z" }]);
+  writeCfg({ first: platform("first", "ok") }, { model_groups: {} });
+  assert.deepEqual(memberPlan({ tier: "small" }, single), [{ platform: "good", model: "z" }], "no group at all: the default platform and the repo model");
 });
 
 test("review group: independent members go first, a limit rotates only among independent ones", async () => {
   writeCfg({ first: platform("first", "limit"), second: platform("second", "limit"), third: platform("third", "ok"), good: platform("good", "ok") },
-    { model_groups: { rv: [{ platform: "claude", model: "same" }, { platform: "first" }, { platform: "third" }] }, review: { model_group: "rv" } });
+    { model_groups: { large: [{ platform: "claude", model: "same" }, { platform: "first" }, { platform: "third" }] } });
   g("checkout", "-q", "-b", "story/rv");
   writeFileSync(join(repo, "feature.js"), "export const a = 1;\n");
   g("add", "feature.js"); g("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "feature");
@@ -206,7 +191,7 @@ test("a dispatch records where its model came from, and says CLI default when no
 
 test("require_model refuses a session with no model, accepts one with a model, and can be set per repo", async () => {
   writeCfg({ good: platform("good", "ok"), withmodel: { ...platform("withmodel", "ok"), model: "pm-1" } }, { model_groups: undefined, require_model: true });
-  await assert.rejects(startAgentDispatch(argsFor("analysis", { platform: "good" })), /require_model is on.*config set <role>.model_group/s);
+  await assert.rejects(startAgentDispatch(argsFor("analysis", { platform: "good" })), /require_model is on.*groups add small/s);
   await wait((await startAgentDispatch(argsFor("analysis", { platform: "good", model: "m-1" }))).dispatch_id);
   await wait((await startAgentDispatch(argsFor("analysis", { platform: "withmodel" }))).dispatch_id);
 
@@ -217,12 +202,12 @@ test("require_model refuses a session with no model, accepts one with a model, a
   ce.updateSetting(rootKey, "require_model", null);
 });
 
-test("roles_without_model lists the roles that would run on the CLI's own default", async () => {
-  const { rolesWithoutModel } = await import("../config/config.js");
-  writeCfg({ good: platform("good", "ok") }, { model_groups: { g: [{ platform: "good", model: "a" }] }, triage: { model_group: "g" }, coding: { model: "m" }, review: { platform: "good" } });
-  assert.deepEqual(rolesWithoutModel(rootKey), ["analysis", "test", "review", "verify"]);
-  writeCfg({ good: { ...platform("good", "ok"), model: "pm" } }, { default_platform: "good" });
-  assert.deepEqual(rolesWithoutModel(rootKey), [], "a platform model counts as a model");
+test("tiers_without_model lists the tiers that have no group", async () => {
+  const { tiersWithoutModel } = await import("../config/config.js");
+  writeCfg({ good: platform("good", "ok") }, { model_groups: { small: [{ platform: "good", model: "a" }] } });
+  assert.deepEqual(tiersWithoutModel(), ["medium", "large"]);
+  writeCfg({ good: platform("good", "ok") }, { model_groups: {} });
+  assert.deepEqual(tiersWithoutModel(), ["small", "medium", "large"]);
 });
 
 test("a model is required by default: with require_model unset a session with no model is refused, and false opts out", async () => {
@@ -242,17 +227,17 @@ test("rotate: each plan starts one member further along and wraps; sequence alwa
   assert.ok(!existsSync(join(dir, "group-cursors.json")) || !("solo" in JSON.parse(readFileSync(join(dir, "group-cursors.json"), "utf8"))), "a group of one keeps no state");
 
   const members = [{ platform: "first", model: "a" }, { platform: "second", model: "b" }, { platform: "third", model: "c" }];
-  writeCfg({ first: platform("first", "ok") }, { model_groups: { rr: { strategy: "rotate", members }, seq: members }, analysis: { model_group: "rr" }, coding: { model_group: "seq" } });
+  writeCfg({ first: platform("first", "ok") }, { model_groups: { small: { strategy: "rotate", members }, large: members } });
   const single = () => ({ platform: "good", model: "z" });
-  const order = (role: "analysis" | "coding") => memberPlan(rootKey, role, {}, single).map((m) => m.platform).join(">");
-  assert.equal(order("analysis"), "first>second>third");
-  assert.equal(order("analysis"), "second>third>first");
-  assert.equal(order("analysis"), "third>first>second");
-  assert.equal(order("analysis"), "first>second>third");
-  assert.equal(order("coding"), "first>second>third");
-  assert.equal(order("coding"), "first>second>third", "sequence is unchanged");
-  assert.equal(memberPlan(rootKey, "analysis", { model: "x" }, single)[0].platform, "good", "a model named on the call skips the group and does not advance it");
-  assert.equal(order("analysis"), "second>third>first");
+  const order = (tier: "small" | "large") => memberPlan({ tier }, single).map((m) => m.platform).join(">");
+  assert.equal(order("small"), "first>second>third");
+  assert.equal(order("small"), "second>third>first");
+  assert.equal(order("small"), "third>first>second");
+  assert.equal(order("small"), "first>second>third");
+  assert.equal(order("large"), "first>second>third");
+  assert.equal(order("large"), "first>second>third", "sequence is unchanged");
+  assert.equal(memberPlan({ tier: "small", model: "x" }, single)[0].platform, "good", "a model named on the call skips the group and does not advance it");
+  assert.equal(order("small"), "second>third>first");
 });
 
 test("rotate: set with strategy, listed as a rotating group, stored as an object only when it rotates", () => {
@@ -269,9 +254,5 @@ test("rotate: set with strategy, listed as a rotating group, stored as an object
   assert.equal(listed.spread.strategy, "rotate");
   assert.equal(listed.spread.members.length, 2);
   assert.throws(() => ce.setModelGroup("bad", ["claude:a"], "random" as any), /strategy 'random' unknown/);
-  ce.updateSetting(undefined, "triage.model_group", "spread");
-  assert.equal(roleGroup(rootKey, "triage")?.strategy, "rotate");
-  assert.throws(() => ce.removeModelGroup("spread"), /still used by/);
-  ce.updateSetting(undefined, "triage.model_group", null);
   assert.equal(ce.removeModelGroup("spread").removed, true);
 });

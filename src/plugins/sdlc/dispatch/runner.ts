@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { requireAssessmentRecord } from "../stores/assessment-store.js";
 import { mkdirSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { dispatchDir, writeDispatchRecord, readDispatchMeta, isRunning, type DispatchMeta, type RotationAttempt } from "../stores/dispatch-store.js";
@@ -68,6 +69,7 @@ export interface StartArgs {
   idempotencyKey?: string;
   pluginId?: string;
   requestMetadata?: Record<string, unknown>;
+  assessmentSession?: boolean;
 }
 
 function costScope(a: StartArgs): Record<string, string> | undefined {
@@ -107,6 +109,7 @@ function dispatchEvent(name: ExecutionEvent["name"], a: StartArgs, meta: Dispatc
 
 export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   const cfg = loadConfig();
+  if (!a.assessmentSession) requireAssessmentRecord(a.task_id);
   if (!a.overrideBudget) {
     const b = a.task_id ? budgetStatus(a.task_id, a.req.projectRoot) : null;
     if (b?.exceeded && b.action === "block") throw new Error(`${b.message} Ask the human whether to continue; to go ahead pass override_budget=true, or raise the budget in config.json.`);
@@ -114,7 +117,7 @@ export async function startAgentDispatch(a: StartArgs): Promise<DispatchMeta> {
   if (!a.overrideBudget) assertWithinCostLimit({ maxCostUsd: a.req.maxCostUsd, scope: costScope(a) }, usageEntries());
   const { override: platformOverride } = resolvePlatform(a.platformId, cfg.platforms);
   if (requireModel(a.req.projectRoot) && !(a.req.model ?? platformOverride.model)) {
-    throw new Error(`no model is set for this ${a.kind} session on ${a.platformId}, and require_model is on, so the CLI default is not allowed. Set one: config set <role>.model_group <group> (groups add ...) or config set <role>.model <name> [--repo <path>], or name a model on the call. To allow the CLI default, turn require_model off.`);
+    throw new Error(`no model is set for this ${a.kind} session on ${a.platformId}, and require_model is on, so the CLI default is not allowed. Define the model groups small, medium and large (sdlc-orchestrator groups add small <platform>:<model>), set a repo model (config set model <name> --repo <path>), or name a model on the call. To allow the CLI default, turn require_model off.`);
   }
   executionEvents.publish(dispatchEvent("execution.queued", a, undefined, {}));
   const id = `d_${randomUUID().slice(0, 8)}`;
