@@ -195,7 +195,7 @@ Facts about the *codebase* are not stored here. They belong in the repo's own in
 
 ## Decisions and when to revisit them
 
-This replaces the old standalone design document. Each line says what was decided and why, and the observable sign that should reopen it.
+Each decision has a record in [decisions/](decisions/README.md) that says why it was made. The table names the record and the observable sign that should reopen the decision.
 
 **Non-goals**
 
@@ -208,21 +208,23 @@ This replaces the old standalone design document. Each line says what was decide
 
 **Decided**
 
-| Decision | Why | Revisit when |
+| Decision | Record | Revisit when |
 |---|---|---|
-| State in SQLite via Node's built-in `node:sqlite` (Node 22.5+) | Transactional, one file, no native packages to install | Several people need one shared orchestrator |
-| Stage documents are Markdown files, metadata in SQLite | You can read and edit them; the next stage reads your edit | Never expected |
-| Multi-platform through an adapter layer, with skills injected into the prompt | The same skill runs identically on every platform and gets one content-hash version | A platform cannot be driven headlessly |
-| Search is SQLite FTS5 over past documents and edge cases, not embeddings | Free, no new infrastructure; the corpus is small. `search_precedent` logs zero-hit queries so a miss is observable | `list_zero_hit_searches` shows keyword search often misses similar cases with different wording |
-| No code index or codemap | An index goes stale unless continuously invalidated. Structure notes belong in the repo's own instruction files | Analysis sessions spend most of their time locating code (check `duration_ms` in a dispatch's `meta.json`). Planned then as a read-only `code-index` MCP server we run (tracked as a GitHub issue) |
-| Learnings are plain per-repo Markdown, read whole, never written from dispatch output | A hostile ticket or file must not be able to plant text injected into every later session | Several teammates share one setup (learnings are per machine, not team-visible) |
-| Secret-looking strings are redacted from every prompt this tool builds, and every prompt labels ticket, repo and note text as untrusted data | A key pasted into a ticket must not reach the AI vendor, and hostile text must not steer a session | A secret slips past the patterns, or a false positive hides text a stage needs (see [Data handling](security.md#data-handling-and-secrets)) |
-| The optional AI review is a read-only dispatch given the branch diff, on `default_platform` unless a `review` platform or model is set (a different one gives a real second opinion; the result says whether it was independent), and it only advises | A model reviewing its own work shares its blind spots; the human still decides | Reviews rubber-stamp (approve every time), or the reviewer is the same platform and model as the coder (the result says so). Measured by `sdlc-orchestrator reviews stats` (human sent the task back after an approval) |
-| Codebase facts are suggested to you, not stored | They belong in the repo, where the whole team gets them | Never expected |
-| Dispatches are always asynchronous, polled | One model for every platform; no separate synchronous mode to maintain | Never expected |
-| Big stories are split automatically for review (breakdown), and the server refuses children until you approve it | Over-splitting and never splitting both cost you; a human checks the cut | Review shows the splits are usually accepted unchanged |
-| Multi-repo: read-only context from other repos, child tasks for changes in several | Keeps one write target (one branch, one PR) per task | Cross-repo changes become the norm |
-| The next step of a task is chosen by code (`src/plugins/sdlc/engine`), not by the chat agent reading `SYSTEM_PROMPT.md`. Milestones 1, 2a, 2b and 3 (autopilot wiring) cover requirement, design, plan, implementation, test and the review handling. The engine is a new domain folder that composes `workflow` and `dispatch` through its own ports; only `engine/wire.ts` imports them, and nothing below the engine imports it. It is **not** in `ai-factory-core/`. | The agent paid tokens on every turn to pick a step, and the server could not refuse a legal-but-wrong one. A new domain keeps the rule that `workflow`, `dispatch` and `knowledge` never import each other, and keeps the engine testable with fake ports. Core was rejected: it must stay plugin-neutral (its test forbids the words task, stage and branch), and "which stage comes next" is the SDLC plugin's rule. Putting the code in `workflow` would make it import `dispatch` (or the reverse); putting it in `stores` would put rules in the layer that must hold none. | A second plugin needs the same step-picking (then lift the generic part of `nextAction` and the executor into Core), or `wire.ts` grows past one file of glue |
+| State in SQLite via Node's built-in `node:sqlite` (Node 22.5+) | [0001](decisions/0001-sqlite-state.md) | Several people need one shared orchestrator |
+| Stage documents are Markdown files, metadata in SQLite | [0002](decisions/0002-markdown-stage-documents.md) | Never expected |
+| Multi-platform through an adapter layer, with skills injected into the prompt | [0003](decisions/0003-adapter-layer-multi-platform.md) | A platform cannot be driven headlessly |
+| Search is SQLite FTS5 over past documents and edge cases, not embeddings | [0004](decisions/0004-fts5-precedent-search.md) | `list_zero_hit_searches` shows keyword search often misses similar cases with different wording |
+| No code index or codemap | [0005](decisions/0005-no-code-index.md) | Analysis sessions spend most of their time locating code (check `duration_ms` in a dispatch's `meta.json`) |
+| Learnings are plain per-repo Markdown, read whole, never written from dispatch output | [0006](decisions/0006-plain-markdown-learnings.md) | Several teammates share one setup (learnings are per machine, not team-visible) |
+| Secret-looking strings are redacted from every prompt, and every prompt labels ticket, repo and note text as untrusted data | [0007](decisions/0007-secret-redaction-and-untrusted-data.md) | A secret slips past the patterns, or a false positive hides text a stage needs (see [Data handling](security.md#data-handling-and-secrets)) |
+| The optional AI review is a read-only dispatch, and it only advises | [0008](decisions/0008-read-only-ai-review.md) | Reviews rubber-stamp (approve every time), or the reviewer is the same platform and model as the coder. Measured by `sdlc-orchestrator reviews stats` |
+| Codebase facts are suggested to you, not stored | [0009](decisions/0009-codebase-facts-suggested-not-stored.md) | Never expected |
+| Dispatches are always asynchronous, polled | [0010](decisions/0010-async-polled-dispatch.md) | Never expected |
+| Big stories are split automatically for review (breakdown), and the server refuses children until you approve it | [0011](decisions/0011-automatic-breakdown-with-approval.md) | Review shows the splits are usually accepted unchanged |
+| Multi-repo: read-only context from other repos, child tasks for changes in several | [0012](decisions/0012-multi-repo-read-only-context.md) | Cross-repo changes become the norm |
+| The next step of a task is chosen by code (`src/plugins/sdlc/engine`), not by the chat agent | [0013](decisions/0013-engine-picks-next-step.md) | A second plugin needs the same step-picking, or `wire.ts` grows past one file of glue |
+| Model tiers (small and large groups): a small model assesses each task, code picks the tier, hard floors always go to the large tier | [0014](decisions/0014-model-tiers-chosen-by-evidence.md) | The step-1 log shows the assessment often disagrees with the outcome, or it costs more than it saves |
+| Every request is assessed and rewritten (user approves) before any dispatch; a pure router picks a named route (full, light, direct, answer) | [0015](decisions/0015-assess-then-route-each-request.md) | Most direct or answer routes end in a retry, or users reject most rewrites |
 
 **MCP placement**
 

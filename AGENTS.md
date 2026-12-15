@@ -83,6 +83,7 @@ Task recipes for coding agents live in `.claude/skills/` (`add-mcp-tool`, `add-c
 - Changing a tool name, argument or message: update [docs/mcp-servers.md](docs/mcp-servers.md). Changing a setting: update [docs/configuration.md](docs/configuration.md) and [docs/cli.md](docs/cli.md) (the command and settings reference).
 - Changing agent files (`orchestrator-agent/`): the installed copies are not updated until `sdlc-orchestrator install --target <tool>` is rerun and a new chat is opened.
 - Open work is tracked as GitHub issues. When an issue ships, close it and record it in [docs/features.md](docs/features.md).
+- A design decision is recorded as an ADR in `docs/decisions/` (format in its [README](docs/decisions/README.md)), named `NNNN-title.md`. Record one when a change settles or reverses a design choice. A superseded ADR keeps its file and gets the status `Superseded by NNNN`. When you add an ADR, add its row to the table in [docs/architecture.md](docs/architecture.md#decisions-and-when-to-revisit-them).
 - Prefer small, reversible changes; no drive-by refactors. Keep the docs' tone: plain, short sentences.
 - Do not add comments to code. They go out of date quickly. Use clear names and small functions instead. Put the reasoning in the docs or the commit message. The code has no comments now; keep it that way.
 
