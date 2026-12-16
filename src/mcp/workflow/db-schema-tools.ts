@@ -11,7 +11,7 @@ export function registerDbSchemaTools(server: McpServer): void {
       read_with: z.string().optional(), task_id: z.string().optional(),
       tables: z.array(z.any()), views: z.array(z.any()).optional(), routines: z.array(z.any()).optional(),
     },
-    (a) => run(() => { const { project_root, task_id, ...report } = a; return wf.dbSchema.report(project_root, report, task_id); }),
+    (a) => run(() => wf.dbSchema.reportFor(a)),
   );
   server.tool(
     "list_db_schemas",

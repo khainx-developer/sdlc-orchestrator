@@ -1,11 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { repoSettings, verifySettingsView, e2eSettings, featureStates, ticketSource, modelFor, tierGroups, tiersWithoutModel } from "../../config/config.js";
-import { frozenFilesFrom } from "../../plugins/sdlc/stores/dispatch-store.js";
 import { budgetStatus } from "../../plugins/sdlc/stores/budget.js";
 import { usageSummary } from "../../plugins/sdlc/stores/usage.js";
 import { requireGitRepo } from "../../plugins/sdlc/dispatch/target.js";
-import { codingPrompt, e2ePrompt } from "../../plugins/sdlc/dispatch/prompt.js";
+import { e2ePrompt } from "../../plugins/sdlc/dispatch/prompt.js";
 import { startCodingSession } from "../../plugins/sdlc/dispatch/coding-session.js";
 import { startTestAuthoringSession } from "../../plugins/sdlc/dispatch/test-authoring-session.js";
 import { startAnalysisSession } from "../../plugins/sdlc/dispatch/analysis-session.js";

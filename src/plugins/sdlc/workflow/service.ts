@@ -11,6 +11,7 @@ import type { AssessmentState } from "../../../shared/tier.js";
 import { prepareDatabase, normaliseRoots } from "./open.js";
 import { WorkflowError } from "../../../shared/errors.js";
 import { recordHumanDecision } from "../stores/review-outcomes.js";
+import { readDispatchMeta } from "../stores/dispatch-store.js";
 import { Autonomy } from "./autonomy.js";
 import { Candidates } from "./candidates.js";
 import { PrFeedback } from "./pr-feedback.js";
@@ -223,6 +224,18 @@ export class Workflow {
 
   reviewHistory(task_id: string) { return this.cycles.reviewHistory(task_id); }
 
+  reportSpecWrongFrom(task_id: string, return_to: string, a: { dispatch_id?: string; issue?: string; evidence?: string }) {
+    let issue = a.issue;
+    if (!issue && a.dispatch_id) {
+      const m = readDispatchMeta(a.dispatch_id);
+      if (m.task_id !== task_id) throw new WorkflowError(`dispatch ${a.dispatch_id} belongs to task ${m.task_id}, not ${task_id}`);
+      if (!m.spec_wrong) throw new WorkflowError(`dispatch ${a.dispatch_id} did not report a wrong spec`);
+      issue = m.spec_issue ?? undefined;
+    }
+    if (!issue) throw new WorkflowError("give dispatch_id of a spec_wrong dispatch, or issue text");
+    return this.reportSpecWrong(task_id, issue, return_to, a.evidence);
+  }
+
   reportSpecWrong(task_id: string, issue: string, return_to: string, evidence?: string) {
     const t = this.shape(this.row(task_id));
     const pol = this.policy();
@@ -264,6 +277,8 @@ export class Workflow {
     return { task: this.getTask(task_id), returned_to: return_to, question_id: question?.id ?? null, display };
   }
 
+  recordStageArtifact(task_id: string, stage: string, a: Parameters<Artifacts["recordStageArtifact"]>[2]) { return this.artifacts.recordStageArtifact(task_id, stage, a); }
+  testLevelsReport(task_id: string) { return this.gates.testLevelsReport(task_id); }
   recordArtifact(task_id: string, stage: string, content: string, input_refs?: object[], skill_version?: string, platform?: string) { return this.artifacts.recordArtifact(task_id, stage, content, input_refs, skill_version, platform); }
 
   verifyContext(task_id: string) { return this.artifacts.verifyContext(task_id); }

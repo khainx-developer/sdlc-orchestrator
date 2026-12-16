@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { launchRunner, readRunnerLog } from "../../plugins/sdlc/autopilot/runner-log.js";
+import { startAutonomousRun, autonomousRunStatus, resumeAutonomousRun } from "../../plugins/sdlc/autopilot/run-control.js";
 import { wf, run, tid } from "./shared.js";
 
 export function registerAutonomyTools(server: McpServer): void {
@@ -12,20 +12,13 @@ export function registerAutonomyTools(server: McpServer): void {
       hours: z.number().positive().optional().describe("the run ends after this many hours"),
       max_dispatches: z.number().int().min(1).optional().describe("AI sessions the run may start; default policy.autonomy.max_dispatches_per_run"),
     },
-    (a) => run(() => {
-      const started = wf.autonomy.startRun(a);
-      return { ...started, runner: launchRunner(started.run.run_id) };
-    })
+    (a) => run(() => startAutonomousRun(wf, a))
   );
   server.tool(
     "get_autonomous_run_status",
     "Progress of an unattended run right now: live or ended (and why), sessions and agent turns spent against their limits, deadline, how many tasks are still open or waiting, and the last lines of the background runner's log. Omit run_id for the latest run. Use it when the human asks how a run is going; for the per-task outcome use get_autonomous_run_report.",
     { run_id: z.string().optional(), log_lines: z.number().int().min(0).max(100).optional() },
-    (a) => run(() => {
-      const id = a.run_id ?? wf.autonomy.listRuns(1)[0]?.run_id;
-      if (!id) throw new Error("no runs yet");
-      return { ...wf.autonomy.status(id), runner_log: readRunnerLog(id, a.log_lines ?? 15) };
-    })
+    (a) => run(() => autonomousRunStatus(wf, a))
   );
   server.tool(
     "list_autonomous_runs",
@@ -37,11 +30,7 @@ export function registerAutonomyTools(server: McpServer): void {
     "resume_autonomous_run",
     "Start the background runner again for an active run whose runner is gone (after a reboot or crash). Only when the human asks. Does nothing for a run that has ended.",
     { run_id: z.string() },
-    (a) => run(() => {
-      const r = wf.autonomy.getRun(a.run_id);
-      if (!wf.autonomy.isLive(r)) throw new Error(`run ${r.run_id} is not active (${r.status}${r.end_reason ? `: ${r.end_reason}` : ""})`);
-      return { run_id: r.run_id, runner: launchRunner(r.run_id) };
-    })
+    (a) => run(() => resumeAutonomousRun(wf, a.run_id))
   );
   server.tool(
     "stop_autonomous_run",

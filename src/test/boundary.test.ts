@@ -150,6 +150,14 @@ export function cliFsWriters(files: Record<string, string>): string[] {
     .sort();
 }
 
+export function mcpBlockBodies(files: Record<string, string>): string[] {
+  return Object.entries(files)
+    .map(([f, t]) => [unix(f).replace(/\.ts$/, ""), t] as const)
+    .filter(([f, t]) => f.startsWith("mcp/") && /\brun\(\s*(?:async\s*)?\(\)\s*=>\s*\{/.test(t))
+    .map(([f]) => f.slice("mcp/".length))
+    .sort();
+}
+
 export function longFiles(files: Record<string, string>, folder: string, max: number): string[] {
   return Object.entries(files)
     .map(([f, t]) => [unix(f).replace(/\.ts$/, ""), t.split("\n").length] as const)
@@ -318,4 +326,20 @@ test("the CLI scanners report a writer, a child_process importer and a long file
 
 test(`no workflow file is longer than ${WORKFLOW_MAX_LINES} lines`, () => {
   assert.deepEqual(longFiles(load(), "plugins/sdlc/workflow/", WORKFLOW_MAX_LINES), []);
+});
+
+const KNOWN_MCP_BLOCK_BODIES = ["dispatch/session-tools"];
+
+test("an MCP tool body is one expression, not a block: logic goes into a domain; the known list may only shrink", () => {
+  assert.deepEqual(mcpBlockBodies(load()), KNOWN_MCP_BLOCK_BODIES);
+});
+
+test("the MCP scanner reports a block body and ignores an expression body and files outside mcp", () => {
+  const files = {
+    [join("mcp", "workflow", "a.ts")]: `server.tool("x", "d", {}, (a) => run(() => { const g = 1; return g; }));`,
+    [join("mcp", "workflow", "b.ts")]: `server.tool("x", "d", {}, (a) => run(async () => { await f(); }));`,
+    [join("mcp", "workflow", "c.ts")]: `server.tool("x", "d", {}, (a) => run(() => wf.thing(a.id)));`,
+    [join("cli", "d.ts")]: `run(() => { x(); });`,
+  };
+  assert.deepEqual(mcpBlockBodies(files), ["workflow/a", "workflow/b"]);
 });

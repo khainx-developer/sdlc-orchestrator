@@ -138,6 +138,12 @@ export class Gates {
     return w ? { state: "waived", version: latest.v, coverage: c.coverage, problems: c.problems, waived_reason: w.reason } : { state: "failed", version: latest.v, coverage: c.coverage, problems: c.problems };
   }
 
+  testLevelsReport(task_id: string) {
+    const g = this.testLevelsGate(task_id);
+    if (g.state === "off") requireFeature(this.wf.getTask(task_id).project_root, "test_levels");
+    return g;
+  }
+
   waiveTestLevelsGate(task_id: string, reason: string) {
     const t = this.wf.shape(this.wf.row(task_id));
     requireFeature(t.project_root, "test_levels");

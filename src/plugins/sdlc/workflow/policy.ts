@@ -237,3 +237,12 @@ export function refreshPolicyFile(opts: { dryRun?: boolean } = {}): PolicyRefres
     return { changed: true, added, backup: `${p}.bak` };
   });
 }
+
+export function applyPolicyPatch(patch: unknown): { ok: true; version: string } {
+  return { ok: true, version: policyVersion(updatePolicy(patch)) };
+}
+
+export function policyView(): { version: string; policy: Policy } {
+  const policy = loadPolicy();
+  return { version: policyVersion(policy), policy };
+}

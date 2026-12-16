@@ -91,6 +91,10 @@ export class DbSchema {
   constructor(private wf: Workflow) {}
   private get db() { return this.wf.db; }
 
+  reportFor({ project_root, task_id, ...input }: { project_root: string; task_id?: string; [k: string]: unknown }) {
+    return this.report(project_root, input, task_id);
+  }
+
   report(project_root: string, input: unknown, task_id?: string) {
     requireFeature(project_root, "db_schema");
     const parsed = Report.safeParse(input);

@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { loadConfig } from "../../config/config.js";
 import { describeConfig } from "../../config/config-edit.js";
-import { PLATFORMS } from "../../ai-runtime-adapter/platforms/platforms.js";
+import { listPlatforms } from "../../plugins/sdlc/dispatch/platform-list.js";
 import { run } from "./shared.js";
 
 export function registerConfigTools(server: McpServer): void {
@@ -19,13 +19,6 @@ export function registerConfigTools(server: McpServer): void {
   
   server.tool(
     "list_platforms", "AI platforms available for dispatch and and the default one.", {},
-    () => run(() => {
-      const cfg = loadConfig();
-      return {
-        default_platform: cfg.default_platform,
-        built_in: Object.values(PLATFORMS).filter((p) => p.id !== "generic").map((p) => ({ id: p.id, label: p.label, command: p.command, enforces_read_only: p.enforcesReadOnly })),
-        custom: Object.keys(cfg.platforms).filter((k) => !PLATFORMS[k]),
-      };
-    })
+    () => run(() => listPlatforms())
   );
 }

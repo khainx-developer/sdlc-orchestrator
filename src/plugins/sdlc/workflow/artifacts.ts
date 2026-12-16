@@ -21,6 +21,16 @@ export class Artifacts {
     return this.storeArtifact(task_id, stage, content, input_refs, skill_version, platform);
   }
 
+  recordStageArtifact(task_id: string, stage: string, a: { dispatch_id?: string; content?: string; input_refs?: object[]; skill_version?: string; platform?: string }) {
+    if ((a.content === undefined) === (a.dispatch_id === undefined)) throw new WorkflowError("give exactly one of content or dispatch_id");
+    if (stage === "verification") {
+      if (!a.dispatch_id) throw new WorkflowError("the verification stage is recorded from a completed verify dispatch: pass dispatch_id and omit content");
+      return this.recordVerification(task_id, a.dispatch_id);
+    }
+    const src = a.dispatch_id ? completedArtifact(task_id, a.dispatch_id, stage) : { content: a.content!, skill_version: undefined, platform: undefined };
+    return this.recordArtifact(task_id, stage, src.content, a.input_refs, a.skill_version ?? src.skill_version, a.platform ?? src.platform);
+  }
+
   verifyContext(task_id: string): { criteria: string[]; requirement_version: number; autonomous: boolean } {
     const t = this.wf.shape(this.wf.row(task_id));
     const none = new WorkflowError("no requirement with acceptance criteria for this task");
