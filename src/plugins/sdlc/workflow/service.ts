@@ -12,8 +12,7 @@ import { loadPolicy, policyVersion, type Policy, type RouteName } from "./policy
 import { chooseRoute, type RouteChoice } from "./router.js";
 import type { Assessment } from "../../../shared/assessment.js";
 import type { AssessmentState } from "../../../shared/tier.js";
-import { SCHEMA } from "./schema.js";
-import { migrateOlderTables } from "./migrations.js";
+import { prepareDatabase, normaliseRoots } from "./open.js";
 import { WorkflowError, ConflictError } from "../../../shared/errors.js";
 import { recordHumanDecision, parseVerdict } from "../stores/review-outcomes.js";
 import { redactSecrets } from "../../../config/redact.js";
@@ -26,6 +25,7 @@ import { checkRequirement } from "./requirement-gate.js";
 import { checkTestLevels, type TestLevel } from "../../../shared/test-levels.js";
 import { DbSchema } from "./db-schema.js";
 import { Views } from "./views.js";
+import { ARTIFACTS_DIR, artifactRel, artifactAbs } from "./artifact-paths.js";
 import { readDispatchMeta, completedArtifact } from "../stores/dispatch-store.js";
 import { readVerifyState, evidenceDir } from "../stores/verify-state.js";
 import { extractAcceptanceCriteria } from "../../../shared/criteria.js";
@@ -62,10 +62,6 @@ export function extractFindings(markdown: string): string {
   return lines.slice(start + 1, end).join("\n").trim() || markdown.trim();
 }
 
-const ARTIFACTS_DIR = "artifacts";
-const artifactRel = (task_id: string, stage: string, version: number) => `${ARTIFACTS_DIR}/${task_id}/${stage}.v${version}.md`;
-const artifactAbs = (rel: string) => join(dataDir(), rel);
-
 export { normRoot };
 
 export class Workflow {
@@ -93,54 +89,15 @@ export class Workflow {
       return;
     }
     this.db = new DatabaseSync(file);
-    this.db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
-    migrateOlderTables(this.db);
-    this.db.exec(SCHEMA);
-    this.migrateArtifactsToFiles();
-    this.allowGithubSource();
-    const taskCols = this.db.prepare("PRAGMA table_info(tasks)").all() as { name: string }[];
-    if (!taskCols.some((c) => c.name === "base_branch")) this.db.exec("ALTER TABLE tasks ADD COLUMN base_branch TEXT");
-    for (const [col, ddl] of [["autonomous", "INTEGER DEFAULT 0"], ["run_id", "TEXT"], ["parked_reason", "TEXT"], ["parked_at", "TEXT"], ["kind", "TEXT DEFAULT 'feature'"], ["hotfix", "INTEGER DEFAULT 0"], ["repro_dispatch_id", "TEXT"], ["repro_waived_reason", "TEXT"], ["root_cause", "TEXT"], ["route", "TEXT"], ["route_reasons_json", "TEXT"], ["route_source", "TEXT"]] as const)
-      if (!taskCols.some((c) => c.name === col)) this.db.exec(`ALTER TABLE tasks ADD COLUMN ${col} ${ddl}`);
+    prepareDatabase(this.db);
     this.autonomy = new Autonomy(this);
     this.candidates = new Candidates(this);
     this.prFeedback = new PrFeedback(this);
     this.bugs = new Bugs(this);
-      this.gates = new Gates(this);
+    this.gates = new Gates(this);
     this.dbSchema = new DbSchema(this);
     this.views = new Views(this);
-    for (const table of ["tasks", "search_fts"]) {
-      const roots = this.db.prepare(`SELECT DISTINCT project_root AS r FROM ${table}`).all() as { r: string }[];
-      for (const { r } of roots) if (r !== normRoot(r)) this.db.prepare(`UPDATE ${table} SET project_root=? WHERE project_root=?`).run(normRoot(r), r);
-    }
-  }
-  private allowGithubSource() {
-    const row = this.db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='tasks'").get() as { sql: string };
-    const before = "('jira','adhoc')", after = "('jira','github','adhoc')";
-    if (!row.sql.includes(before)) return;
-    const rebuilt = row.sql.replace(before, after).replace(/^CREATE TABLE (IF NOT EXISTS )?"?tasks"?/i, "CREATE TABLE tasks_new");
-    this.db.exec("PRAGMA foreign_keys=OFF");
-    try {
-      this.db.exec("BEGIN");
-      this.db.exec(`${rebuilt}; INSERT INTO tasks_new SELECT * FROM tasks; DROP TABLE tasks; ALTER TABLE tasks_new RENAME TO tasks; CREATE INDEX IF NOT EXISTS idx_tasks_repo_stage ON tasks(project_root, stage)`);
-      this.db.exec("COMMIT");
-    } catch (e) {
-      this.db.exec("ROLLBACK");
-      throw e;
-    } finally {
-      this.db.exec("PRAGMA foreign_keys=ON");
-    }
-  }
-  private migrateArtifactsToFiles() {
-    const cols = this.db.prepare("PRAGMA table_info(stage_artifacts)").all() as { name: string }[];
-    if (!cols.some((c) => c.name === "file")) this.db.exec("ALTER TABLE stage_artifacts ADD COLUMN file TEXT");
-    const legacy = this.db.prepare("SELECT id, task_id, stage, version, content FROM stage_artifacts WHERE file IS NULL").all() as any[];
-    for (const r of legacy) {
-      const rel = artifactRel(r.task_id, r.stage, r.version);
-      mkdirSync(dirname(artifactAbs(rel)), { recursive: true });
-      writeFileSync(artifactAbs(rel), r.content); // file first: a crash here leaves the row intact and the next start retries
-      this.db.prepare("UPDATE stage_artifacts SET file=?, content='' WHERE id=?").run(rel, r.id);
-    }
+    normaliseRoots(this.db);
   }
 
   policy(): Policy {
