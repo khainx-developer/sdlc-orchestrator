@@ -25,12 +25,11 @@ import { Gates, isHeavy, isRisky } from "./gates.js";
 import { checkRequirement } from "./requirement-gate.js";
 import { checkTestLevels, type TestLevel } from "../../../shared/test-levels.js";
 import { DbSchema } from "./db-schema.js";
+import { Views } from "./views.js";
 import { readDispatchMeta, completedArtifact } from "../stores/dispatch-store.js";
 import { readVerifyState, evidenceDir } from "../stores/verify-state.js";
 import { extractAcceptanceCriteria } from "../../../shared/criteria.js";
 import { checkVerification } from "../stores/verification-doc.js";
-import { usageSummary } from "../stores/usage.js";
-import { budgetStatus } from "../stores/budget.js";
 import { markAssessmentRequired, appendAssessmentRecord, taskAssessment, type TaskRewrite } from "../stores/assessment-store.js";
 import { parseRequest, type AssessedRequest } from "../../../shared/assessment.js";
 import { routeFor, parseTriageAnalysis, type ComputedTriage, type TriageRules } from "./triage.js";
@@ -77,6 +76,7 @@ export class Workflow {
   readonly bugs: Bugs;
   readonly gates: Gates;
   readonly dbSchema: DbSchema;
+  readonly views: Views;
   private file: string;
   constructor(file = join(dataDir(), "workflow.db"), opts: { readOnly?: boolean } = {}) {
     this.file = file;
@@ -89,6 +89,7 @@ export class Workflow {
       this.bugs = new Bugs(this);
       this.gates = new Gates(this);
       this.dbSchema = new DbSchema(this);
+      this.views = new Views(this);
       return;
     }
     this.db = new DatabaseSync(file);
@@ -107,6 +108,7 @@ export class Workflow {
     this.bugs = new Bugs(this);
       this.gates = new Gates(this);
     this.dbSchema = new DbSchema(this);
+    this.views = new Views(this);
     for (const table of ["tasks", "search_fts"]) {
       const roots = this.db.prepare(`SELECT DISTINCT project_root AS r FROM ${table}`).all() as { r: string }[];
       for (const { r } of roots) if (r !== normRoot(r)) this.db.prepare(`UPDATE ${table} SET project_root=? WHERE project_root=?`).run(normRoot(r), r);
@@ -827,72 +829,16 @@ export class Workflow {
     return this.db.prepare("SELECT version, created_at, skill_version, platform FROM stage_artifacts WHERE task_id=? AND stage=? ORDER BY version").all(task_id, stage) as { version: number; created_at: string; skill_version: string | null; platform: string | null }[];
   }
 
-  taskView(task_id: string) {
-    const task = this.getTask(task_id);
-    const pol = this.policy();
-    let dispatch: { dispatch_id: string; kind: string; platform: string; status: string; duration_ms?: number } | null = null;
-    if (task.dispatch_id) {
-      try { const m = readDispatchMeta(task.dispatch_id); dispatch = { dispatch_id: m.dispatch_id, kind: m.kind, platform: m.platform, status: m.status, duration_ms: m.duration_ms }; } catch { /* record pruned */ }
-    }
-    return {
-      task,
-      stages: pol.stages,
-      terminal_stages: pol.terminal_stages,
-      transitions: this.validTransitions(task_id),
-      reviews: this.reviewHistory(task_id),
-      bug: this.bugs.view(task_id),
-      pr_feedback: featureState(task.project_root, "pr_feedback").on ? this.prFeedback.list(task_id) : null,
-      ci: featureState(task.project_root, "ci_gate").on ? { ...this.ciStatus(task_id), history: this.ciHistory(task_id) } : null,
-      gate: this.pendingGates().find((g) => g.task_id === task_id) ?? null,
-      documents: (task.artifacts as { stage: string }[]).map((a) => ({ stage: a.stage, versions: this.artifactVersions(task_id, a.stage) })),
-      dispatch,
-      questions: this.currentQuestions(task_id, task.stage),
-      cost: { usage: usageSummary({ taskId: task_id }).total, budget: budgetStatus(task_id, task.project_root) },
-    };
-  }
+  taskView(task_id: string) { return this.views.taskView(task_id); }
 
-  costView(days?: number) {
-    const s = usageSummary({ days });
-    const tasks = Object.entries(s.by_task).map(([task_id, row]) => {
-      let t: { title: string; stage: string; project_root: string } | null = null;
-      try { const x = this.shape(this.row(task_id)); t = { title: x.title, stage: x.stage, project_root: x.project_root }; } catch { /* task deleted: its sessions still count */ }
-      return { task_id, title: t?.title ?? "(deleted task)", stage: t?.stage ?? null, project_root: t?.project_root ?? null, ...row };
-    }).sort((a, b) => (b.cost_usd - a.cost_usd) || (b.input_tokens + b.output_tokens - a.input_tokens - a.output_tokens));
-    return { total: s.total, by_kind: s.by_kind, by_platform: s.by_platform, tasks, note: s.note };
-  }
+  costView(days?: number) { return this.views.costView(days); }
 
-  private currentQuestions(task_id: string, stage: string) {
-    try {
-      const a = this.getArtifact(task_id, stage);
-      const questions = parseOpenQuestions(a.content).map((x) => ({ id: x.id, question: x.question, why: x.why, suggested: x.suggested }));
-      return { stage, version: a.version, questions };
-    } catch { return null; }
-  }
 
-  runs(limit = 10) { return this.autonomy.listRuns(limit); }
+  runs(limit = 10) { return this.views.runs(limit); }
 
-  taskRepos(): string[] {
-    return (this.db.prepare("SELECT DISTINCT project_root AS r FROM tasks ORDER BY r").all() as { r: string }[]).map((x) => x.r);
-  }
+  taskRepos() { return this.views.taskRepos(); }
 
-  inbox(project_root?: string) {
-    const only = project_root ? normRoot(project_root) : null;
-    const mine = (root: string) => !only || root === only;
-    const pending = this.listTasks({ project_root }).filter((t) => mine(t.project_root));
-    const questions: object[] = [];
-    for (const t of pending) {
-      let q;
-      try { q = parseOpenQuestions(this.getArtifact(t.task_id, t.stage).content); } catch { continue; } // no document yet, or unreadable
-      if (q.length) questions.push({ task_id: t.task_id, title: t.title, stage: t.stage, project_root: t.project_root, count: q.length, questions: q.map((x) => ({ id: x.id, question: x.question, suggested: x.suggested })) });
-    }
-    const brief = (t: (typeof pending)[number]) => ({ task_id: t.task_id, title: t.title, stage: t.stage, project_root: t.project_root });
-    return {
-      approvals: this.pendingGates().filter((g) => mine(g.project_root)),
-      questions,
-      attention: pending.filter((t) => t.needs_attention && !t.parked_reason).map((t) => ({ ...brief(t), retry_count: t.retry_count })),
-      parked: pending.filter((t) => t.parked_reason).map((t) => ({ ...brief(t), reason: t.parked_reason, parked_at: t.parked_at })),
-    };
-  }
+  inbox(project_root?: string) { return this.views.inbox(project_root); }
 
   setDispatch(task_id: string, dispatch_id: string | null, status: "in-flight" | "completed" | "failed" | null, target_files?: string[]) {
     const t = this.shape(this.row(task_id));
@@ -904,65 +850,15 @@ export class Workflow {
     return this.getTask(task_id);
   }
 
-  fileOverlaps(task_id: string, files: string[]) {
-    const t = this.shape(this.row(task_id));
-    return this.listPending(t.project_root)
-      .filter((o) => o.task_id !== task_id)
-      .map((o) => ({ task_id: o.task_id, title: o.title, base_branch: o.base_branch, same_base: o.base_branch === t.base_branch, files: o.target_files.filter((f) => files.includes(f)) }))
-      .filter((o) => o.files.length);
-  }
+  fileOverlaps(task_id: string, files: string[]) { return this.views.fileOverlaps(task_id, files); }
 
-  searchPrecedent(query: string, project_root?: string, limit = 10) {
-    const q = query
-      .replace(/[^\p{L}\p{N}\s]/gu, " ")
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((w) => `"${w}"`)
-      .join(" OR ");
-    if (!q) return [];
-    const root = project_root ? normRoot(project_root) : null;
-    const sql = `SELECT kind, task_id, stage, snippet(search_fts, 4, '[', ']', '...', 24) AS snippet FROM search_fts
-      WHERE search_fts MATCH ? ${project_root ? "AND project_root = ?" : ""} ORDER BY rank LIMIT ?`;
-    const rows = this.db.prepare(sql).all(...(root ? [q, root, limit] : [q, limit]));
-    this.db.prepare("INSERT INTO search_log (query,project_root,hits,created_at) VALUES (?,?,?,?)").run(query, root, rows.length, now());
-    return rows;
-  }
+  searchPrecedent(query: string, project_root?: string, limit = 10) { return this.views.searchPrecedent(query, project_root, limit); }
 
-  reviewSignal(project_root: string) {
-    const root = normRoot(project_root);
-    const pol = this.policy();
-    const last = (this.db.prepare("SELECT MAX(created_at) AS t FROM review_marks WHERE project_root=?").get(root) as any).t as string | null;
-    const since = last ?? "";
-    const edge = (this.db
-      .prepare("SELECT COUNT(*) AS n FROM edge_cases e JOIN tasks t ON t.task_id=e.task_id WHERE t.project_root=? AND e.created_at>?")
-      .get(root, since) as any).n as number;
-    const exhausted = pol.max_test_retries > 0
-      ? ((this.db
-          .prepare("SELECT COUNT(*) AS n FROM tasks WHERE project_root=? AND retry_count>=? AND updated_at>?")
-          .get(root, pol.max_test_retries, since) as any).n as number)
-      : 0;
-    const problems = edge + exhausted;
-    const threshold = pol.edge_case_review_after;
-    const due = threshold > 0 && problems >= threshold;
-    const pending_candidates = this.candidates.pendingCount(root);
-    return {
-      due, problems, edge_cases: edge, retries_exhausted: exhausted, threshold, last_reviewed_at: last,
-      pending_candidates,
-      message: due
-        ? `${problems} problems logged since ${last ? `the last review (${last})` : "the start"} (${edge} edge cases, ${exhausted} tasks out of test retries). Offer edge-case-review to the human as an option; never run it unasked.`
-        : threshold === 0 ? "edge-case review prompt is turned off (edge_case_review_after = 0)" : `${problems} of ${threshold} problems since the last review; nothing to offer yet`,
-    };
-  }
+  reviewSignal(project_root: string) { return this.views.reviewSignal(project_root); }
 
-  markReviewed(project_root: string) {
-    const ts = now();
-    this.db.prepare("INSERT INTO review_marks (project_root,created_at) VALUES (?,?)").run(normRoot(project_root), ts);
-    return { ok: true, reviewed_at: ts };
-  }
+  markReviewed(project_root: string) { return this.views.markReviewed(project_root); }
 
-  zeroHitSearches(limit = 50) {
-    return this.db.prepare("SELECT query, project_root, created_at FROM search_log WHERE hits=0 ORDER BY id DESC LIMIT ?").all(limit);
-  }
+  zeroHitSearches(limit = 50) { return this.views.zeroHitSearches(limit); }
 
   deleteTask(task_id: string, include_children = false) {
     const t = this.shape(this.row(task_id));
