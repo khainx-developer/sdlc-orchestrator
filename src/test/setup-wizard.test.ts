@@ -116,9 +116,9 @@ test("the wizard can run the installer for a chosen chat tool, after a confirmat
   const r = repo();
   let ran: string[] = [];
   const s = scripted(["n", "", "y", "", "", "", "", "n", "n", "n", "y", "cursor", "y"]);
-  await setup(["--repo", r], { prompt: s.prompt, log: () => {}, runCli: (a) => { ran = a; return 0; } });
+  await setup(["--repo", r], { prompt: s.prompt, log: () => {}, runInstall: (a) => { ran = a; return 0; } });
   assert.equal(s.left(), 0);
-  assert.deepEqual(ran, ["install", "--target", "cursor", "--repo", r]);
+  assert.deepEqual(ran, ["--target", "cursor", "--repo", r]);
 });
 
 test("the wizard stores a static analysis command and names the detected dependency audit", async () => {

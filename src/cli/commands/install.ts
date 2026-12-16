@@ -53,15 +53,21 @@ function refreshPolicy(dryRun: boolean): void {
   }
 }
 
-export function installCommand(argv: string[]): void {
-  const fail = (m: string): never => { console.error(`error: ${m}\n\n${HELP}`); process.exit(1); };
-  const options = parseOptions(argv, fail);
+export function installFromArgs(argv: string[]): number {
+  const fail = (m: string): never => { throw new InstallError(m); };
   try {
+    const options = parseOptions(argv, fail);
     runInstall(options, { shell, log: console.log });
+    refreshPolicy(options.dryRun);
   } catch (e) {
-    if (e instanceof InstallError) fail(e.message);
-    throw e;
+    if (!(e instanceof InstallError)) throw e;
+    console.error(`error: ${e.message}\n\n${HELP}`);
+    return 1;
   }
-  refreshPolicy(options.dryRun);
   console.log("\nDone. Start a new session, then use the sdlc-orchestrator agent (Claude Code: subagent; Cursor: @sdlc-orchestrator; Copilot CLI: agent).\nIf an older install left an 'orchestrator' agent behind (orchestrator.md, orchestrator.agent.md or orchestrator-agent.md in the agents folder), delete it.");
+  return process.exitCode ? Number(process.exitCode) : 0;
+}
+
+export function installCommand(argv: string[]): void {
+  process.exitCode = installFromArgs(argv);
 }

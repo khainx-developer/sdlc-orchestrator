@@ -1,33 +1,20 @@
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { addProject, updateSetting, setFeatures, setModelGroup, checkModelGroup, PROJECT_SETTINGS } from "../../config/config-edit.js";
-import { loadConfig, projectConfig, featureState, ticketSource, TIERS, type ModelTier } from "../../config/config.js";
-import { BUILTIN_PLATFORM_IDS } from "../../config/builtin-platforms.js";
+import { addProject, updateSetting, setFeatures, setModelGroup, checkModelGroup } from "../../config/config-edit.js";
+import { loadConfig, projectConfig, featureState, ticketSource, TIERS } from "../../config/config.js";
+import { DEFAULT_TIER_MODELS, SUGGESTED_PLATFORM_IDS } from "../../config/builtin-platforms.js";
 import { detectTestCommand } from "../../plugins/sdlc/dispatch/runner.js";
-import { resolveExe } from "../../ai-runtime-adapter/runtime/process.js";
+import { isPlatformInstalled } from "../../ai-runtime-adapter/platforms/detect.js";
 import { detectAuditCommand } from "../../plugins/sdlc/dispatch/security.js";
 import { detectCiChecks, type GhRunner } from "../../plugins/sdlc/workflow/ci-detect.js";
 import { terminalPrompter, type Prompter } from "../prompt.js";
 import { fwd, optionOf } from "../args.js";
+import { installFromArgs } from "./install.js";
 
 interface Change { label: string; from: string; to: string; apply: () => void }
-export interface SetupDeps { prompt: Prompter; detect?: (platformId: string) => boolean; gh?: GhRunner; log?: (s: string) => void; cwd?: string; runCli?: (args: string[]) => number }
+export interface SetupDeps { prompt: Prompter; detect?: (platformId: string) => boolean; gh?: GhRunner; log?: (s: string) => void; cwd?: string; runInstall?: (args: string[]) => number }
 
 const show = (v: unknown) => (v === undefined || v === null || v === "" ? "(not set)" : Array.isArray(v) ? v.join(", ") || "(not set)" : String(v));
-
-const PLATFORM_COMMANDS: Record<string, string> = { claude: "claude", cursor: "cursor-agent", copilot: "copilot" };
-const DEFAULT_GROUP_MODELS: Record<ModelTier, string> = { small: "claude-haiku-5-5", medium: "claude-sonnet-5-5", large: "claude-opus-5-5" };
-const SUGGESTED_PLATFORMS = ["claude", "cursor"];
-
-function platformInstalled(id: string): boolean {
-  const cmd = PLATFORM_COMMANDS[id];
-  if (!cmd) return false;
-  const exe = resolveExe(cmd);
-  const r = spawnSync(exe, ["--version"], { timeout: 15_000, shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(exe), stdio: "ignore" });
-  return r.status === 0;
-}
 
 const hasGlobalDefaults = (cfg: ReturnType<typeof loadConfig>) => Object.keys(cfg.model_groups ?? {}).length > 0;
 
@@ -57,11 +44,11 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
     log("\nFirst, the model tiers (once per machine, for every repo)");
     log("  A model group lists the same kind of model on several platforms. A session tries the first member; if it hits a usage limit, the next one takes over. The groups are small, medium and large. A small model assesses every task; the workflow then picks the tier for each session from that assessment, so no kind of work is tied to a model.");
     if (await p.confirm("Set up default model groups now?", true)) {
-      const installed = SUGGESTED_PLATFORMS.filter((id) => (deps.detect ?? platformInstalled)(id));
+      const installed = SUGGESTED_PLATFORM_IDS.filter((id) => (deps.detect ?? isPlatformInstalled)(id));
       log(installed.length ? `  Found on this machine: ${installed.join(", ")}.` : "  Neither claude nor cursor-agent was found on this machine; type the members yourself.");
       const chosen: string[] = [];
       for (const role of TIERS) {
-        const suggestion = installed.map((id) => `${id}:${DEFAULT_GROUP_MODELS[role]}`).join(",");
+        const suggestion = installed.map((id) => `${id}:${DEFAULT_TIER_MODELS[role]}`).join(",");
         let members: string[] = [];
         for (let attempt = 0; attempt < 3; attempt++) {
           const typed = await p.ask(`Group for ${role} tier: platform:model members in the order to try, comma separated (type none to skip)`, suggestion);
@@ -163,17 +150,12 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
     { value: "skip", label: "not now" }, { value: "copilot-cli", label: "GitHub Copilot CLI" }, { value: "claude", label: "Claude Code", help: "registers the MCP servers too" }, { value: "cursor", label: "Cursor" },
   ], "skip");
   if (target !== "skip") {
-    const args = ["install", "--target", target, "--repo", root];
-    log(`  sdlc-orchestrator ${args.join(" ")}`);
-    if (await p.confirm("Run it?", true)) (deps.runCli ?? runCli)(args);
+    const args = ["--target", target, "--repo", root];
+    log(`  sdlc-orchestrator install ${args.join(" ")}`);
+    if (await p.confirm("Run it?", true)) (deps.runInstall ?? installFromArgs)(args);
   }
   log(`\nDone. Check it with: sdlc-orchestrator config show --repo ${root}\nThen open a new chat, pick the sdlc-orchestrator agent and say: which repos and AI platforms are set up?`);
   return { applied: changes.length, cancelled: false };
-}
-
-function runCli(args: string[]): number {
-  const entry = fileURLToPath(new URL("../index.js", import.meta.url));
-  return spawnSync(process.execPath, [entry, ...args], { stdio: "inherit" }).status ?? 1;
 }
 
 export async function setupCommand(argv: string[]): Promise<void> {
