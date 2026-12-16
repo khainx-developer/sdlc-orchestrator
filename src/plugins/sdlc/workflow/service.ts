@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { join, dirname } from "node:path";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dataDir, normRoot } from "../../../shared/paths.js";
 import { branchName, teamDir, loadConfig, routingMode } from "../../../config/config.js";
 import { requireFeature } from "./features.js";
@@ -13,7 +13,7 @@ import { chooseRoute, type RouteChoice } from "./router.js";
 import type { Assessment } from "../../../shared/assessment.js";
 import type { AssessmentState } from "../../../shared/tier.js";
 import { prepareDatabase, normaliseRoots } from "./open.js";
-import { WorkflowError, ConflictError } from "../../../shared/errors.js";
+import { WorkflowError } from "../../../shared/errors.js";
 import { recordHumanDecision } from "../stores/review-outcomes.js";
 import { redactSecrets } from "../../../config/redact.js";
 import { Autonomy, AUTONOMOUS_PREFIX } from "./autonomy.js";
@@ -25,15 +25,13 @@ import { DbSchema } from "./db-schema.js";
 import { Views } from "./views.js";
 import { Approvals } from "./approvals.js";
 import { Cycles } from "./cycles.js";
+import { Artifacts } from "./artifacts.js";
 import { ARTIFACTS_DIR, artifactRel, artifactAbs } from "./artifact-paths.js";
-import { readDispatchMeta, completedArtifact } from "../stores/dispatch-store.js";
-import { readVerifyState, evidenceDir } from "../stores/verify-state.js";
-import { extractAcceptanceCriteria } from "../../../shared/criteria.js";
-import { checkVerification } from "../stores/verification-doc.js";
+import { readDispatchMeta } from "../stores/dispatch-store.js";
 import { markAssessmentRequired, appendAssessmentRecord, taskAssessment, type TaskRewrite } from "../stores/assessment-store.js";
 import { parseRequest, type AssessedRequest } from "../../../shared/assessment.js";
 import { routeFor, parseTriageAnalysis, type ComputedTriage, type TriageRules } from "./triage.js";
-import { parseOpenQuestions, renderGuidance, applyAnswers, addOpenQuestion, type Answer, type OpenQuestion } from "./questions.js";
+import { addOpenQuestion, type Answer } from "./questions.js";
 
 export interface Flags {
   files_affected: number;
@@ -65,6 +63,7 @@ export class Workflow {
   readonly views: Views;
   readonly approvals: Approvals;
   readonly cycles: Cycles;
+  readonly artifacts: Artifacts;
   private file: string;
   constructor(file = join(dataDir(), "workflow.db"), opts: { readOnly?: boolean } = {}) {
     this.file = file;
@@ -80,6 +79,7 @@ export class Workflow {
       this.views = new Views(this);
       this.approvals = new Approvals(this);
       this.cycles = new Cycles(this);
+      this.artifacts = new Artifacts(this);
       return;
     }
     this.db = new DatabaseSync(file);
@@ -93,6 +93,7 @@ export class Workflow {
     this.views = new Views(this);
     this.approvals = new Approvals(this);
     this.cycles = new Cycles(this);
+    this.artifacts = new Artifacts(this);
     normaliseRoots(this.db);
   }
 
@@ -454,78 +455,18 @@ export class Workflow {
     return { task: this.getTask(task_id), returned_to: return_to, question_id: question?.id ?? null, display };
   }
 
-  recordArtifact(task_id: string, stage: string, content: string, input_refs?: object[], skill_version?: string, platform?: string) {
-    if (stage === "verification") throw new WorkflowError("the verification stage is recorded only from a completed verify dispatch (record_stage_artifact with its dispatch_id)");
-    return this.storeArtifact(task_id, stage, content, input_refs, skill_version, platform);
-  }
+  recordArtifact(task_id: string, stage: string, content: string, input_refs?: object[], skill_version?: string, platform?: string) { return this.artifacts.recordArtifact(task_id, stage, content, input_refs, skill_version, platform); }
 
-  verifyContext(task_id: string): { criteria: string[]; requirement_version: number; autonomous: boolean } {
-    const t = this.shape(this.row(task_id));
-    const none = new WorkflowError("no requirement with acceptance criteria for this task");
-    const latest = this.db.prepare("SELECT MAX(version) AS v FROM stage_artifacts WHERE task_id=? AND stage='requirement'").get(task_id) as { v: number | null };
-    if (!latest.v) throw none;
-    const criteria = extractAcceptanceCriteria(this.getArtifact(task_id, "requirement", latest.v).content);
-    if (!criteria.length) throw none;
-    return { criteria, requirement_version: latest.v, autonomous: t.autonomous };
-  }
+  verifyContext(task_id: string) { return this.artifacts.verifyContext(task_id); }
 
-  recordVerification(task_id: string, dispatch_id: string) {
-    this.row(task_id);
-    let src: ReturnType<typeof completedArtifact>;
-    try { src = completedArtifact(task_id, dispatch_id, "verification"); } catch (e: any) { throw new WorkflowError(e.message); }
-    const ctx = this.verifyContext(task_id);
-    const meta = readDispatchMeta(dispatch_id);
-    const root = meta.verify?.evidence_dir ?? evidenceDir(task_id, dispatch_id);
-    const check = checkVerification(src.content, ctx.criteria, root, readVerifyState(dispatch_id)?.handovers ?? []);
-    if (!check.ok) throw new WorkflowError(`verification document invalid: ${check.problems.join("; ")}`);
-    return this.storeArtifact(task_id, "verification", check.rebuilt!, [{ stage: "requirement", version: ctx.requirement_version }], src.skill_version, src.platform);
-  }
+  recordVerification(task_id: string, dispatch_id: string) { return this.artifacts.recordVerification(task_id, dispatch_id); }
 
-  private storeArtifact(task_id: string, stage: string, content: string, input_refs?: object[], skill_version?: string, platform?: string) {
-    const t = this.shape(this.row(task_id));
-    if (stage !== "breakdown" && !this.policy().stages.includes(stage)) throw new WorkflowError(`unknown stage '${stage}'`);
-    const v =
-      ((this.db.prepare("SELECT MAX(version) AS v FROM stage_artifacts WHERE task_id=? AND stage=?").get(task_id, stage) as any).v ?? 0) + 1;
-    const rel = artifactRel(task_id, stage, v);
-    mkdirSync(dirname(artifactAbs(rel)), { recursive: true });
-    writeFileSync(artifactAbs(rel), content);
-    this.db
-      .prepare(
-        "INSERT INTO stage_artifacts (task_id,stage,version,content,file,input_refs_json,skill_version,platform,created_at) VALUES (?,?,?,'',?,?,?,?,?)" // content stays '': databases created before artifacts were files still declare it NOT NULL
-      )
-      .run(task_id, stage, v, rel, j(input_refs), skill_version ?? null, platform ?? null, now());
-    this.db.prepare("INSERT INTO search_fts (kind,task_id,project_root,stage,text) VALUES ('artifact',?,?,?,?)").run(task_id, t.project_root, stage, content);
-    return { task_id, stage, version: v, path: artifactAbs(rel) };
-  }
-  getArtifact(task_id: string, stage: string, version?: number) {
-    const r = version
-      ? this.db.prepare("SELECT * FROM stage_artifacts WHERE task_id=? AND stage=? AND version=?").get(task_id, stage, version)
-      : this.db.prepare("SELECT * FROM stage_artifacts WHERE task_id=? AND stage=? ORDER BY version DESC LIMIT 1").get(task_id, stage);
-    if (!r) throw new WorkflowError(`no '${stage}' artifact for ${task_id}`);
-    const { input_refs_json, file, content: _legacy, ...a } = r as any;
-    return { ...a, content: readFileSync(artifactAbs(file), "utf8"), path: artifactAbs(file), input_refs: p(input_refs_json) };
-  }
+  getArtifact(task_id: string, stage: string, version?: number) { return this.artifacts.getArtifact(task_id, stage, version); }
 
-  openQuestions(task_id: string, stage?: string) {
-    const s = stage ?? this.shape(this.row(task_id)).stage;
-    const a = this.getArtifact(task_id, s);
-    const questions = parseOpenQuestions(a.content);
-    return { task_id, stage: s, version: a.version, path: a.path, count: questions.length, questions, display: this.guidance(task_id, s, a.version, a.path, questions) };
-  }
+  openQuestions(task_id: string, stage?: string) { return this.artifacts.openQuestions(task_id, stage); }
 
-  answerQuestions(task_id: string, stage: string, answers: Answer[], accept_suggested: string[] = [], source = "mcp-answers", seen_version?: number) {
-    const a = this.getArtifact(task_id, stage);
-    if (seen_version !== undefined && a.version !== seen_version) throw new ConflictError(`the ${stage} document changed (v${seen_version} -> v${a.version}) since you read it; reload and answer against the new version`);
-    const r = applyAnswers(a.content, answers, accept_suggested);
-    const rec = this.recordArtifact(task_id, stage, r.markdown, [{ stage, version: a.version }], undefined, source);
-    const recorded = `Recorded ${r.decided.map((d) => d.id).join(", ")} as decisions in ${stage} v${rec.version}.`;
-    return { ...rec, decided: r.decided, remaining_count: r.remaining.length, remaining: r.remaining, display: this.guidance(task_id, stage, rec.version, rec.path, r.remaining, recorded) };
-  }
+  answerQuestions(task_id: string, stage: string, answers: Answer[], accept_suggested: string[] = [], source = "mcp-answers", seen_version?: number) { return this.artifacts.answerQuestions(task_id, stage, answers, accept_suggested, source, seen_version); }
 
-  private guidance(task_id: string, stage: string, version: number, path: string, qs: OpenQuestion[], recorded?: string) {
-    const stages = this.policy().stages;
-    return renderGuidance({ task_id, stage, version, path, qs, nextStage: stages[stages.indexOf(stage) + 1], recorded });
-  }
 
   recordChange(task_id: string, request: string, affects?: string) {
     const t = this.shape(this.row(task_id));
@@ -581,10 +522,7 @@ export class Workflow {
       .map((r) => this.shape(r));
   }
 
-  artifactVersions(task_id: string, stage: string) {
-    this.row(task_id);
-    return this.db.prepare("SELECT version, created_at, skill_version, platform FROM stage_artifacts WHERE task_id=? AND stage=? ORDER BY version").all(task_id, stage) as { version: number; created_at: string; skill_version: string | null; platform: string | null }[];
-  }
+  artifactVersions(task_id: string, stage: string) { return this.artifacts.artifactVersions(task_id, stage); }
 
   taskView(task_id: string) { return this.views.taskView(task_id); }
 
