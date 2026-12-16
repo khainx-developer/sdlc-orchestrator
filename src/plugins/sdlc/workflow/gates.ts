@@ -1,7 +1,14 @@
 import { featureState } from "../../../config/config.js";
+import { requireFeature } from "./features.js";
+import { redactSecrets } from "../../../config/redact.js";
+import { WorkflowError } from "../../../shared/errors.js";
+import { checkRequirement } from "./requirement-gate.js";
+import { checkTestLevels, type TestLevel } from "../../../shared/test-levels.js";
 import type { Policy } from "./policy.js";
 import { routeFor, type TriageRules } from "./triage.js";
 import type { Flags, TaskShape, Workflow } from "./service.js";
+
+const now = () => new Date().toISOString();
 
 export const isHeavy = (f: Flags, rules?: TriageRules) => routeFor(f, rules).heavy;
 export const isRisky = (f: Flags) => f.breaking || !f.reversible;
@@ -100,5 +107,59 @@ export class Gates {
       }
     }
     return null;
+  }
+
+  requirementGate(task_id: string): { state: "passed" | "waived" | "failed" | "no_document"; version?: number; criteria?: string[]; problems: string[]; open_questions?: { id: string; question: string }[]; waived_reason?: string } {
+    this.wf.row(task_id);
+    const latest = this.wf.db.prepare("SELECT MAX(version) AS v FROM stage_artifacts WHERE task_id=? AND stage='requirement'").get(task_id) as { v: number | null };
+    if (!latest.v) return { state: "no_document", problems: [] };
+    const doc = this.wf.getArtifact(task_id, "requirement", latest.v);
+    const c = checkRequirement(doc.content);
+    const base = { version: latest.v, criteria: c.criteria, open_questions: c.open_questions.map((q) => ({ id: q.id, question: q.question })) };
+    if (c.ok) return { state: "passed", ...base, problems: [] };
+    const w = this.waiverFor(task_id, "requirement", latest.v);
+    if (w) return { state: "waived", ...base, problems: c.problems, waived_reason: w.reason };
+    return { state: "failed", ...base, problems: c.problems };
+  }
+
+  private waiverFor(task_id: string, gate: string, version: number) {
+    return this.wf.db.prepare("SELECT reason FROM gate_waivers WHERE task_id=? AND gate=? AND version=? ORDER BY id DESC LIMIT 1").get(task_id, gate, version) as { reason: string } | undefined;
+  }
+
+  testLevelsGate(task_id: string): { state: "off" | "no_document" | "passed" | "waived" | "failed"; version?: number; coverage?: Record<string, TestLevel[]>; problems: string[]; waived_reason?: string } {
+    const t = this.wf.shape(this.wf.row(task_id));
+    if (!featureState(t.project_root, "test_levels").on) return { state: "off", problems: [] };
+    const latest = this.wf.db.prepare("SELECT MAX(version) AS v FROM stage_artifacts WHERE task_id=? AND stage='plan'").get(task_id) as { v: number | null };
+    if (!latest.v) return { state: "no_document", problems: [] };
+    const hasReq = this.wf.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=? AND stage='requirement'").get(task_id);
+    const c = checkTestLevels(this.wf.getArtifact(task_id, "plan", latest.v).content, hasReq ? this.wf.getArtifact(task_id, "requirement").content : null);
+    if (c.ok) return { state: "passed", version: latest.v, coverage: c.coverage, problems: [] };
+    const w = this.waiverFor(task_id, "test_levels", latest.v);
+    return w ? { state: "waived", version: latest.v, coverage: c.coverage, problems: c.problems, waived_reason: w.reason } : { state: "failed", version: latest.v, coverage: c.coverage, problems: c.problems };
+  }
+
+  waiveTestLevelsGate(task_id: string, reason: string) {
+    const t = this.wf.shape(this.wf.row(task_id));
+    requireFeature(t.project_root, "test_levels");
+    if (t.autonomous) throw new WorkflowError("an autonomous run never waives the test levels gate: park the task for the human instead");
+    const g = this.testLevelsGate(task_id);
+    if (g.state === "no_document") throw new WorkflowError(`task ${task_id} has no plan to waive the gate for`);
+    if (g.state === "passed") throw new WorkflowError("the plan passes the test levels gate; there is nothing to waive");
+    const why = redactSecrets(reason ?? "").text.replace(/\s+/g, " ").trim();
+    if (why.length < 10) throw new WorkflowError("give the human's reason for waiving the test levels gate (at least a short sentence); it is logged");
+    this.wf.db.prepare("INSERT INTO gate_waivers (task_id,gate,version,reason,created_at) VALUES (?,?,?,?,?)").run(task_id, "test_levels", g.version!, why.slice(0, 500), now());
+    return { gate: this.testLevelsGate(task_id), message: "Waived for this version of the plan. A revised plan is checked again." };
+  }
+
+  waiveRequirementGate(task_id: string, reason: string) {
+    const t = this.wf.shape(this.wf.row(task_id));
+    if (t.autonomous) throw new WorkflowError("an autonomous run never waives the requirement gate: park the task for the human instead");
+    const g = this.requirementGate(task_id);
+    if (g.state === "no_document") throw new WorkflowError(`task ${task_id} has no requirement document to waive the gate for`);
+    if (g.state === "passed") throw new WorkflowError("the requirement passes the gate; there is nothing to waive");
+    const why = redactSecrets(reason ?? "").text.replace(/\s+/g, " ").trim();
+    if (why.length < 10) throw new WorkflowError("give the human's reason for waiving the requirement gate (at least a short sentence); it is logged");
+    this.wf.db.prepare("INSERT INTO gate_waivers (task_id,gate,version,reason,created_at) VALUES (?,?,?,?,?)").run(task_id, "requirement", g.version!, why.slice(0, 500), now());
+    return { gate: this.requirementGate(task_id), message: "Waived for this version of the requirement. A revised requirement is checked again." };
   }
 }

@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dataDir, normRoot } from "../../../shared/paths.js";
-import { branchName, teamDir, loadConfig, featureState, ciRequiredChecks, routingMode } from "../../../config/config.js";
+import { branchName, teamDir, loadConfig, ciRequiredChecks, routingMode } from "../../../config/config.js";
 import { requireFeature } from "./features.js";
 import { evaluateChecks, ciFailureInstructions, redactCi, type CiCheckInput, type CiState } from "./ci-gate.js";
 import { loadPolicy, policyVersion, type Policy, type RouteName } from "./policy.js";
@@ -21,10 +21,9 @@ import { Candidates } from "./candidates.js";
 import { PrFeedback } from "./pr-feedback.js";
 import { Bugs, type TaskKind } from "./bug.js";
 import { Gates, isHeavy, isRisky } from "./gates.js";
-import { checkRequirement } from "./requirement-gate.js";
-import { checkTestLevels, type TestLevel } from "../../../shared/test-levels.js";
 import { DbSchema } from "./db-schema.js";
 import { Views } from "./views.js";
+import { Approvals } from "./approvals.js";
 import { ARTIFACTS_DIR, artifactRel, artifactAbs } from "./artifact-paths.js";
 import { readDispatchMeta, completedArtifact } from "../stores/dispatch-store.js";
 import { readVerifyState, evidenceDir } from "../stores/verify-state.js";
@@ -73,6 +72,7 @@ export class Workflow {
   readonly gates: Gates;
   readonly dbSchema: DbSchema;
   readonly views: Views;
+  readonly approvals: Approvals;
   private file: string;
   constructor(file = join(dataDir(), "workflow.db"), opts: { readOnly?: boolean } = {}) {
     this.file = file;
@@ -86,6 +86,7 @@ export class Workflow {
       this.gates = new Gates(this);
       this.dbSchema = new DbSchema(this);
       this.views = new Views(this);
+      this.approvals = new Approvals(this);
       return;
     }
     this.db = new DatabaseSync(file);
@@ -97,6 +98,7 @@ export class Workflow {
     this.gates = new Gates(this);
     this.dbSchema = new DbSchema(this);
     this.views = new Views(this);
+    this.approvals = new Approvals(this);
     normaliseRoots(this.db);
   }
 
@@ -371,59 +373,14 @@ export class Workflow {
     });
   }
 
-  requirementGate(task_id: string): { state: "passed" | "waived" | "failed" | "no_document"; version?: number; criteria?: string[]; problems: string[]; open_questions?: { id: string; question: string }[]; waived_reason?: string } {
-    this.row(task_id);
-    const latest = this.db.prepare("SELECT MAX(version) AS v FROM stage_artifacts WHERE task_id=? AND stage='requirement'").get(task_id) as { v: number | null };
-    if (!latest.v) return { state: "no_document", problems: [] };
-    const doc = this.getArtifact(task_id, "requirement", latest.v);
-    const c = checkRequirement(doc.content);
-    const base = { version: latest.v, criteria: c.criteria, open_questions: c.open_questions.map((q) => ({ id: q.id, question: q.question })) };
-    if (c.ok) return { state: "passed", ...base, problems: [] };
-    const w = this.waiverFor(task_id, "requirement", latest.v);
-    if (w) return { state: "waived", ...base, problems: c.problems, waived_reason: w.reason };
-    return { state: "failed", ...base, problems: c.problems };
-  }
+  requirementGate(task_id: string) { return this.gates.requirementGate(task_id); }
 
-  private waiverFor(task_id: string, gate: string, version: number) {
-    return this.db.prepare("SELECT reason FROM gate_waivers WHERE task_id=? AND gate=? AND version=? ORDER BY id DESC LIMIT 1").get(task_id, gate, version) as { reason: string } | undefined;
-  }
 
-  testLevelsGate(task_id: string): { state: "off" | "no_document" | "passed" | "waived" | "failed"; version?: number; coverage?: Record<string, TestLevel[]>; problems: string[]; waived_reason?: string } {
-    const t = this.shape(this.row(task_id));
-    if (!featureState(t.project_root, "test_levels").on) return { state: "off", problems: [] };
-    const latest = this.db.prepare("SELECT MAX(version) AS v FROM stage_artifacts WHERE task_id=? AND stage='plan'").get(task_id) as { v: number | null };
-    if (!latest.v) return { state: "no_document", problems: [] };
-    const hasReq = this.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=? AND stage='requirement'").get(task_id);
-    const c = checkTestLevels(this.getArtifact(task_id, "plan", latest.v).content, hasReq ? this.getArtifact(task_id, "requirement").content : null);
-    if (c.ok) return { state: "passed", version: latest.v, coverage: c.coverage, problems: [] };
-    const w = this.waiverFor(task_id, "test_levels", latest.v);
-    return w ? { state: "waived", version: latest.v, coverage: c.coverage, problems: c.problems, waived_reason: w.reason } : { state: "failed", version: latest.v, coverage: c.coverage, problems: c.problems };
-  }
+  testLevelsGate(task_id: string) { return this.gates.testLevelsGate(task_id); }
 
-  waiveTestLevelsGate(task_id: string, reason: string) {
-    const t = this.shape(this.row(task_id));
-    requireFeature(t.project_root, "test_levels");
-    if (t.autonomous) throw new WorkflowError("an autonomous run never waives the test levels gate: park the task for the human instead");
-    const g = this.testLevelsGate(task_id);
-    if (g.state === "no_document") throw new WorkflowError(`task ${task_id} has no plan to waive the gate for`);
-    if (g.state === "passed") throw new WorkflowError("the plan passes the test levels gate; there is nothing to waive");
-    const why = redactSecrets(reason ?? "").text.replace(/\s+/g, " ").trim();
-    if (why.length < 10) throw new WorkflowError("give the human's reason for waiving the test levels gate (at least a short sentence); it is logged");
-    this.db.prepare("INSERT INTO gate_waivers (task_id,gate,version,reason,created_at) VALUES (?,?,?,?,?)").run(task_id, "test_levels", g.version!, why.slice(0, 500), now());
-    return { gate: this.testLevelsGate(task_id), message: "Waived for this version of the plan. A revised plan is checked again." };
-  }
+  waiveTestLevelsGate(task_id: string, reason: string) { return this.gates.waiveTestLevelsGate(task_id, reason); }
 
-  waiveRequirementGate(task_id: string, reason: string) {
-    const t = this.shape(this.row(task_id));
-    if (t.autonomous) throw new WorkflowError("an autonomous run never waives the requirement gate: park the task for the human instead");
-    const g = this.requirementGate(task_id);
-    if (g.state === "no_document") throw new WorkflowError(`task ${task_id} has no requirement document to waive the gate for`);
-    if (g.state === "passed") throw new WorkflowError("the requirement passes the gate; there is nothing to waive");
-    const why = redactSecrets(reason ?? "").text.replace(/\s+/g, " ").trim();
-    if (why.length < 10) throw new WorkflowError("give the human's reason for waiving the requirement gate (at least a short sentence); it is logged");
-    this.db.prepare("INSERT INTO gate_waivers (task_id,gate,version,reason,created_at) VALUES (?,?,?,?,?)").run(task_id, "requirement", g.version!, why.slice(0, 500), now());
-    return { gate: this.requirementGate(task_id), message: "Waived for this version of the requirement. A revised requirement is checked again." };
-  }
+  waiveRequirementGate(task_id: string, reason: string) { return this.gates.waiveRequirementGate(task_id, reason); }
 
   validTransitions(task_id: string) {
     return this.gates.validTransitions(task_id);
@@ -715,61 +672,14 @@ export class Workflow {
     return this.getTask(task_id);
   }
 
-  approve(task_id: string, stage: string, approved_by: string, via: "mcp" | "ui" = "mcp") {
-    const task = this.shape(this.row(task_id));
-    if (stage === "verification" && via !== "ui") throw new WorkflowError("the verification stage is approved by the developer in the local UI, not from chat or by a run: ask the developer to open the UI and approve it there");
-    if (approved_by.startsWith(AUTONOMOUS_PREFIX)) this.autonomy.guardApproval(task_id, stage);
-    this.db.prepare("INSERT INTO approvals (task_id,stage,approved_by,created_at) VALUES (?,?,?,?)").run(task_id, stage, approved_by, now());
-    void fireHooks("stage_approved", { project_root: task.project_root, task_id, stage });
-    return { ok: true, task_id, stage, approved_by };
-  }
+  approve(task_id: string, stage: string, approved_by: string, via: "mcp" | "ui" = "mcp") { return this.approvals.approve(task_id, stage, approved_by, via); }
 
-  private gatesWaiting() {
-    const pol = this.policy();
-    const out: { t: ReturnType<Workflow["shape"]>; g: NonNullable<ReturnType<Gates["requiredGate"]>>; hours: number }[] = [];
-    const rows = this.db.prepare("SELECT * FROM tasks").all() as any[];
-    for (const r of rows) {
-      if (pol.terminal_stages.includes(r.stage)) continue;
-      const t = this.shape(r);
-      const g = this.gates.requiredGate(t, t.stage, pol);
-      if (!g || this.gates.isApproved(t.task_id, t.stage)) continue;
-      const hasArtifact = this.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=? AND stage=?").get(t.task_id, t.stage);
-      if (!hasArtifact) continue; // nothing to approve yet
-      out.push({ t, g, hours: (Date.now() - Date.parse(t.stage_entered_at)) / 3.6e6 });
-    }
-    return out;
-  }
 
-  pendingGates() {
-    return this.gatesWaiting().map(({ t, g, hours }) => ({
-      task_id: t.task_id, stage: t.stage, title: t.title, project_root: t.project_root,
-      waiting_hours: +hours.toFixed(1), auto_approve_after_hours: g.auto_approve_after_hours ?? null,
-    }));
-  }
+  pendingGates() { return this.approvals.pendingGates(); }
 
-  approveWaiting(task_id: string, stage: string, approved_by: string, seen_version: number) {
-    if (!this.pendingGates().some((g) => g.task_id === task_id && g.stage === stage))
-      throw new ConflictError(`no approval is waiting for the ${stage} of ${task_id} (it may be approved already, or the task moved on)`);
-    const latest = this.getArtifact(task_id, stage).version;
-    if (latest !== seen_version) throw new ConflictError(`the ${stage} document changed (v${seen_version} -> v${latest}) since you read it; read the new version before approving`);
-    return this.approve(task_id, stage, approved_by, "ui");
-  }
+  approveWaiting(task_id: string, stage: string, approved_by: string, seen_version: number) { return this.approvals.approveWaiting(task_id, stage, approved_by, seen_version); }
 
-  checkGates() {
-    const events: object[] = [];
-    for (const { t, g, hours } of this.gatesWaiting()) {
-      if (t.stage !== "verification" && g.auto_approve_after_hours != null && hours >= g.auto_approve_after_hours) {
-        this.approve(t.task_id, t.stage, "auto-timeout");
-        events.push({ event: "auto_approved", task_id: t.task_id, stage: t.stage, title: t.title, waited_hours: +hours.toFixed(1) });
-      } else {
-        events.push({
-          event: "awaiting_approval", task_id: t.task_id, stage: t.stage, title: t.title,
-          waiting_hours: +hours.toFixed(1), auto_approve_after_hours: g.auto_approve_after_hours ?? null,
-        });
-      }
-    }
-    return events;
-  }
+  checkGates() { return this.approvals.checkGates(); }
 
   listTasks(f: { project_root?: string; stage?: string; all?: boolean } = {}) {
     const term = this.policy().terminal_stages;
