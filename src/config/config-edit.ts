@@ -64,7 +64,7 @@ export const AUTOPILOT_SETTINGS: Record<string, Spec> = {
   max_concurrent_turns: { kind: "number", help: "turns run at once, only for tasks in repos with worktree on (default 1)" },
 };
 
-const configFile = () => process.env.SDLC_CONFIG ?? join(dataDir(), "config.json");
+export const configFile = () => process.env.SDLC_CONFIG ?? join(dataDir(), "config.json");
 
 export function readRawConfig(): any {
   const f = configFile();
