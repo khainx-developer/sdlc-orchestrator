@@ -1,27 +1,22 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { repoSettings, verifySettingsView, e2eSettings, featureStates, ticketSource, modelFor, tierGroups, tiersWithoutModel } from "../../config/config.js";
-import { budgetStatus } from "../../plugins/sdlc/stores/budget.js";
-import { usageSummary } from "../../plugins/sdlc/stores/usage.js";
-import { requireGitRepo } from "../../plugins/sdlc/dispatch/target.js";
-import { e2ePrompt } from "../../plugins/sdlc/dispatch/prompt.js";
-import { startCodingSession } from "../../plugins/sdlc/dispatch/coding-session.js";
 import { startTestAuthoringSession } from "../../plugins/sdlc/dispatch/test-authoring-session.js";
 import { startAnalysisSession } from "../../plugins/sdlc/dispatch/analysis-session.js";
-import { ensureAssessment } from "../../plugins/sdlc/dispatch/assessment.js";
-import { pickPlatform, sessionContext, memberPlan, modelSource, type PlannedMember } from "../../plugins/sdlc/dispatch/context.js";
 import { startVerify, type VerifyReader } from "../../plugins/sdlc/dispatch/verify-session.js";
 import { startReview } from "../../plugins/sdlc/dispatch/review-session.js";
-import { prepareWorkDir, existingWorktree, removeWorktree } from "../../plugins/sdlc/dispatch/checkout.js";
-import { type StartArgs, startTestDispatch, detectTestCommand } from "../../plugins/sdlc/dispatch/runner.js";
+import { removeWorktree } from "../../plugins/sdlc/dispatch/checkout.js";
 import { factoryClient } from "../../plugins/sdlc/dispatch/factory-client.js";
 import { fromExecutionRecord } from "../../plugins/sdlc/stores/dispatch-record.js";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../../shared/paths.js";
 import { Workflow } from "../../plugins/sdlc/workflow/service.js";
-import { WorkflowError } from "../../shared/errors.js";
-import { bugFixGuard } from "../../plugins/sdlc/workflow/bug.js";
+import { repoSettingsView } from "../../plugins/sdlc/dispatch/repo-settings-view.js";
+import { startE2eSession } from "../../plugins/sdlc/dispatch/e2e-session.js";
+import { startTestRun } from "../../plugins/sdlc/dispatch/test-run.js";
+import { dispatchResultView } from "../../plugins/sdlc/dispatch/result-view.js";
+import { usageReport } from "../../plugins/sdlc/stores/usage-report.js";
+import { dispatchCodingTask, assessTask } from "../../plugins/sdlc/engine/wire.js";
 import { run, overrideBudgetArg, baseArg, platformArg } from "./shared.js";
 
 let reader: Workflow | null = null;
@@ -37,12 +32,7 @@ export function registerSessionTools(server: McpServer): void {
     "assess_task",
     "Assess a task before any session is started for it. A small model rates the task read-only and the server records the result (difficulty, risk, suggested_tier); until a result is recorded, every other dispatch tool refuses the task. The first call starts the assessment session and returns status \"pending\" with its dispatch_id; call again until status is \"assessed\", \"unparsed\" or \"failed\" (the last two send the task to the full route; the task is not blocked). Safe to repeat: it never starts a second assessment. advance_task does this for you.",
     { task_id: z.string() },
-    (a) => run(async () => {
-      const t = workflowReader()?.getTask(a.task_id);
-      if (!t) throw new WorkflowError(`unknown task '${a.task_id}'`);
-      const r = await ensureAssessment({ task_id: t.task_id, project_root: t.project_root, title: t.title, description: t.description });
-      return { task_id: t.task_id, status: r.status, assessment_id: r.assessment_id, assessment: r.assessment, dispatch_id: r.dispatch_id, next: r.status === "pending" ? "call assess_task again until the status changes" : r.status === "none" ? "this task was created before assessments were required; nothing to do" : "sessions may start for this task" };
-    }),
+    (a) => run(() => assessTask(workflowReader(), a.task_id)),
   );
 
   server.tool(
@@ -84,7 +74,7 @@ export function registerSessionTools(server: McpServer): void {
     "get_repo_settings",
     "Per-repo switches for the write sessions: e2e_ready (true when e2e_command and e2e_paths are both set, so dispatch_e2e_task can be used), tests_first (write failing tests in a separate session and freeze them), scope_check (off | warn | fail: what happens when a coding session touches files outside the plan's scope), scope_allow (extra always-allowed paths), shape_check (off | warn | fail: forbidden C# shapes in added lines, checked before the AI review) and the test command. Also `ticket_source` (jira | github): where the repo's tickets live; fetch a ticket from that tracker only. Also `models`: the model each agent role (triage, analysis, coding, test, review, verify) would use and where that comes from (null = the platform's own default). Also `features`: which optional lifecycle options (confluence_pull, confluence_push, jira_write, ci_gate, pr_feedback, test_levels) are on for the repo, where the value came from and what is still missing; never offer a step whose option is off. Also `verify`: url, start_command, headed, handover_timeout_minutes and `ready` (true when verify_url is set, so dispatch_verify_task can be offered). Also `roles_without_model`: roles that have no model group, no model and no platform model, so their sessions run on the AI CLI's own default model (and are refused unless require_model is false): tell the human before dispatching for such a role. Also `model_groups`: roles that use a model group instead of a fixed platform and model (members tried in order; the next one is used when one hits a usage limit). Also `features`: which optional lifecycle options (confluence_pull, confluence_push, jira_write, ci_gate, pr_feedback, test_levels) are on for the repo, where the value came from and what is still missing; never offer a step whose option is off. Read once before the implementation stage.",
     { project_root: z.string() },
-    (a) => run(() => ({ ...repoSettings(a.project_root), verify: verifySettingsView(a.project_root), model_tiers: tierGroups(), tiers_without_model: tiersWithoutModel(), features: featureStates(a.project_root), ticket_source: ticketSource(a.project_root), e2e_ready: !!e2eSettings(a.project_root).command && e2eSettings(a.project_root).paths.length > 0 }))
+    (a) => run(() => repoSettingsView(a.project_root))
   );
   
   server.tool(
@@ -109,24 +99,7 @@ export function registerSessionTools(server: McpServer): void {
       base_branch: baseArg,
       additional_read_roots: z.array(z.string()).optional(), platform: platformArg, override_budget: overrideBudgetArg, model: z.string().optional(),
     },
-    (a) => run(async () => {
-      if (/^(main|master)$/.test(a.branch)) throw new Error("refusing to dispatch work onto main/master");
-      requireGitRepo(a.project_root);
-      const e2e = e2eSettings(a.project_root);
-      if (!e2e.command || !e2e.paths.length) throw new Error(`e2e is not set up for ${a.project_root}: set both e2e_command and e2e_paths (sdlc-orchestrator config set e2e_command "<cmd>" --repo <path>; config set e2e_paths "e2e" --repo <path>).`);
-      const workDir = await prepareWorkDir(a.project_root, a.branch, a.task_id, a.base_branch, e2e.paths);
-      const roots = a.additional_read_roots ?? [];
-      const plan = memberPlan(a, () => ({ platform: pickPlatform(a.platform), model: modelFor(a.project_root, a.model), source: modelSource(a.project_root, a.model) }));
-      const build = (mem: PlannedMember): StartArgs => {
-        const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots });
-        return {
-          workDir: workDir === a.project_root ? undefined : workDir, kind: "e2e", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, branch: a.branch, e2ePaths: e2e.paths, e2eCommand: e2e.command!,
-          req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: e2ePrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, e2ePaths: e2e.paths, e2eCommand: e2e.command!, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
-        };
-      };
-      const m = await factoryClient.submitSession({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });
-      return { dispatch_id: m.dispatch_id, platform: m.platform, branch: a.branch, status: m.status, worktree: m.worktree, e2e_paths: e2e.paths };
-    })
+    (a) => run(() => startE2eSession(a))
   );
 
   server.tool(
@@ -140,43 +113,19 @@ export function registerSessionTools(server: McpServer): void {
       frozen_from_dispatch: z.string().optional().describe("dispatch_id of a completed dispatch_test_authoring_task of this task; its test files are frozen"),
       platform: platformArg, override_budget: overrideBudgetArg, model: z.string().optional(),
     },
-    (a) => run(async () => {
-      if (/^(main|master)$/.test(a.branch)) throw new Error("refusing to dispatch coding work onto main/master");
-      requireGitRepo(a.project_root);
-      const wfr = workflowReader();
-      if (!wfr) throw new WorkflowError(`unknown task_id '${a.task_id}': no task exists yet. Start with create_task (or find_task), then work the stages in order.`);
-      wfr.requireImplementationStage(a.task_id);
-      const bug = bugFixGuard(wfr, a.task_id, a);
-      let retrying = false;
-      try { retrying = (wfr?.getTask(a.task_id).retry_count ?? 0) > 0; } catch { /* unknown task: not a retry */ }
-      const instructions = bug ? `${bug.instructions_prefix}
-
-${a.instructions}` : a.instructions;
-      return startCodingSession({ ...a, instructions, frozen_from_dispatch: bug ? bug.frozen_from_dispatch : a.frozen_from_dispatch, scope_check: bug?.scope_check, retrying, platform: a.platform ?? undefined });
-    })
+    (a) => run(() => dispatchCodingTask(workflowReader(), a))
   );
   
   server.tool(
     "run_tests", "Run the repo's test command (config.json projects.<root>.test_command, else auto-detected). Returns a dispatch_id; result has passed + output tail + duration_ms. With expect_fail=true (after a test-authoring step) the result also has `verdict`: red = the tests ran and failed (what you want before the code exists), vacuous = they passed so they check nothing new, broken = the suite could not run (import/compile error, nothing collected). Heuristic on the output: show it to the human, do not decide alone.",
     { task_id: z.string(), project_root: z.string(), expect_fail: z.boolean().optional() },
-    (a) => run(() => {
-      requireGitRepo(a.project_root);
-      const cmd = detectTestCommand(a.project_root);
-      if (!cmd) throw new Error(`no test command detected for ${a.project_root}; set projects."<root>".test_command in config.json`);
-      const m = startTestDispatch(a.task_id, a.project_root, cmd, a.expect_fail ?? false, existingWorktree(a.project_root, a.task_id));
-      return { dispatch_id: m.dispatch_id, command: cmd, status: m.status };
-    })
+    (a) => run(() => startTestRun(a.task_id, a.project_root, a.expect_fail))
   );
   
   server.tool(
     "get_dispatch_result", "Status and outcome of a dispatch. Pass wait_seconds (max 55) to block until it finishes instead of returning immediately; use it when polling. status in-flight | waiting_for_developer | paused | completed | failed. A verify session in waiting_for_developer or paused is still running: the result has waiting_reason, waiting_since and a `next` hint telling the human which `sdlc-orchestrator verify` command to run; do not cancel it or tell the human to do the step for you. `model` is the model the session ran with and `model_source` says where it came from (named on the call, model group, role, repo model, platforms.<id>.model, or CLI default = none was set and the AI CLI chose). When a role uses a model group and a member hits a usage limit, the server starts the next member as a new dispatch and this call follows to it: the result is the newest one (its dispatch_id may differ from the one you passed) and `rotated_from` lists the members that hit a limit. A session that hit a limit after changing files is not rotated: it fails with rate_limited and `rotation_skipped`; tell the human, do not retry on your own. rate_limited with no rotated_from and no rotation_skipped means no member was left. Coding results include files_changed (everything dirty) and files_touched (what this session changed), success, needs_clarification/question, pr_number, spec_wrong/spec_issue, scope_violation and frozen_test_violation; test-authoring results include frozen_files; analysis results include `artifact` (the clean stage document) and read_only_violation if the session touched files. To keep your context small the raw `output` is left out when an artifact was extracted; pass include_raw=true to get it. To store the artifact, call record_stage_artifact with this dispatch_id; do not copy the text. If `budget_warning` is present the task is at or over its spending limit: tell the human and ask before dispatching more. If `secrets_in_output` or `secrets_in_files` is present, a secret-looking string (kind, count, never the value) appeared in what the session printed or in a file it wrote: tell the human before anything is committed, pushed or recorded, and name the files; it may be a fake test value, so say it is a warning, not proof. If `restrictions` is present, `applied` lists the secret-file, command and sandbox rules the platform enforced for the session and `not_enforced` what it could not (tell the human about anything under `not_enforced`). If `redacted` is present, secret-looking strings (kind -> count) were removed from the prompt before it was sent: tell the human, and suggest keeping secrets out of tickets and repo files.",
     { dispatch_id: z.string(), include_raw: z.boolean().optional(), wait_seconds: z.number().int().min(0).max(55).optional() },
-    (a) => run(async () => {
-      const { output, ...rest } = fromExecutionRecord(await factoryClient.get(a.dispatch_id, a.wait_seconds));
-      const next = rest.status === "waiting_for_developer" ? `tell the developer to run: sdlc-orchestrator verify done ${a.dispatch_id}` : rest.status === "paused" ? `the developer paused it; they resume it with: sdlc-orchestrator verify resume ${a.dispatch_id}` : undefined;
-      const view = next ? { ...rest, next } : rest;
-      return a.include_raw || !rest.artifact ? { ...view, output } : view;
-    })
+    (a) => run(() => dispatchResultView(a.dispatch_id, a.include_raw, a.wait_seconds))
   );
   
   server.tool(
@@ -194,6 +143,6 @@ ${a.instructions}` : a.instructions;
   server.tool(
     "get_usage", "Token use (and cost where the AI CLI reports it) of finished dispatches (a verify session counts once it ends; the time it spent waiting for the developer is not in its duration), in total and by kind, platform and task. Pass task_id for one task. Tokens marked `reported` are exact; `estimated` ones are a lower bound (prompt sent plus text printed). Use when the human asks what a task or stage cost. With task_id and project_root the answer also shows the task against its budget, if one is configured.",
     { task_id: z.string().optional(), project_root: z.string().optional(), days: z.number().int().min(1).optional().describe("only dispatches finished in the last N days") },
-    (a) => run(() => ({ ...usageSummary({ taskId: a.task_id, days: a.days }), budget: a.task_id && a.project_root ? budgetStatus(a.task_id, a.project_root) : undefined }))
+    (a) => run(() => usageReport(a))
   );
 }

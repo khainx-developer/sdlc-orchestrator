@@ -32,7 +32,7 @@ The three product layers sit beside the interfaces and `src/config`:
 | 3. AI runtime adapter (platform adapters, `Runtime`, process helpers, restriction rules) | `src/ai-runtime-adapter` | `src/shared` and itself |
 
 Where a change goes ([docs/architecture.md](docs/architecture.md#code-layers)):
-- New MCP tool: a file in `src/mcp/*` (schema and description) plus a method in a domain. A tool body is one call into a domain.
+- New MCP tool: a file in `src/mcp/*` (schema and description) plus a method in a domain. A tool body is one call into a domain (`boundary.test.ts` rejects a block body); a call that needs both `workflow` and `dispatch` goes through `src/plugins/sdlc/engine/wire.ts`.
 - `src/plugins/sdlc/workflow`, `src/plugins/sdlc/dispatch` and `src/plugins/sdlc/knowledge` never import each other; shared code goes to `src/plugins/sdlc/stores`, `src/shared` or `src/ai-factory-core`. `src/test/boundary.test.ts` enforces it.
 - `src/plugins/sdlc/engine` is the one domain that composes `workflow` and `dispatch` (it picks the next step of a task and performs it). Only `engine/wire.ts` imports them; the rest of the engine uses its own `ports.ts`. `workflow`, `dispatch`, `knowledge`, `stores` and `evals` never import the engine. `boundary.test.ts` enforces both.
 - New rule: in a domain, so the tool, the CLI and the tests all reach it.

@@ -12,6 +12,13 @@ const { autonomousRunStatus, resumeAutonomousRun } = await import("../plugins/sd
 const { listPlatforms } = await import("../plugins/sdlc/dispatch/platform-list.js");
 const { checkKnowledgeFreshness, removeKnowledgePage } = await import("../plugins/sdlc/knowledge/pages.js");
 
+const { startE2eSession } = await import("../plugins/sdlc/dispatch/e2e-session.js");
+const { startTestRun } = await import("../plugins/sdlc/dispatch/test-run.js");
+const { dispatchResultView } = await import("../plugins/sdlc/dispatch/result-view.js");
+const { repoSettingsView } = await import("../plugins/sdlc/dispatch/repo-settings-view.js");
+const { usageReport } = await import("../plugins/sdlc/stores/usage-report.js");
+const { dispatchCodingTask, assessTask } = await import("../plugins/sdlc/engine/wire.js");
+
 const wf = new Workflow();
 const task = () => wf.createTask({ project_root: repo, title: "t", source: "adhoc", flags: { files_affected: 1, reversible: true, breaking: false, has_precedent: true, requirement_clarity: "high" } });
 
@@ -56,4 +63,38 @@ test("the platform list names the built-in platforms and leaves out the generic 
 test("deleting a knowledge page needs the user's approval, and freshness of an empty store is empty", () => {
   assert.throws(() => removeKnowledgePage(repo, "page.md", false), /needs the user's approval/);
   assert.deepEqual(checkKnowledgeFreshness(repo), []);
+});
+
+test("an e2e session is refused on main, and in a folder that is not a git repo", async () => {
+  await assert.rejects(startE2eSession({ task_id: "t", project_root: repo, branch: "main", instructions: "x" }), /refusing to dispatch work onto main/);
+  await assert.rejects(startE2eSession({ task_id: "t", project_root: repo, branch: "story/x", instructions: "x" }), /git/i);
+});
+
+test("a coding task is refused on main, and for a task that does not exist", async () => {
+  await assert.rejects(dispatchCodingTask(wf, { task_id: "t", project_root: repo, branch: "master", instructions: "x" }), /refusing to dispatch coding work onto main/);
+  await assert.rejects(dispatchCodingTask(null, { task_id: "t", project_root: repo, branch: "story/x", instructions: "x" }), /git|unknown task_id/i);
+});
+
+test("assessing a task that does not exist is refused", async () => {
+  await assert.rejects(assessTask(null, "task_missing"), /unknown task 'task_missing'/);
+  await assert.rejects(assessTask(wf, "task_missing"), /task_missing/);
+});
+
+test("a test run is refused in a folder that is not a git repo", () => {
+  assert.throws(() => startTestRun("t", repo), /git/i);
+});
+
+test("a dispatch result for an unknown id is refused", async () => {
+  await assert.rejects(dispatchResultView("dispatch_missing"));
+});
+
+test("the repo settings view carries the tiers, features, ticket source and e2e readiness", () => {
+  const v = repoSettingsView(repo);
+  for (const k of ["verify", "model_tiers", "tiers_without_model", "features", "ticket_source", "e2e_ready"]) assert.ok(k in v, k);
+  assert.equal(v.e2e_ready, false);
+});
+
+test("the usage report adds a budget only when both a task and a repo are given", () => {
+  assert.equal(usageReport({}).budget, undefined);
+  assert.equal(usageReport({ task_id: "t" }).budget, undefined);
 });

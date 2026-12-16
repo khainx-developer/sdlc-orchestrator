@@ -3,11 +3,12 @@ import type { Workflow } from "../workflow/service.js";
 import { parseOpenQuestions } from "../workflow/questions.js";
 import { startAnalysisSession } from "../dispatch/analysis-session.js";
 import { startTestAuthoringSession } from "../dispatch/test-authoring-session.js";
-import { startCodingSession } from "../dispatch/coding-session.js";
-import { existingWorktree } from "../dispatch/checkout.js";
+import { startCodingSession, type CodingSessionArgs } from "../dispatch/coding-session.js";
+import { startTestRun } from "../dispatch/test-run.js";
+import { WorkflowError } from "../../../shared/errors.js";
 import { requireGitRepo } from "../dispatch/target.js";
 import { factoryClient } from "../dispatch/factory-client.js";
-import { getDispatch, cancelDispatch, detectTestCommand, startTestDispatch } from "../dispatch/runner.js";
+import { getDispatch, cancelDispatch, detectTestCommand } from "../dispatch/runner.js";
 import { dispatchesSince, allDispatches } from "../stores/dispatch-store.js";
 import { startedReviews } from "../stores/review-outcomes.js";
 import { startReview } from "../dispatch/review-session.js";
@@ -165,11 +166,8 @@ function dispatchPortFor(wf: Workflow): DispatchPort {
   },
   testCommand: (root) => detectTestCommand(root),
   startTests(task_id, root, expect_fail) {
-    requireGitRepo(root);
-    const command = detectTestCommand(root);
-    if (!command) throw new Error(`no test command detected for ${root}; set projects."<root>".test_command in config.json`);
-    const m = startTestDispatch(task_id, root, command, expect_fail, existingWorktree(root, task_id));
-    return { dispatch_id: m.dispatch_id, command };
+    const r = startTestRun(task_id, root, expect_fail);
+    return { dispatch_id: r.dispatch_id, command: r.command };
   },
   attempts(task_id, stage, since) {
     return dispatchesSince(since, [task_id]).filter((m) => (m.kind === "analysis" || m.kind === "coding" || m.kind === "test-authoring") && !m.rotated_from?.length && metaString(m.request_metadata, "source") === ENGINE_SOURCE && (metaString(m.request_metadata, "stage") === stage || (stage === "implementation" && metaString(m.request_metadata, "stage") === BUG_STAGE))).length;
@@ -206,4 +204,25 @@ export function createDriver(wf: Workflow): (task_id: string) => Promise<DriveRe
   const engine = createEngine(wf);
   const auto = autonomyPort(wf);
   return (task_id) => driveTask(engine, auto, task_id);
+}
+
+export type CodingToolArgs = Omit<CodingSessionArgs, "platform" | "scope_check" | "retrying"> & { platform?: string | null; stage?: string };
+
+export async function dispatchCodingTask(wf: Workflow | null, a: CodingToolArgs) {
+  if (/^(main|master)$/.test(a.branch)) throw new Error("refusing to dispatch coding work onto main/master");
+  requireGitRepo(a.project_root);
+  if (!wf) throw new WorkflowError(`unknown task_id '${a.task_id}': no task exists yet. Start with create_task (or find_task), then work the stages in order.`);
+  wf.requireImplementationStage(a.task_id);
+  const bug = bugFixGuard(wf, a.task_id, a);
+  let retrying = false;
+  try { retrying = wf.getTask(a.task_id).retry_count > 0; } catch { /* unknown task: not a retry */ }
+  const instructions = bug ? `${bug.instructions_prefix}\n\n${a.instructions}` : a.instructions;
+  return startCodingSession({ ...a, instructions, frozen_from_dispatch: bug ? bug.frozen_from_dispatch : a.frozen_from_dispatch, scope_check: bug?.scope_check, retrying, platform: a.platform ?? undefined });
+}
+
+export async function assessTask(wf: Workflow | null, task_id: string) {
+  const t = wf?.getTask(task_id);
+  if (!t) throw new WorkflowError(`unknown task '${task_id}'`);
+  const r = await ensureAssessment({ task_id: t.task_id, project_root: t.project_root, title: t.title, description: t.description });
+  return { task_id: t.task_id, status: r.status, assessment_id: r.assessment_id, assessment: r.assessment, dispatch_id: r.dispatch_id, next: r.status === "pending" ? "call assess_task again until the status changes" : r.status === "none" ? "this task was created before assessments were required; nothing to do" : "sessions may start for this task" };
 }

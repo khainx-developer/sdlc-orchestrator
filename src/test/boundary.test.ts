@@ -328,7 +328,7 @@ test(`no workflow file is longer than ${WORKFLOW_MAX_LINES} lines`, () => {
   assert.deepEqual(longFiles(load(), "plugins/sdlc/workflow/", WORKFLOW_MAX_LINES), []);
 });
 
-const KNOWN_MCP_BLOCK_BODIES = ["dispatch/session-tools"];
+const KNOWN_MCP_BLOCK_BODIES: string[] = [];
 
 test("an MCP tool body is one expression, not a block: logic goes into a domain; the known list may only shrink", () => {
   assert.deepEqual(mcpBlockBodies(load()), KNOWN_MCP_BLOCK_BODIES);
