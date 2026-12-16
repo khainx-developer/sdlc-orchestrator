@@ -130,6 +130,33 @@ export function pluginBelowImports(files: Record<string, string>): string[] {
   return [...new Set(out)].sort();
 }
 
+const CLI_MAX_LINES = 200;
+const FS_WRITERS = /\b(writeFileSync|appendFileSync|mkdirSync|renameSync|rmSync|copyFileSync|writeFile|appendFile|mkdir|rename|rm|copyFile)\b/;
+
+export function cliImporters(files: Record<string, string>, module: RegExp): string[] {
+  return Object.entries(files)
+    .map(([f, t]) => [unix(f).replace(/\.ts$/, ""), t] as const)
+    .filter(([f, t]) => f.startsWith("cli/") && module.test(t))
+    .map(([f]) => f.slice("cli/".length))
+    .sort();
+}
+
+export function cliFsWriters(files: Record<string, string>): string[] {
+  return Object.entries(files)
+    .map(([f, t]) => [unix(f).replace(/\.ts$/, ""), t] as const)
+    .filter(([f, t]) => f.startsWith("cli/") && /from\s+["']node:fs(?:\/promises)?["']/.test(t) && [...t.matchAll(/import\s*\{([^}]*)\}\s*from\s*["']node:fs(?:\/promises)?["']/g)].some((m) => FS_WRITERS.test(m[1])))
+    .map(([f]) => f.slice("cli/".length))
+    .sort();
+}
+
+export function longFiles(files: Record<string, string>, folder: string, max: number): string[] {
+  return Object.entries(files)
+    .map(([f, t]) => [unix(f).replace(/\.ts$/, ""), t.split("\n").length] as const)
+    .filter(([f, n]) => f.startsWith(folder) && n > max)
+    .map(([f, n]) => `${f.slice(folder.length)} (${n} lines)`)
+    .sort();
+}
+
 function load(): Record<string, string> {
   const files: Record<string, string> = {};
   for (const f of sources(SRC)) {
@@ -255,4 +282,35 @@ test("the peer scanner reports a cross-folder import", () => {
     [join("plugins", "sdlc", "knowledge", "c.ts")]: `import { y } from "../../../shared/d.js";`,
   };
   assert.deepEqual(peerViolations(files), ["plugins/sdlc/dispatch/b -> plugins/sdlc/knowledge/c", "plugins/sdlc/workflow/a -> plugins/sdlc/dispatch/b"]);
+});
+
+const KNOWN_CLI_CHILD_PROCESS_IMPORTERS = ["commands/install", "commands/ui"];
+const KNOWN_CLI_FS_IMPORTERS = ["commands/knowledge", "commands/setup", "commands/ui"];
+
+test("the CLI writes no files itself: a write goes through a domain or config-edit", () => {
+  assert.deepEqual(cliFsWriters(load()), []);
+});
+
+test("the CLI imports node:child_process only in the known list, which may only shrink", () => {
+  assert.deepEqual(cliImporters(load(), /["'](?:node:)?child_process["']/), KNOWN_CLI_CHILD_PROCESS_IMPORTERS);
+});
+
+test("the CLI imports node:fs only in the known list, which may only shrink", () => {
+  assert.deepEqual(cliImporters(load(), /["']node:fs(?:\/promises)?["']/), KNOWN_CLI_FS_IMPORTERS);
+});
+
+test(`no CLI file is longer than ${CLI_MAX_LINES} lines`, () => {
+  assert.deepEqual(longFiles(load(), "cli/", CLI_MAX_LINES), []);
+});
+
+test("the CLI scanners report a writer, a child_process importer and a long file, and nothing outside cli", () => {
+  const files = {
+    [join("cli", "commands", "a.ts")]: `import { readFileSync, writeFileSync } from "node:fs";`,
+    [join("cli", "commands", "b.ts")]: `import { existsSync } from "node:fs";\nimport { spawnSync } from "node:child_process";`,
+    [join("cli", "commands", "c.ts")]: "x\n".repeat(5),
+    [join("plugins", "sdlc", "stores", "d.ts")]: `import { writeFileSync } from "node:fs";\nimport { x } from "child_process";`,
+  };
+  assert.deepEqual(cliFsWriters(files), ["commands/a"]);
+  assert.deepEqual(cliImporters(files, /["'](?:node:)?child_process["']/), ["commands/b"]);
+  assert.deepEqual(longFiles(files, "cli/", 3), ["commands/c (6 lines)"]);
 });

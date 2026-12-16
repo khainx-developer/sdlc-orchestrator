@@ -38,6 +38,7 @@ Where a change goes ([docs/architecture.md](docs/architecture.md#code-layers)):
 - New rule: in a domain, so the tool, the CLI and the tests all reach it.
 - New AI platform: one entry in `src/ai-runtime-adapter/platforms/platforms.ts` and its id in `src/config/builtin-platforms.ts`.
 - New CLI command: a file in `src/cli/commands/`, routed from `src/cli/index.ts`, text in `src/cli/help.ts`.
+- A CLI file parses arguments, asks questions and prints. It writes no files and starts no process itself, and stays under 200 lines; config changes go through `src/config/config-edit.ts` and other logic through a domain. `boundary.test.ts` enforces it, and its known lists may only shrink.
 
 ## Rules that must hold
 

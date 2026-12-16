@@ -31,7 +31,7 @@ sdlc-orchestrator config show --repo D:/work/ProjectA
 
 # which AI does the work (claude | copilot | cursor | a custom id) and with what model
 sdlc-orchestrator config set default_platform copilot                 # used when no group applies
-sdlc-orchestrator model set gpt-6-luna --repo D:/work/ProjectA        # model for this repo when no group applies (reset: model reset)
+sdlc-orchestrator model set gpt-6-luna --repo D:/work/ProjectA        # model for this repo when no group applies; the repo must be registered (reset: model reset)
 sdlc-orchestrator model show --repo D:/work/ProjectA                  # the repo model and the three tier groups
 sdlc-orchestrator groups add small claude:claude-haiku-5-5 cursor:claude-haiku-5-5   # the small tier: members run in order, moving on at a usage limit
 sdlc-orchestrator groups add medium claude:claude-sonnet-5-5
@@ -69,7 +69,7 @@ sdlc-orchestrator verify resume <dispatch-id>
 sdlc-orchestrator verify profile clear --repo D:/work/ProjectA   # delete the saved browser profile (refused while a session of that repo runs)
 
 # branch names (default story/{key}; {key} = Jira key, else task id)
-sdlc-orchestrator branch set "feature/{key}" --repo D:/work/ProjectA
+sdlc-orchestrator branch set "feature/{key}" --repo D:/work/ProjectA   # needs {key}, {jira_key} or {task_id}; a repo override needs a registered repo
 sdlc-orchestrator branch show
 ```
 
