@@ -131,6 +131,7 @@ export function pluginBelowImports(files: Record<string, string>): string[] {
 }
 
 const CLI_MAX_LINES = 200;
+const WORKFLOW_MAX_LINES = 400;
 const FS_WRITERS = /\b(writeFileSync|appendFileSync|mkdirSync|renameSync|rmSync|copyFileSync|writeFile|appendFile|mkdir|rename|rm|copyFile)\b/;
 
 export function cliImporters(files: Record<string, string>, module: RegExp): string[] {
@@ -313,4 +314,8 @@ test("the CLI scanners report a writer, a child_process importer and a long file
   assert.deepEqual(cliFsWriters(files), ["commands/a"]);
   assert.deepEqual(cliImporters(files, /["'](?:node:)?child_process["']/), ["commands/b"]);
   assert.deepEqual(longFiles(files, "cli/", 3), ["commands/c (6 lines)"]);
+});
+
+test(`no workflow file is longer than ${WORKFLOW_MAX_LINES} lines`, () => {
+  assert.deepEqual(longFiles(load(), "plugins/sdlc/workflow/", WORKFLOW_MAX_LINES), []);
 });
