@@ -15,6 +15,7 @@ export interface TierInput {
   breaking: boolean;
   reversible: boolean;
   retried_after_test_failure: boolean;
+  review_changes_requested?: boolean;
   route_tier?: Tier;
   rewrite?: "none" | "pending" | "approved" | "rejected";
 }
@@ -38,6 +39,7 @@ export function tierFloors(i: TierInput): string[] {
   if (i.status !== "assessed") floors.push(MISSING[i.status as Exclude<AssessmentState, "assessed">]);
   else if (!i.assessment) floors.push(MISSING.none);
   if (i.retried_after_test_failure) floors.push("a test failed on an earlier try");
+  if (i.review_changes_requested) floors.push("a review asked for changes on an earlier try");
   if (i.rewrite === "pending") floors.push("the rewritten request is not approved yet");
   if (i.rewrite === "rejected") floors.push("the rewritten request was rejected");
   return floors;

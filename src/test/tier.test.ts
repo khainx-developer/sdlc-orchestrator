@@ -74,6 +74,9 @@ test("every hard floor forces large even when the assessment says small", () => 
   assert.deepEqual(breaking.reasons, ["breaking"]);
   assert.deepEqual(chooseTier({ ...calm, ...smallOk, reversible: false }).reasons, ["not reversible"]);
   assert.deepEqual(chooseTier({ ...calm, ...smallOk, retried_after_test_failure: true }).reasons, ["a test failed on an earlier try"]);
+  const reviewed = chooseTier({ ...calm, ...smallOk, review_changes_requested: true });
+  assert.equal(reviewed.tier, "large");
+  assert.deepEqual(reviewed.reasons, ["a review asked for changes on an earlier try"]);
   assert.deepEqual(chooseTier({ ...calm, ...smallOk, breaking: true, reversible: false }).reasons, ["breaking", "not reversible"]);
 });
 

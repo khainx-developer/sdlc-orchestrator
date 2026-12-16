@@ -67,6 +67,7 @@ export interface WorkflowPort {
   recordArtifact(task_id: string, stage: string, content: string, input_refs: InputRef[], skill_version: string | undefined, platform: string): { version: number; path: string };
   pendingReview(task_id: string, since: string): string | null;
   reviewFeedback(task_id: string, afterCoding: string | null): string | null;
+  reviewRetries(task_id: string): number;
   handleReview(task_id: string, review_dispatch_id: string): { action: string; message: string };
   bug(task_id: string): { reproduction: "missing" | "recorded" | "waived"; repro_dispatch_id: string | null; hotfix: boolean } | null;
   recordReproduction(task_id: string, test_dispatch_id: string, run_dispatch_id: string): void;

@@ -158,7 +158,7 @@ export class Engine {
     }
     if (action.kind !== "dispatch") return none;
     const routeTier = this.wf.routing(info.project_root) !== "triage" ? o.pipeline.route_tier ?? undefined : undefined;
-    const choice = chooseTier({ status: a.status, assessment: a.assessment, breaking: info.flags.breaking, reversible: info.flags.reversible, retried_after_test_failure: info.retry_count > 0, route_tier: routeTier, rewrite: a.rewrite.status });
+    const choice = chooseTier({ status: a.status, assessment: a.assessment, breaking: info.flags.breaking, reversible: info.flags.reversible, retried_after_test_failure: info.retry_count > 0, review_changes_requested: this.wf.reviewRetries(info.task_id) > 0, route_tier: routeTier, rewrite: a.rewrite.status });
     o.tier = choice;
     appendAssessmentRecord({ type: "tier", at: new Date().toISOString(), task_id: info.task_id, tier: choice.tier, reasons: choice.reasons });
     return none;

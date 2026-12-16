@@ -69,6 +69,7 @@ function workflowPort(wf: Workflow): WorkflowPort {
       if (last?.action !== "retry_coding" || (afterCoding && last.created_at <= afterCoding)) return null;
       return `An independent code review of your change asked for changes. Fix every finding below, keep to the plan's scope, and do not weaken or delete tests.\n\nREVIEW FINDINGS TO FIX:\n${last.findings}`;
     },
+    reviewRetries: (task_id) => wf.reviewHistory(task_id).filter((c) => c.action === "retry_coding").length,
     handleReview(task_id, review_dispatch_id) {
       const r = wf.handleReviewResult(task_id, review_dispatch_id);
       return { action: r.action, message: r.message };
