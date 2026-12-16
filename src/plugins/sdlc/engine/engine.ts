@@ -297,12 +297,17 @@ export class Engine {
     }
   }
 
-  private runTests(o: Observation, expectFail: boolean) {
+  private async runTests(o: Observation, expectFail: boolean) {
     const { info } = o;
     let started: { dispatch_id: string; command: string };
     try { started = this.dx.startTests(info.task_id, info.project_root, expectFail); }
     catch (e: any) { return { outcome: "blocked" as const, detail: `the test run was refused: ${String(e?.message ?? e)}` }; }
-    this.wf.setDispatch(info.task_id, started.dispatch_id, "in-flight");
+    try {
+      this.wf.setDispatch(info.task_id, started.dispatch_id, "in-flight");
+    } catch (e) {
+      await this.dx.cancel(started.dispatch_id, "another advance already started a dispatch for this task").catch(() => undefined);
+      throw e;
+    }
     return { outcome: "dispatched" as const, detail: `started the tests: ${started.command}`, dispatch_id: started.dispatch_id };
   }
 

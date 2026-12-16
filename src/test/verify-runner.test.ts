@@ -215,6 +215,18 @@ test("AC6 process-lost: a waiting session with a live pid stays; the same record
   assert.match(lost.error ?? "", /process lost/);
 });
 
+test("process-lost: an in-flight record with no pid is failed once it is older than the timeout, and kept while fresh", () => {
+  writeMeta("d_a0000010", {});
+  assert.equal(getDispatch("d_a0000010").status, "in-flight");
+  writeMeta("d_a0000010", { status: "completed" });
+  const old = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+  writeMeta("d_a0000011", { started_at: old });
+  const lost = getDispatch("d_a0000011");
+  assert.equal(lost.status, "failed");
+  assert.match(lost.error ?? "", /never started a process/);
+  assert.equal(readDispatchMeta("d_a0000011").status, "failed");
+});
+
 test("AC6 cancel: cancelling a waiting session ends it failed and kills the worker", async () => {
   process.env.SDLC_TEST_BEHAVIOUR = "sleep:30000";
   writeCfg();

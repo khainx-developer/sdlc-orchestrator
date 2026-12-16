@@ -329,6 +329,11 @@ export function cancelDispatch(requested: string, reason = "cancelled by user"):
   return m;
 }
 
+function staleWithoutProcess(m: DispatchMeta): boolean {
+  const graceMs = (loadConfig().dispatch_timeout_minutes + 1) * 60_000;
+  return Date.now() - Date.parse(m.started_at) > graceMs;
+}
+
 export function getDispatch(requested: string): DispatchMeta {
   const m = readDispatchMeta(requested);
   const id = m.dispatch_id;
@@ -343,6 +348,10 @@ export function getDispatch(requested: string): DispatchMeta {
       m.finished_at = new Date().toISOString(); save(m);
       if (m.kind === "verify") stopStartCommand(id);
     }
+  }
+  if (m.status === "in-flight" && !m.pid && !m.queued && !running.has(id) && !waiting.has(id) && staleWithoutProcess(m)) {
+    m.status = "failed"; m.error = "process lost: the dispatch never started a process (the dispatch server stopped while it was being set up)"; m.finished_at = new Date().toISOString(); save(m);
+    if (m.kind === "verify") stopStartCommand(id);
   }
   if (m.kind === "verify" && isRunning(m.status)) overlayVerify(m, id);
   if (m.status === "in-flight") {
