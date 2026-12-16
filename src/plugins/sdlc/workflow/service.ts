@@ -1,22 +1,17 @@
 import { checkHooks, fireHooks } from "../stores/hooks.js";
 import { DatabaseSync } from "node:sqlite";
-import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { join, dirname } from "node:path";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dataDir, normRoot } from "../../../shared/paths.js";
-import { branchName, teamDir, loadConfig, routingMode } from "../../../config/config.js";
-import { requireFeature } from "./features.js";
+import { branchName, teamDir } from "../../../config/config.js";
 import type { CiCheckInput } from "./ci-gate.js";
 import { loadPolicy, policyVersion, type Policy, type RouteName } from "./policy.js";
-import { chooseRoute, type RouteChoice } from "./router.js";
 import type { Assessment } from "../../../shared/assessment.js";
 import type { AssessmentState } from "../../../shared/tier.js";
 import { prepareDatabase, normaliseRoots } from "./open.js";
 import { WorkflowError } from "../../../shared/errors.js";
 import { recordHumanDecision } from "../stores/review-outcomes.js";
-import { redactSecrets } from "../../../config/redact.js";
-import { Autonomy, AUTONOMOUS_PREFIX } from "./autonomy.js";
+import { Autonomy } from "./autonomy.js";
 import { Candidates } from "./candidates.js";
 import { PrFeedback } from "./pr-feedback.js";
 import { Bugs, type TaskKind } from "./bug.js";
@@ -26,11 +21,10 @@ import { Views } from "./views.js";
 import { Approvals } from "./approvals.js";
 import { Cycles } from "./cycles.js";
 import { Artifacts } from "./artifacts.js";
-import { ARTIFACTS_DIR, artifactRel, artifactAbs } from "./artifact-paths.js";
-import { readDispatchMeta } from "../stores/dispatch-store.js";
-import { markAssessmentRequired, appendAssessmentRecord, taskAssessment, type TaskRewrite } from "../stores/assessment-store.js";
-import { parseRequest, type AssessedRequest } from "../../../shared/assessment.js";
-import { routeFor, parseTriageAnalysis, type ComputedTriage, type TriageRules } from "./triage.js";
+import { Routing } from "./routing.js";
+import { Tasks } from "./tasks.js";
+import { ARTIFACTS_DIR } from "./artifact-paths.js";
+import { type ComputedTriage, type TriageRules } from "./triage.js";
 import { addOpenQuestion, type Answer } from "./questions.js";
 
 export interface Flags {
@@ -64,6 +58,8 @@ export class Workflow {
   readonly approvals: Approvals;
   readonly cycles: Cycles;
   readonly artifacts: Artifacts;
+  readonly routing: Routing;
+  readonly tasks: Tasks;
   private file: string;
   constructor(file = join(dataDir(), "workflow.db"), opts: { readOnly?: boolean } = {}) {
     this.file = file;
@@ -80,6 +76,8 @@ export class Workflow {
       this.approvals = new Approvals(this);
       this.cycles = new Cycles(this);
       this.artifacts = new Artifacts(this);
+      this.routing = new Routing(this);
+      this.tasks = new Tasks(this);
       return;
     }
     this.db = new DatabaseSync(file);
@@ -94,6 +92,8 @@ export class Workflow {
     this.approvals = new Approvals(this);
     this.cycles = new Cycles(this);
     this.artifacts = new Artifacts(this);
+    this.routing = new Routing(this);
+    this.tasks = new Tasks(this);
     normaliseRoots(this.db);
   }
 
@@ -152,221 +152,30 @@ export class Workflow {
     return { ...t, branch, ...(branch_error ? { branch_error } : {}) };
   }
 
-  createTask(a: {
-    project_root: string;
-    title: string;
-    description?: string;
-    source: "jira" | "github" | "adhoc";
-    flags: Flags;
-    linked_refs?: object;
-    parent_task_id?: string;
-    related_repos?: string[];
-    coordinated_release?: boolean;
-    base_branch?: string;
-    triage_dispatch_id?: string;
-    kind?: TaskKind;
-    hotfix?: boolean;
-  }) {
-    const pol = this.policy();
-    const kind: TaskKind = a.kind ?? "feature";
-    if (!["feature", "bug"].includes(kind)) throw new WorkflowError(`kind must be feature or bug`);
-    if (a.hotfix && kind !== "bug") throw new WorkflowError("hotfix applies to a bug task: pass kind \"bug\"");
-    if (a.hotfix) requireFeature(a.project_root, "ci_gate"); // a hotfix never skips the CI gate, so the gate must exist for the repo
-    if (a.parent_task_id) {
-      this.row(a.parent_task_id);
-      const hasBreakdown = this.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=? AND stage='breakdown'").get(a.parent_task_id);
-      if (hasBreakdown && !this.gates.isApproved(a.parent_task_id, "breakdown"))
-        throw new WorkflowError(`the breakdown of ${a.parent_task_id} has not been approved: show the parts to the human and call approve_stage(task_id, "breakdown", <name>) when they agree (a revised breakdown needs approving again)`);
-    }
-    let inherit: { run_id: string } | null = null;
-    if (a.parent_task_id) {
-      const parent = this.shape(this.row(a.parent_task_id));
-      if (parent.autonomous && parent.run_id) {
-        const kids = this.listChildren(a.parent_task_id).length;
-        if (kids >= pol.autonomy.max_children)
-          throw new WorkflowError(`${a.parent_task_id} already has ${kids} children, the most an autonomous run may create (policy.autonomy.max_children); park the parent for a human`);
-        inherit = { run_id: parent.run_id };
-      }
-    }
-    let flags = a.flags;
-    if (a.triage_dispatch_id) {
-      const c = this.computedTriage(a.triage_dispatch_id, a.project_root);
-      flags = { ...a.flags, files_affected: c.files_affected, has_precedent: c.has_precedent, computed: c, estimated: { files_affected: a.flags.files_affected, has_precedent: a.flags.has_precedent } };
-    }
-    const route = routeFor(flags, pol.triage);
-    const heavy = route.heavy;
-    const forced = routingMode(a.project_root) === "full" && !a.hotfix;
-    const routeName: RouteName = forced || (heavy && !a.hotfix) ? "full" : "direct";
-    const routeReasons = forced ? ["routing is set to full"] : a.hotfix ? ["hotfix"] : route.reasons.length ? route.reasons : ["triage: light pipeline"];
-    const stage = this.startStage(pol, routeName);
-    const id = `task_${randomUUID().slice(0, 8)}`;
-    const t = now();
-    this.db
-      .prepare(
-        `INSERT INTO tasks (task_id,project_root,parent_task_id,title,description,source,stage,stage_entered_at,
-      flags_json,linked_refs_json,related_repos_json,coordinated_release,base_branch,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-      )
-      .run(
-        id, normRoot(a.project_root), a.parent_task_id ?? null, a.title, a.description ?? null, a.source, stage, t,
-        j(flags), j(a.linked_refs ?? {}), j(a.related_repos ?? []), a.coordinated_release ? 1 : 0, a.base_branch?.trim() || this.currentBase(a.project_root), t, t
-      );
-    this.db.prepare("UPDATE tasks SET route=?, route_reasons_json=?, route_source=? WHERE task_id=?").run(routeName, j(routeReasons), forced ? "setting" : "triage", id);
-    this.db
-      .prepare("INSERT INTO transitions (task_id,from_stage,to_stage,reason,policy_version,created_at) VALUES (?,?,?,?,?,?)")
-      .run(id, null, stage, `triage: ${heavy ? "heavy" : "light"} pipeline${heavy ? ` (${route.reasons.join(", ")})` : ""}${flags.computed ? `; repo analysis ${flags.computed.files_affected} files, precedent ${flags.computed.has_precedent ? "yes" : "no"}, text guess ${flags.estimated!.files_affected} files, precedent ${flags.estimated!.has_precedent ? "yes" : "no"}` : ""}`, policyVersion(pol), t);
-    if (kind === "bug") this.db.prepare("UPDATE tasks SET kind='bug', hotfix=? WHERE task_id=?").run(a.hotfix ? 1 : 0, id);
-    if (inherit) this.autonomy.enroll(id, inherit.run_id);
-    if (flags.computed) this.logTriage(id, flags, heavy);
-    markAssessmentRequired(id);
-    return this.getTask(id);
-  }
+  createTask(a: Parameters<Tasks["createTask"]>[0]) { return this.tasks.createTask(a); }
 
-  rewriteView(task_id: string): TaskRewrite {
-    this.row(task_id);
-    return taskAssessment(task_id).rewrite;
-  }
+  rewriteView(task_id: string) { return this.routing.rewriteView(task_id); }
 
-  decideRewrite(task_id: string, a: { decision: "approved" | "rejected"; by: string; edited?: unknown }): TaskRewrite {
-    this.row(task_id);
-    const cur = taskAssessment(task_id);
-    if (cur.rewrite.status === "none") throw new WorkflowError(`task ${task_id} has no rewritten request to decide on`);
-    if (cur.rewrite.status !== "pending") throw new WorkflowError(`the rewritten request of ${task_id} is already ${cur.rewrite.status} by ${cur.rewrite.decided_by}`);
-    const by = a.by.trim();
-    if (!by) throw new WorkflowError("say who decides: the name of the user who approved or rejected the rewritten request");
-    if (by.startsWith(AUTONOMOUS_PREFIX)) throw new WorkflowError("the rewritten request is approved by the user, never by an autonomous run: park the task and ask them");
-    if (a.decision !== "approved" && a.decision !== "rejected") throw new WorkflowError("decision must be approved or rejected");
-    let request: AssessedRequest | undefined;
-    if (a.edited !== undefined) {
-      if (a.decision === "rejected") throw new WorkflowError("a rejected rewrite cannot carry an edit: approve the edited version instead");
-      const parsed = parseRequest(a.edited);
-      if (!parsed) throw new WorkflowError("the edited request needs a non-empty goal and the lists acceptance_criteria, out_of_scope and open_questions (text items, at most 20, each at most 500 characters; goal at most 1000)");
-      const clean = (s: string) => redactSecrets(s).text;
-      request = { goal: clean(parsed.goal), acceptance_criteria: parsed.acceptance_criteria.map(clean), out_of_scope: parsed.out_of_scope.map(clean), open_questions: parsed.open_questions.map(clean) };
-    }
-    appendAssessmentRecord({ type: "decision", at: now(), task_id, assessment_id: cur.assessment_id!, decision: a.decision, by, edited: !!request, ...(request ? { request } : {}) });
-    return taskAssessment(task_id).rewrite;
-  }
+  decideRewrite(task_id: string, a: { decision: "approved" | "rejected"; by: string; edited?: unknown }) { return this.routing.decideRewrite(task_id, a); }
 
-  private startStage(pol: Policy, route: RouteName): string {
-    return route === "full" ? pol.heavy_start_stage : pol.routes[route].stages[0] ?? pol.light_start_stage;
-  }
 
-  routeTask(task_id: string, a: { status: AssessmentState; assessment?: Assessment | null }): RouteChoice | null {
-    const t = this.shape(this.row(task_id));
-    if (t.route_source !== "triage" || t.kind === "bug") return null;
-    const untouched = !this.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=?").get(task_id)
-      && !this.db.prepare("SELECT 1 FROM approvals WHERE task_id=?").get(task_id)
-      && !t.dispatch_id
-      && (this.db.prepare("SELECT COUNT(*) AS n FROM transitions WHERE task_id=?").get(task_id) as { n: number }).n === 1;
-    if (!untouched) return null;
-    const pol = this.policy();
-    const choice = chooseRoute({
-      kind: /^\s*Kind:\s*investigation\b/i.test(t.description ?? "") ? "investigation" : t.kind, status: a.status, assessment: a.assessment, flags: t.flags,
-      retried_after_test_failure: t.retry_count > 0, rewrite: taskAssessment(task_id).rewrite.status, routes: pol.routes, triage: pol.triage,
-    });
-    const stage = this.startStage(pol, choice.route);
-    const at = now();
-    this.db.prepare("UPDATE tasks SET route=?, route_reasons_json=?, route_source='assessment', stage=?, stage_entered_at=?, updated_at=? WHERE task_id=?").run(choice.route, j(choice.reasons), stage, at, at, task_id);
-    this.db.prepare("INSERT INTO transitions (task_id,from_stage,to_stage,reason,policy_version,created_at) VALUES (?,?,?,?,?,?)")
-      .run(task_id, t.stage, stage, `route: ${choice.route} on the ${choice.tier} tier (${choice.reasons.join(", ")})`, policyVersion(pol), at);
-    return choice;
-  }
+  routeTask(task_id: string, a: { status: AssessmentState; assessment?: Assessment | null }) { return this.routing.routeTask(task_id, a); }
 
-  private computedTriage(dispatch_id: string, project_root: string): ComputedTriage {
-    let m;
-    try { m = readDispatchMeta(dispatch_id); } catch { throw new WorkflowError(`unknown triage dispatch '${dispatch_id}'`); }
-    if (m.kind !== "analysis") throw new WorkflowError(`dispatch ${dispatch_id} is a ${m.kind} dispatch, not a triage analysis`);
-    if (normRoot(m.project_root) !== normRoot(project_root)) throw new WorkflowError(`dispatch ${dispatch_id} analysed ${m.project_root}, not ${project_root}`);
-    if (m.status !== "completed") throw new WorkflowError(`triage dispatch ${dispatch_id} is ${m.status}${m.error ? `: ${m.error}` : ""}; create the task without triage_dispatch_id to use the text estimate`);
-    const parsed = parseTriageAnalysis(m.artifact ?? "");
-    if (!parsed) throw new WorkflowError(`triage dispatch ${dispatch_id} has no readable "files_affected: N" and "has_precedent: yes|no" lines; create the task without triage_dispatch_id to use the text estimate`);
-    return { ...parsed, dispatch_id };
-  }
 
-  private logTriage(task_id: string, f: Flags, heavy: boolean) {
-    try {
-      writeFileSync(join(dataDir(), "triage-log.jsonl"), JSON.stringify({ at: now(), task_id, estimated: f.estimated, computed: f.computed, route: heavy ? "heavy" : "light" }) + "\n", { flag: "a" });
-    } catch { /* a log that cannot be written must not block task creation */ }
-  }
 
-  private currentBase(project_root: string): string | null {
-    let current: string;
-    try { current = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: project_root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
-    catch { return null; }
-    if (!current || current === "HEAD") return null;
-    const other = this.listPending(project_root).find((t) => t.branch === current);
-    return other ? other.base_branch : current;
-  }
 
-  setBase(task_id: string, base_branch: string) {
-    this.row(task_id);
-    const b = base_branch.trim();
-    if (!b || /[\s~^:?*[\]\\]|\.\.|^-/.test(b)) throw new WorkflowError(`'${base_branch}' is not a valid branch name`);
-    this.db.prepare("UPDATE tasks SET base_branch=?, updated_at=? WHERE task_id=?").run(b, now(), task_id);
-    return this.getTask(task_id);
-  }
+  setBase(task_id: string, base_branch: string) { return this.tasks.setBase(task_id, base_branch); }
 
-  requireImplementationStage(task_id: string): void {
-    const t = this.shape(this.row(task_id));
-    const stages = this.policy().stages;
-    const at = stages.indexOf(t.stage);
-    const implementation = stages.indexOf("implementation");
-    if (at < 0 || implementation < 0 || at >= implementation) return;
-    throw new WorkflowError(`task ${task_id} is in '${t.stage}', before 'implementation', so no coding session is started. Work the stages in order: dispatch_analysis_task for '${t.stage}', record_stage_artifact, then transition_stage (list_valid_transitions shows what the policy allows). A general "approve all" or "auto approve" from the user does not skip stages.`);
-  }
+  requireImplementationStage(task_id: string) { return this.tasks.requireImplementationStage(task_id); }
 
-  getTask(task_id: string) {
-    const t = this.shape(this.row(task_id));
-    const children = this.listChildren(task_id);
-    const last = this.db.prepare("SELECT * FROM edge_cases WHERE task_id=? ORDER BY id DESC LIMIT 1").get(task_id);
-    const history = this.db
-      .prepare("SELECT from_stage,to_stage,reason,policy_version,created_at FROM transitions WHERE task_id=? ORDER BY id")
-      .all(task_id);
-    const artifacts = (this.db
-      .prepare("SELECT stage, MAX(version) AS latest_version FROM stage_artifacts WHERE task_id=? GROUP BY stage")
-      .all(task_id) as { stage: string; latest_version: number }[])
-      .map((a) => ({ ...a, path: artifactAbs(artifactRel(task_id, a.stage, a.latest_version)) }));
-    const changes = this.listChanges(task_id);
-    return { ...t, children, last_edge_case: last ?? null, history, artifacts, changes: changes.length ? changes : undefined,
-      changes_note: changes.length ? "These change requests were made after the documents were written and supersede them where they conflict. Pass them to coding and review sessions." : undefined };
-  }
+  getTask(task_id: string) { return this.tasks.getTask(task_id); }
 
-  findTask(ref: string) {
-    const byId = this.db.prepare("SELECT task_id FROM tasks WHERE task_id=?").get(ref) as any;
-    if (byId) return this.getTask(byId.task_id);
-    const issue = /^#(\d+)$/.exec(ref.trim())?.[1] ?? "";
-    const rows = this.db
-      .prepare(
-        `SELECT task_id FROM tasks WHERE json_extract(linked_refs_json,'$.jira_key')=? OR CAST(json_extract(linked_refs_json,'$.pr_number') AS TEXT)=? OR CAST(json_extract(linked_refs_json,'$.github_issue') AS TEXT)=? ORDER BY created_at DESC`
-      )
-      .all(ref, ref, issue) as any[];
-    if (!rows.length) throw new WorkflowError(`no task matches '${ref}'`);
-    return this.getTask(rows[0].task_id);
-  }
+  findTask(ref: string) { return this.tasks.findTask(ref); }
 
-  resolveRepo(ref: { project_root?: string; repo?: string }): string {
-    if (ref.project_root) return ref.project_root;
-    const name = ref.repo?.trim();
-    if (!name) throw new WorkflowError("pass project_root (absolute path) or repo (a name from list_projects)");
-    const roots = Object.keys(loadConfig().projects ?? {});
-    const last = (r: string) => r.split(/[\\/]/).filter(Boolean).pop()?.toLowerCase();
-    const hits = roots.filter((r) => last(r) === name.toLowerCase());
-    if (hits.length === 1) return hits[0];
-    if (hits.length > 1) throw new WorkflowError(`repo "${name}" is ambiguous (${hits.join(", ")}): pass project_root`);
-    throw new WorkflowError(`repo "${name}" is not registered: call list_projects or pass project_root as an absolute path`);
-  }
+  resolveRepo(ref: { project_root?: string; repo?: string }) { return this.tasks.resolveRepo(ref); }
 
-  listPending(project_root: string) {
-    const term = this.policy().terminal_stages;
-    const rows = this.db.prepare("SELECT * FROM tasks WHERE project_root=? ORDER BY created_at").all(normRoot(project_root)) as any[];
-    return rows.filter((r) => !term.includes(r.stage)).map((r) => this.shape(r));
-  }
-  listChildren(task_id: string) {
-    return (this.db.prepare("SELECT * FROM tasks WHERE parent_task_id=? ORDER BY created_at").all(task_id) as any[]).map((r) => {
-      const s = this.shape(r);
-      return { task_id: s.task_id, title: s.title, stage: s.stage, needs_attention: s.needs_attention, project_root: s.project_root };
-    });
-  }
+  listPending(project_root: string) { return this.tasks.listPending(project_root); }
+  listChildren(task_id: string) { return this.tasks.listChildren(task_id); }
 
   requirementGate(task_id: string) { return this.gates.requirementGate(task_id); }
 
@@ -512,15 +321,7 @@ export class Workflow {
 
   checkGates() { return this.approvals.checkGates(); }
 
-  listTasks(f: { project_root?: string; stage?: string; all?: boolean } = {}) {
-    const term = this.policy().terminal_stages;
-    const rows = (f.project_root
-      ? this.db.prepare("SELECT * FROM tasks WHERE project_root=? ORDER BY created_at DESC").all(normRoot(f.project_root))
-      : this.db.prepare("SELECT * FROM tasks ORDER BY created_at DESC").all()) as any[];
-    return rows
-      .filter((r) => (f.all || !term.includes(r.stage)) && (!f.stage || r.stage === f.stage))
-      .map((r) => this.shape(r));
-  }
+  listTasks(f: { project_root?: string; stage?: string; all?: boolean } = {}) { return this.tasks.listTasks(f); }
 
   artifactVersions(task_id: string, stage: string) { return this.artifacts.artifactVersions(task_id, stage); }
 
@@ -534,15 +335,7 @@ export class Workflow {
 
   inbox(project_root?: string) { return this.views.inbox(project_root); }
 
-  setDispatch(task_id: string, dispatch_id: string | null, status: "in-flight" | "completed" | "failed" | null, target_files?: string[]) {
-    const t = this.shape(this.row(task_id));
-    if (status === "in-flight" && t.dispatch_status === "in-flight")
-      throw new WorkflowError(`task already has in-flight dispatch ${t.dispatch_id}; check it before dispatching again`);
-    this.db
-      .prepare("UPDATE tasks SET dispatch_id=?, dispatch_status=?, target_files_json=COALESCE(?,target_files_json), updated_at=? WHERE task_id=?")
-      .run(dispatch_id, status, target_files ? j(target_files) : null, now(), task_id);
-    return this.getTask(task_id);
-  }
+  setDispatch(task_id: string, dispatch_id: string | null, status: "in-flight" | "completed" | "failed" | null, target_files?: string[]) { return this.tasks.setDispatch(task_id, dispatch_id, status, target_files); }
 
   fileOverlaps(task_id: string, files: string[]) { return this.views.fileOverlaps(task_id, files); }
 
@@ -554,28 +347,7 @@ export class Workflow {
 
   zeroHitSearches(limit = 50) { return this.views.zeroHitSearches(limit); }
 
-  deleteTask(task_id: string, include_children = false) {
-    const t = this.shape(this.row(task_id));
-    const kids = this.listChildren(task_id);
-    if (kids.length && !include_children)
-      throw new WorkflowError(`task has ${kids.length} child task(s) (${kids.map((k) => k.task_id).join(", ")}); remove them too with include_children=true, or remove them first`);
-    const ids = [task_id, ...kids.map((k) => k.task_id)];
-    for (const id of ids) {
-      const r = this.shape(this.row(id));
-      if (r.dispatch_status === "in-flight") throw new WorkflowError(`task ${id} has an in-flight dispatch (${r.dispatch_id}); wait for it or cancel the task first`);
-    }
-    this.db.exec("BEGIN");
-    try {
-      for (const id of [...ids].reverse()) {
-        for (const table of ["transitions", "stage_artifacts", "edge_cases", "change_requests", "approvals", "autonomy_log", "search_fts"])
-          this.db.prepare(`DELETE FROM ${table} WHERE task_id=?`).run(id);
-        this.db.prepare("DELETE FROM tasks WHERE task_id=?").run(id);
-      }
-      this.db.exec("COMMIT");
-    } catch (e) { this.db.exec("ROLLBACK"); throw e; }
-    for (const id of ids) rmSync(artifactAbs(`${ARTIFACTS_DIR}/${id}`), { recursive: true, force: true });
-    return { removed: ids, title: t.title, note: (t.branch ? `git branch ${t.branch} (if any)` : "its git branch (if any)") + " was NOT deleted" };
-  }
+  deleteTask(task_id: string, include_children = false) { return this.tasks.deleteTask(task_id, include_children); }
 
   backup(retain = 14) {
     const dir = join(dataDir(), "backups");

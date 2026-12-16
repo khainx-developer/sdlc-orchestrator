@@ -179,7 +179,7 @@ const KNOWN_PLUGIN_CHILD_PROCESS_IMPORTERS: string[] = [
   "evals/run",
   "stores/knowledge-storage",
   "workflow/ci-detect",
-  "workflow/service",
+  "workflow/tasks",
 ];
 
 const KNOWN_PLUGIN_BELOW_IMPORTS: string[] = [];
