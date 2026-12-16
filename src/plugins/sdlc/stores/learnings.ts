@@ -1,7 +1,7 @@
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { dataDir, normRoot } from "../../../shared/paths.js";
+import { normRoot } from "../../../shared/paths.js";
 import { writeFileAtomic, withFileLock } from "../../../shared/fs-safe.js";
 import { loadConfig, workspaceOf, teamDir } from "../../../config/config.js";
 

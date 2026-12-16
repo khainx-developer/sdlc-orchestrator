@@ -130,7 +130,6 @@ export interface CodingStart {
   frozen_from: string | null;
   input_refs: InputRef[];
   tier?: "small" | "medium" | "large";
-  retrying: boolean;
 }
 
 export interface AuthoringStart {

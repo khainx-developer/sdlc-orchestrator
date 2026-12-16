@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { homedir } from "node:os";
-import { dataDir } from "../../../shared/paths.js";
 import { DEFAULT_BRANCH_PATTERN } from "../../../config/config.js";
 import * as ce from "../../../config/config-edit.js";
 import { trustCopilotFolder } from "../../../ai-factory-core/client.js";

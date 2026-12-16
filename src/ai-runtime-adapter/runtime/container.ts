@@ -60,7 +60,6 @@ function mountFolder(label: string, path: string, o: ContainerOptions): { src: s
   return { src, given, dst: containerPathOf(given, o.hostPlatform ?? process.platform) };
 }
 
-const isWindowsHost = (o: ContainerOptions) => (o.hostPlatform ?? process.platform) === "win32";
 
 export function containerPathOf(host: string, hostPlatform: NodeJS.Platform): string {
   if (hostPlatform !== "win32") return host;

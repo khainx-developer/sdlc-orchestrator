@@ -47,7 +47,7 @@ export class Actions {
     });
     let started: { dispatch_id: string; platform: string };
     try {
-      started = await this.dx.startCoding({ task_id: info.task_id, project_root: info.project_root, stage: action.stage, branch: info.branch!, base_branch: info.base_branch, instructions, target_files: target, frozen_from: action.frozen_from ?? null, input_refs: action.inputs, retrying: info.retry_count > 0, tier: o.tier?.tier });
+      started = await this.dx.startCoding({ task_id: info.task_id, project_root: info.project_root, stage: action.stage, branch: info.branch!, base_branch: info.base_branch, instructions, target_files: target, frozen_from: action.frozen_from ?? null, input_refs: action.inputs, tier: o.tier?.tier });
     } catch (e: any) {
       return { outcome: "blocked" as const, detail: `the coding dispatch was refused: ${String(e?.message ?? e)}` };
     }

@@ -160,7 +160,7 @@ function dispatchPortFor(wf: Workflow): DispatchPort {
       task_id: a.task_id, project_root: a.project_root, branch: a.branch, base_branch: a.base_branch,
       instructions: guard ? `${guard.instructions_prefix}\n\n${a.instructions}` : a.instructions,
       target_files: a.target_files.length ? a.target_files : undefined, frozen_from_dispatch: guard ? guard.frozen_from_dispatch : a.frozen_from ?? undefined, scope_check: guard?.scope_check,
-      retrying: a.retrying, tier: a.tier, request_metadata: { source: ENGINE_SOURCE, stage: a.stage, input_refs: a.input_refs },
+      tier: a.tier, request_metadata: { source: ENGINE_SOURCE, stage: a.stage, input_refs: a.input_refs },
     });
     return { dispatch_id: r.dispatch_id, platform: r.platform };
   },
@@ -206,7 +206,7 @@ export function createDriver(wf: Workflow): (task_id: string) => Promise<DriveRe
   return (task_id) => driveTask(engine, auto, task_id);
 }
 
-export type CodingToolArgs = Omit<CodingSessionArgs, "platform" | "scope_check" | "retrying"> & { platform?: string | null; stage?: string };
+export type CodingToolArgs = Omit<CodingSessionArgs, "platform" | "scope_check"> & { platform?: string | null; stage?: string };
 
 export async function dispatchCodingTask(wf: Workflow | null, a: CodingToolArgs) {
   if (/^(main|master)$/.test(a.branch)) throw new Error("refusing to dispatch coding work onto main/master");
@@ -214,10 +214,8 @@ export async function dispatchCodingTask(wf: Workflow | null, a: CodingToolArgs)
   if (!wf) throw new WorkflowError(`unknown task_id '${a.task_id}': no task exists yet. Start with create_task (or find_task), then work the stages in order.`);
   wf.requireImplementationStage(a.task_id);
   const bug = bugFixGuard(wf, a.task_id, a);
-  let retrying = false;
-  try { retrying = wf.getTask(a.task_id).retry_count > 0; } catch { /* unknown task: not a retry */ }
   const instructions = bug ? `${bug.instructions_prefix}\n\n${a.instructions}` : a.instructions;
-  return startCodingSession({ ...a, instructions, frozen_from_dispatch: bug ? bug.frozen_from_dispatch : a.frozen_from_dispatch, scope_check: bug?.scope_check, retrying, platform: a.platform ?? undefined });
+  return startCodingSession({ ...a, instructions, frozen_from_dispatch: bug ? bug.frozen_from_dispatch : a.frozen_from_dispatch, scope_check: bug?.scope_check, platform: a.platform ?? undefined });
 }
 
 export async function assessTask(wf: Workflow | null, task_id: string) {

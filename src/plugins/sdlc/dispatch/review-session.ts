@@ -9,7 +9,7 @@ import { loadConfig } from "../../../config/config.js";
 import { existingWorktree } from "./checkout.js";
 import type { StartArgs } from "./runner.js";
 import { factoryClient } from "./factory-client.js";
-import { pickPlatform, sessionContext, modelSource, orderedMembers, taskTier, type PlannedMember } from "./context.js";
+import { pickPlatform, sessionContext, orderedMembers, taskTier, type PlannedMember } from "./context.js";
 import { requireGitRepo } from "./target.js";
 
 export interface StartReviewArgs {

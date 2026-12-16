@@ -16,7 +16,6 @@ export interface CodingSessionArgs {
   base_branch?: string | null;
   frozen_from_dispatch?: string;
   scope_check?: "fail";
-  retrying?: boolean;
   additional_read_roots?: string[];
   platform?: string;
   override_budget?: boolean;
@@ -28,7 +27,6 @@ export interface CodingSessionArgs {
 export async function startCodingSession(a: CodingSessionArgs) {
   if (/^(main|master)$/.test(a.branch)) throw new Error("refusing to dispatch coding work onto main/master");
   requireGitRepo(a.project_root);
-  const retrying = a.retrying ?? false;
   const frozenFiles = a.frozen_from_dispatch ? frozenFilesFrom(a.task_id, a.frozen_from_dispatch) : undefined;
   const workDir = await prepareWorkDir(a.project_root, a.branch, a.task_id, a.base_branch, a.target_files);
   const roots = a.additional_read_roots ?? [];
