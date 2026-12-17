@@ -24,6 +24,7 @@ export interface TaskInfo {
   route: string | null;
   request: AssessedRequest | null;
   rewrite: "none" | "pending" | "approved" | "rejected";
+  addendum: string | null;
   flags: { files_affected: number; reversible: boolean; breaking: boolean; has_precedent: boolean; requirement_clarity: string };
 }
 

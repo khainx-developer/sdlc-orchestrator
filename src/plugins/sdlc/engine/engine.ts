@@ -124,6 +124,7 @@ export class Engine {
     try { a = await this.dx.assess({ task_id: info.task_id, project_root: info.project_root, title: info.title, description: info.description, wait_seconds: wait }); }
     catch { return none; }
     if (!a.required) return none;
+    info.addendum = a.prompt_addendum;
     if (a.status === "pending") return { waiting: needs ? `the assessment ${a.dispatch_id} is still running; no session may start before it is recorded, so advance again` : null, rerouted: false };
     if (a.rewrite.status === "pending") return { waiting: needs ? "the assessment rewrote the request and the user has not approved it yet; no session may start before they decide (get_request_rewrite, decide_request_rewrite)" : null, rerouted: false };
     if (this.wf.routing(info.project_root) === "assessment") {

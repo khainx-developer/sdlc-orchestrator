@@ -71,6 +71,7 @@ export interface OrchestratorConfig extends CoreConfig {
     budget?: BudgetConfig;
     repo_instructions_max_chars?: number;
     knowledge_in_prompts?: boolean;
+    prompt_addendum?: boolean;
     worktree?: boolean;
     e2e_command?: string;
     e2e_paths?: string[];
@@ -100,6 +101,7 @@ export interface OrchestratorConfig extends CoreConfig {
   scope_allow?: string[];
   repo_instructions_max_chars?: number;
   knowledge_in_prompts?: boolean;
+  prompt_addendum?: boolean;
   redact_secrets?: boolean;
   redact_extra?: string[];
   budget?: BudgetConfig;
@@ -248,6 +250,10 @@ export function repoInstructionsMax(root: string, fallback = 12_000): number {
 
 export function knowledgeInPrompts(root: string): boolean {
   return (projectConfig(root)?.knowledge_in_prompts ?? loadConfig().knowledge_in_prompts) !== false;
+}
+
+export function promptAddendumOn(root: string): boolean {
+  return (projectConfig(root)?.prompt_addendum ?? loadConfig().prompt_addendum) === true;
 }
 
 export function worktreeSettings(root: string): { enabled: boolean; setup: string | null; sparse: boolean; sparse_paths: string[] } {

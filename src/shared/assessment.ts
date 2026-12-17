@@ -3,6 +3,7 @@ const TIERS = ["small", "medium", "large"] as const;
 const GOAL_MAX = 1000;
 const ITEM_MAX = 500;
 const LIST_MAX = 20;
+export const ADDENDUM_MAX = 1500;
 
 export interface Assessment {
   difficulty: (typeof LEVELS)[number];
@@ -20,6 +21,7 @@ export interface AssessedRequest {
 export interface AssessmentResult {
   assessment: Assessment;
   request: AssessedRequest | null;
+  prompt_addendum: string | null;
 }
 
 const text = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() && v.length <= max ? v.trim() : null);
@@ -52,12 +54,14 @@ export function parseAssessmentResult(raw: string): AssessmentResult | null {
   try { value = JSON.parse(fenced ? fenced[1] : body); } catch { return null; }
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const o = value as Record<string, unknown>;
-  const { request, ...rest } = o;
+  const { request, prompt_addendum, ...rest } = o;
   if (Object.keys(rest).sort().join(",") !== "difficulty,risk,suggested_tier") return null;
   if (!LEVELS.includes(o.difficulty as never) || !LEVELS.includes(o.risk as never) || !TIERS.includes(o.suggested_tier as never)) return null;
   const parsed = request === undefined ? null : parseRequest(request);
   if (request !== undefined && !parsed) return null;
-  return { assessment: { difficulty: o.difficulty as Assessment["difficulty"], risk: o.risk as Assessment["risk"], suggested_tier: o.suggested_tier as Assessment["suggested_tier"] }, request: parsed };
+  const addendum = prompt_addendum === undefined ? null : text(prompt_addendum, ADDENDUM_MAX);
+  if (prompt_addendum !== undefined && addendum === null) return null;
+  return { prompt_addendum: addendum, assessment: { difficulty: o.difficulty as Assessment["difficulty"], risk: o.risk as Assessment["risk"], suggested_tier: o.suggested_tier as Assessment["suggested_tier"] }, request: parsed };
 }
 
 export function parseAssessment(raw: string): Assessment | null {

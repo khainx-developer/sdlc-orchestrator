@@ -1,4 +1,4 @@
-import { routingMode, featureState, repoSettings } from "../../../config/config.js";
+import { routingMode, featureState, repoSettings, promptAddendumOn } from "../../../config/config.js";
 import type { Workflow } from "../workflow/service.js";
 import { parseOpenQuestions } from "../workflow/questions.js";
 import { startAnalysisSession } from "../dispatch/analysis-session.js";
@@ -28,7 +28,7 @@ function workflowPort(wf: Workflow): WorkflowPort {
       return {
         task_id, project_root: t.project_root, title: t.title, description: t.description, kind: t.kind, stage: t.stage,
         stage_entered_at: t.stage_entered_at, terminal: wf.policy().terminal_stages.includes(t.stage), autonomous: t.autonomous,
-        parked_reason: t.parked_reason, branch: t.branch, branch_error: t.branch_error ?? null, base_branch: t.base_branch, retry_count: t.retry_count, route: t.route, request: assessmentView(task_id).rewrite.approved, rewrite: assessmentView(task_id).rewrite.status, dispatch_id: t.dispatch_id, dispatch_status: t.dispatch_status as TaskInfo["dispatch_status"], flags: t.flags,
+        parked_reason: t.parked_reason, branch: t.branch, branch_error: t.branch_error ?? null, base_branch: t.base_branch, retry_count: t.retry_count, route: t.route, request: assessmentView(task_id).rewrite.approved, rewrite: assessmentView(task_id).rewrite.status, addendum: promptAddendumOn(t.project_root) ? assessmentView(task_id).prompt_addendum : null, dispatch_id: t.dispatch_id, dispatch_status: t.dispatch_status as TaskInfo["dispatch_status"], flags: t.flags,
       };
     },
     pipeline(task_id): PipelineInfo {
@@ -116,10 +116,11 @@ function dispatchPortFor(wf: Workflow): DispatchPort {
   return {
   async assess(a) {
     const target = { task_id: a.task_id, project_root: a.project_root, title: a.title, description: a.description };
+    const gated = (r: Awaited<ReturnType<typeof ensureAssessment>>) => (promptAddendumOn(a.project_root) ? r : { ...r, prompt_addendum: null });
     const cur = await ensureAssessment(target);
-    if (cur.status !== "pending" || !cur.dispatch_id || a.wait_seconds <= 0) return cur;
+    if (cur.status !== "pending" || !cur.dispatch_id || a.wait_seconds <= 0) return gated(cur);
     await factoryClient.get(cur.dispatch_id, a.wait_seconds);
-    return ensureAssessment(target);
+    return gated(await ensureAssessment(target));
   },
   async startAnalysis(a) {
     const r = await startAnalysisSession({

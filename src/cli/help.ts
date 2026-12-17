@@ -38,7 +38,7 @@ sdlc-orchestrator tickets reset [--repo <path>]                    back to the d
 sdlc-orchestrator config show [--repo <path>]                      everything configured, global and per repo
 sdlc-orchestrator config add-project <path>                        register a repo
 sdlc-orchestrator config remove-project <path>
-sdlc-orchestrator config set <key> <value> [--repo <path>]         without --repo: a global setting. Keys: model, branch_pattern, test_command, lint_command, typecheck_command, dependency_audit_command, static_analysis_command, tests_first, routing, scope_check, shape_check,
+sdlc-orchestrator config set <key> <value> [--repo <path>]         without --repo: a global setting. Keys: model, branch_pattern, test_command, lint_command, typecheck_command, dependency_audit_command, static_analysis_command, tests_first, prompt_addendum, routing, scope_check, shape_check,
                                                                    scope_allow, redact_secrets, e2e_command, e2e_paths, ci_required_checks, pr_feedback_authors, worktree, worktree_setup, verify_url, verify_start_command, verify_headed, verify_handover_timeout (repo); default_platform,
                                                                    dispatch_timeout_minutes (global); max_concurrent (global); platforms.<id>.model|max_concurrent|runtime (global; runtime = local|container); container.image|engine|network|memory_mb|cpus|env (global);
                                                                    autopilot.platform|agent|command|interval_seconds|tick_timeout_minutes|max_concurrent_turns (global)

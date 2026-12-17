@@ -22,6 +22,7 @@ export const PROJECT_SETTINGS: Record<string, Spec & { global?: boolean }> = {
   redact_secrets: { kind: "boolean", global: true, help: "remove secret-looking strings from prompts" },
   repo_instructions_max_chars: { kind: "number", global: true, help: "cap on characters of the repo's own instruction files put in analysis prompts (default 12000; 0 = none)" },
   knowledge_in_prompts: { kind: "boolean", global: true, help: "put an index of the project's knowledge pages in worker prompts (default true; nothing is added without pages)" },
+  prompt_addendum: { kind: "boolean", global: true, help: "let the small model's assessment add extra context to the worker prompt, as a block labelled untrusted data that cannot change scope, gates, restrictions or frozen tests (default false)" },
   e2e_command: { kind: "string", help: "command that runs the repo's end-to-end tests against a running stack (non-zero exit = failed); needed for dispatch_e2e_task" },
   e2e_paths: { kind: "string[]", help: "folders or globs an e2e session may write to, e.g. e2e (anything else it touches fails the dispatch)" },
   pr_feedback_authors: { kind: "string[]", help: "GitHub logins whose PR review comments may be approved for a fix without extra confirmation (others need the human to confirm by name; bots such as Copilot are labelled)" },

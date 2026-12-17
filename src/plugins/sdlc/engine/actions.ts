@@ -3,6 +3,11 @@ import { BUILDERS, authoringInstructions, bugFixScope, codingInstructions, planS
 import type { DispatchPort, WorkflowPort } from "./ports.js";
 
 import { tierNote, type Observation } from "./engine-types.js";
+import { appendAssessmentRecord } from "../stores/assessment-store.js";
+
+function noteSession(task_id: string, dispatch_id: string, stage: string, addendum: string | null): void {
+  appendAssessmentRecord({ type: "session", at: new Date().toISOString(), task_id, dispatch_id, stage, addendum: !!addendum });
+}
 
 export class Actions {
   constructor(private wf: WorkflowPort, private dx: DispatchPort) {}
@@ -14,7 +19,7 @@ export class Actions {
     const revising = action.feedback.length ? o.docs[action.stage] ?? null : null;
     const refs: InputRef[] = [...action.inputs, ...(revising ? [{ stage: revising.stage, version: revising.version }] : [])];
     const instructions = BUILDERS[action.stage]({
-      task: { title: info.title, description: info.description, kind: o.state.kind, request: info.request, flags: info.flags },
+      task: { title: info.title, description: info.description, kind: o.state.kind, request: info.request, addendum: info.addendum, flags: info.flags },
       prior, changes: this.wf.changes(info.task_id), feedback: action.feedback,
       previous: revising ? { stage: revising.stage, version: revising.version, content: revising.content } : null,
       testLevels: action.stage === "plan" && this.wf.testLevelsOn(info.project_root),
@@ -31,6 +36,7 @@ export class Actions {
       await this.dx.cancel(started.dispatch_id, "another advance already started a dispatch for this task").catch(() => undefined);
       throw e;
     }
+    noteSession(info.task_id, started.dispatch_id, action.stage, info.addendum);
     return { outcome: "dispatched" as const, detail: `started ${action.skill} on ${started.platform} (${action.why})${tierNote(o)}`, dispatch_id: started.dispatch_id };
   }
 
@@ -42,7 +48,7 @@ export class Actions {
     const target = bugAnalysis ? bugFixScope(bugAnalysis.content) : plan ? planScope(plan.content) : [];
     const instructions = codingInstructions({
       bugAnalysis,
-      task: { title: info.title, description: info.description, kind: o.state.kind, request: info.request, flags: info.flags },
+      task: { title: info.title, description: info.description, kind: o.state.kind, request: info.request, addendum: info.addendum, flags: info.flags },
       requirement: doc("requirement"), plan, changes: this.wf.changes(info.task_id), failure: action.feedback.join("\n\n") || null, retryCount: info.retry_count,
     });
     let started: { dispatch_id: string; platform: string };
@@ -58,6 +64,7 @@ export class Actions {
       throw e;
     }
     const overlaps = this.wf.overlaps(info.task_id, target).map((x) => `${x.task_id} also touches ${x.files.join(", ")} (${x.same_base ? "same base branch" : "a different base branch: the stories only meet if both are merged into one branch later"})`);
+    noteSession(info.task_id, started.dispatch_id, action.stage, info.addendum);
     return { outcome: "dispatched" as const, detail: `started a coding session on ${started.platform}, branch ${info.branch} (${action.why})${tierNote(o)}`, dispatch_id: started.dispatch_id, warnings: overlaps };
   }
 
@@ -73,7 +80,7 @@ export class Actions {
   async startAuthoring(o: Observation, action: Extract<Action, { kind: "dispatch" }>) {
     const { info } = o;
     const doc = (s: string): PriorDocument | null => (o.docs[s] ? { stage: s, version: o.docs[s].version, content: o.docs[s].content } : null);
-    const instructions = authoringInstructions({ task: { title: info.title, description: info.description, kind: o.state.kind, request: info.request, flags: info.flags }, requirement: doc("requirement"), plan: doc("plan"), bugAnalysis: doc(BUG_STAGE), changes: this.wf.changes(info.task_id) });
+    const instructions = authoringInstructions({ task: { title: info.title, description: info.description, kind: o.state.kind, request: info.request, addendum: info.addendum, flags: info.flags }, requirement: doc("requirement"), plan: doc("plan"), bugAnalysis: doc(BUG_STAGE), changes: this.wf.changes(info.task_id) });
     let started: { dispatch_id: string; platform: string };
     try {
       started = await this.dx.startAuthoring({ task_id: info.task_id, project_root: info.project_root, stage: action.stage, branch: info.branch!, base_branch: info.base_branch, instructions, input_refs: action.inputs, tier: o.tier?.tier });
@@ -86,6 +93,7 @@ export class Actions {
       await this.dx.cancel(started.dispatch_id, "another advance already started a dispatch for this task").catch(() => undefined);
       throw e;
     }
+    noteSession(info.task_id, started.dispatch_id, action.stage, info.addendum);
     return { outcome: "dispatched" as const, detail: `started the test-writing session on ${started.platform}, branch ${info.branch} (${action.why})${tierNote(o)}`, dispatch_id: started.dispatch_id };
   }
 
@@ -95,7 +103,7 @@ export class Actions {
     try {
       const r = await this.dx.startReview({ task_id: info.task_id, project_root: info.project_root, branch: info.branch!, base_branch: info.base_branch, context: reviewContext(doc("requirement"), doc("plan")) });
       if (!r.started) return { outcome: "blocked" as const, detail: r.report };
-      return { outcome: "dispatched" as const, detail: `started the independent AI review on ${r.platform}`, dispatch_id: r.dispatch_id };
+    return { outcome: "dispatched" as const, detail: `started the independent AI review on ${r.platform}`, dispatch_id: r.dispatch_id };
     } catch (e: any) {
       return { outcome: "blocked" as const, detail: `the review was refused: ${String(e?.message ?? e)}` };
     }
