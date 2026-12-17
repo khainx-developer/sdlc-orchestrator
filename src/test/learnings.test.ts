@@ -17,7 +17,7 @@ const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
 
 test("slug: config override wins; otherwise folder name plus path hash, stable across spellings", () => {
   assert.equal(L.slugFor("D:\\work\\Named\\"), "named");
-  const a = L.slugFor(`${W}/api`), b = L.slugFor("E:/other/api");
+  const a = L.slugFor("D:/work/api"), b = L.slugFor("E:/other/api");
   assert.match(a, /^api-[0-9a-f]{6}$/);
   assert.notEqual(a, b);
   assert.equal(L.slugFor("d:\\work\\api"), a);
