@@ -258,5 +258,10 @@ Each decision has a record in [decisions/](decisions/README.md) that says why it
 ## What it deliberately does not do
 
 - It never edits code itself and never merges or pushes.
+- It has no embedded chat: chat stays in the user's AI tool.
+- It is not a CI or CD system: it reads CI results and records deploys, and the repo's own pipeline runs them ([lifecycle-design.md](lifecycle-design.md)).
+- It has no vulnerability scanner of its own: it runs the repo's audit and static-analysis commands.
+- It does not track document versions or sync in the background: pulls and pushes are explicit, and a push is refused when the page version changed.
+- It has no shared database for task state: a team shares through the ticket tracker, the documentation space and `shared_dir`.
 - It has no embeddings, vector store or code index (see the decisions above for why and when to reconsider).
 - It does not give worker sessions a way around the rules: the checks run in the server after each session.
