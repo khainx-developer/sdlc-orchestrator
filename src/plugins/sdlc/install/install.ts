@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { homedir } from "node:os";
 import { DEFAULT_BRANCH_PATTERN } from "../../../config/config.js";
+import { BUILTIN_PLATFORM_IDS } from "../../../config/builtin-platforms.js";
 import * as ce from "../../../config/config-edit.js";
 import { trustCopilotFolder } from "../../../ai-factory-core/client.js";
 import { agentFile, agentPrompt } from "./agent.js";
@@ -78,6 +79,8 @@ function writeConfig(c: InstallContext): void {
     try { return { tier, members: ce.checkModelGroup(tier, spec.split(",").map((x) => x.trim()).filter(Boolean), cfg) }; }
     catch (e: any) { throw new InstallError(`--${tier}: ${e.message}`); }
   });
+  if (o.platform && ![...BUILTIN_PLATFORM_IDS, ...Object.keys(cfg.platforms ?? {})].includes(o.platform))
+    throw new InstallError(`--platform: unknown platform '${o.platform}' (built in: ${BUILTIN_PLATFORM_IDS.join(", ")}; or declare it under platforms in config.json)`);
   for (const r of o.repos) d.log(`registered repo ${fwd(r)}`);
   const file = ce.configFile();
   if (o.dryRun) { d.log(`[dry-run] would write ${file}`); return; }

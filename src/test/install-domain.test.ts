@@ -94,6 +94,12 @@ test("a bad tier group is refused before anything in the config changes", () => 
   assert.equal(readFileSync(process.env.SDLC_CONFIG!, "utf8"), before);
 });
 
+test("an unknown default platform is refused before any group or repo is written", () => {
+  const before = readFileSync(process.env.SDLC_CONFIG!, "utf8");
+  assert.throws(() => run(base({ repos: [repo], platform: "nope", tiers: [{ tier: "medium", spec: "claude:a-model" }] })), (e: any) => e instanceof InstallError && /--platform: unknown platform 'nope'/.test(e.message));
+  assert.equal(readFileSync(process.env.SDLC_CONFIG!, "utf8"), before);
+});
+
 test("tiers, repos with a test command and the default platform are written through the config rules", () => {
   run(base({ repos: [repo], testCommand: "npm test", platform: "cursor", tiers: [{ tier: "small", spec: "claude:a-model,cursor:b-model" }] }));
   const cfg = config();

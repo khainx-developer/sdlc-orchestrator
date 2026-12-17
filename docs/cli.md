@@ -83,8 +83,8 @@ install   --target copilot-cli|claude|cursor|all [--repo <path>]... [--mode glob
           also: --small, --medium, --large (the tier groups, each `platform:model[,platform:model]...`), --test-command, --no-integrations, --jira-server, --github-server, --github-token-env
 repos     list | add <path>... | remove <path>...
 config    show [--repo p] | set <key> <value> [--repo p] | unset <key> [--repo p] | add-project <p> | remove-project <p>
-model     show | set <name> --repo p | reset --repo p
-branch    show | set <pattern> [--repo p] | reset [--repo p]
+model     show | set <name> --repo p | reset --repo p      (the repo must be registered)
+branch    show | set <pattern> [--repo p] | reset [--repo p]      (a pattern needs {key}, {jira_key} or {task_id}; a repo override needs a registered repo)
 ui        [--port N] [--open]      (local dashboard: inbox, tasks, documents, cost, autopilot, approve and answer; --read-only for view only; see docs/dashboard.md)
 advance   <task_id|JIRA-KEY|PR#> [--follow] [--wait N] [--dry-run] [--review] [--json]      (do the next requirement/design/plan step the server chooses; see below)
 tasks     list | stats [--repo p] [--days N] [--json] | show <task_id|JIRA-KEY|PR#> [--stage plan] | remove <task_id> [--yes] [--with-children]
@@ -113,6 +113,8 @@ What `install` writes (copilot-cli and cursor never modify the repo; `--repo` on
 | `cursor` | `~/.cursor/agents/sdlc-orchestrator.md` | `~/.cursor/mcp.json` |
 
 The Claude agent file also sets `disallowedTools: Edit, Write, NotebookEdit`, so the chat agent cannot edit repo files itself and must use `dispatch_coding_task`. Copilot CLI and Cursor have no such setting here; the system prompt alone tells them. A shell command can still write a file, so this is a guard, not a sandbox.
+
+The orchestrator's own config is written last, with the same checks as `config set`. `--small`, `--medium`, `--large` and `--platform` are all validated first, so a bad value is refused and `config.json` is not changed. The agent files and MCP entries for the chosen target are already written by then, and the install can be repeated safely. `--dry-run` prints every path and command and writes nothing.
 
 Existing MCP config files are merged and backed up as `.bak` (comments in them are not preserved). With `copilot-cli --repo`, the folder is added to Copilot CLI's `trustedFolders` so it can load that folder's `.mcp.json`; review a project's MCP server definitions before trusting it.
 
