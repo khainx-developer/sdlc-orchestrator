@@ -85,7 +85,7 @@ async function preChecks(a: StartVerifyArgs) {
   const member = capable[0] ?? members[0];
   const platformId = member.platform;
   const { platform } = resolvePlatform(platformId, cfg.platforms ?? {});
-  if (!platform.mcp_client) throw new Error(`platform '${platformId}' cannot drive a browser through MCP. Platforms that can: ${mcpClientPlatforms(cfg.platforms ?? {}).join(", ") || "none"}. Declare platforms.<id>.mcp_client in config.json for your own.`);
+  if (!platform.mcp_client) throw new Error(`platform '${platformId}' cannot drive a browser through MCP${platform.noMcpReason ? `: ${platform.noMcpReason}` : ""}. Platforms that can: ${mcpClientPlatforms(cfg.platforms ?? {}).join(", ") || "none"}. Declare platforms.<id>.mcp_client in config.json for your own.`);
   return { ctx, settings: { ...settings, url: settings.url }, platformId, model: member.model };
 }
 

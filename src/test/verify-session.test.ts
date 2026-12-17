@@ -272,6 +272,7 @@ test("refusals: no criteria, main, missing branch, platform without mcp_client",
   await assert.rejects(startVerify({ ...base, task_id: taskId(), branch: "story/missing" }), /does not exist/);
   assert.equal(git("branch", "--list", "story/missing"), "");
   await assert.rejects(startVerify({ ...base, task_id: taskId(), branch: "story/v1", platform: "plain" }), /claude, copilot, w/);
+  await assert.rejects(startVerify({ ...base, task_id: taskId(), branch: "story/v1", platform: "cursor" }), /cursor.*no way to limit a session to an allow list of tools/);
   assert.deepEqual(dispatchIds(), before);
 });
 

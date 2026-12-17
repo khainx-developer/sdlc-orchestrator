@@ -63,6 +63,7 @@ export interface Platform {
   loadsRepoInstructions: boolean;
   supportsAddDir: boolean;
   mcp_client?: boolean;
+  noMcpReason?: string;
   build(req: DispatchRequest, ov: PlatformOverride, promptArg: string): Invocation;
   parseOutput(stdout: string): string;
   parseUsage?(stdout: string): { input_tokens: number; output_tokens: number; cost_usd?: number } | null;
@@ -175,6 +176,7 @@ const copilot: Platform = {
 
 const cursor: Platform = {
   id: "cursor", label: "Cursor Agent CLI", command: "cursor-agent", enforcesReadOnly: false, promptVia: "arg", supportsAddDir: false, loadsRepoInstructions: true,
+  noMcpReason: "its headless CLI loads MCP servers only from .cursor/mcp.json files, which this tool never edits, and has no way to limit a session to an allow list of tools, so a browser worker could reach this tool's own MCP tools",
   build(req, ov, promptArg) {
     const args = ["-p", promptArg, "--output-format", "text", "--trust"];
     if (req.model ?? ov.model) args.push("--model", (req.model ?? ov.model)!);
