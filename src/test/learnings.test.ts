@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+const W = process.platform === "win32" ? "D:/work" : "/work";
 
 const dir = mkdtempSync(join(tmpdir(), "sdlc-l-"));
 process.env.SDLC_DATA_DIR = dir;
@@ -16,14 +17,14 @@ const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
 
 test("slug: config override wins; otherwise folder name plus path hash, stable across spellings", () => {
   assert.equal(L.slugFor("D:\\work\\Named\\"), "named");
-  const a = L.slugFor("D:/work/api"), b = L.slugFor("E:/other/api");
+  const a = L.slugFor(`${W}/api`), b = L.slugFor("E:/other/api");
   assert.match(a, /^api-[0-9a-f]{6}$/);
   assert.notEqual(a, b);
   assert.equal(L.slugFor("d:\\work\\api"), a);
 });
 
 test("write/read/dedupe/remove notes; repo and global files are separate", () => {
-  const root = "D:/work/ProjectA";
+  const root = `${W}/ProjectA`;
   assert.equal(L.learningsText(root), null);
   L.writeLearning("PROJ tickets never fill Acceptance Criteria", root, "task_1");
   L.writeLearning("This team always squash-merges");
@@ -40,7 +41,7 @@ test("write/read/dedupe/remove notes; repo and global files are separate", () =>
 });
 
 test("note cap refuses until a note is retired", () => {
-  const root = "D:/work/Capped";
+  const root = `${W}/Capped`;
   for (let i = 0; i < L.MAX_NOTES; i++) L.writeLearning(`note ${i}`, root);
   assert.throws(() => L.writeLearning("one too many", root), /cap/);
   L.removeLearning(1, root);
@@ -140,16 +141,16 @@ test("backup copies learnings alongside the database", () => {
 });
 
 test("a child repo also sees its workspace's notes; writes stay in the file for the root given", () => {
-  writeFileSync(process.env.SDLC_CONFIG!, JSON.stringify({ default_platform: "x", projects: { "D:/work/Plat": { child_repos: ["api"] } } }));
-  L.writeLearning("workspace: services talk over the shared bus", "D:/work/Plat");
-  L.writeLearning("api: handlers live in src/h", "D:/work/Plat/api");
-  const text = L.learningsText("D:/work/Plat/api")!;
+  writeFileSync(process.env.SDLC_CONFIG!, JSON.stringify({ default_platform: "x", projects: { [`${W}/Plat`]: { child_repos: ["api"] } } }));
+  L.writeLearning("workspace: services talk over the shared bus", `${W}/Plat`);
+  L.writeLearning("api: handlers live in src/h", `${W}/Plat/api`);
+  const text = L.learningsText(`${W}/Plat/api`)!;
   assert.match(text, /Notes for this repository:\n- \[[^\]]+\] api: handlers/);
   assert.match(text, /Notes for the workspace this repository belongs to:\n- \[[^\]]+\] workspace: services/);
-  assert.deepEqual(L.readLearnings("D:/work/Plat/api").workspace_notes.length, 1);
-  assert.equal(L.listNotes("D:/work/Plat").length, 1, "child write did not land in the workspace file");
-  assert.doesNotMatch(L.learningsText("D:/work/Plat")!, /api: handlers/, "workspace root does not see child notes");
-  assert.equal(L.readLearnings("D:/work/Other").workspace_notes.length, 0);
+  assert.deepEqual(L.readLearnings(`${W}/Plat/api`).workspace_notes.length, 1);
+  assert.equal(L.listNotes(`${W}/Plat`).length, 1, "child write did not land in the workspace file");
+  assert.doesNotMatch(L.learningsText(`${W}/Plat`)!, /api: handlers/, "workspace root does not see child notes");
+  assert.equal(L.readLearnings(`${W}/Other`).workspace_notes.length, 0);
 });
 
 test("sessionContext: repo instructions only for analysis, and not for a platform that loads them itself", async () => {

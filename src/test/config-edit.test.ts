@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+const W = process.platform === "win32" ? "D:/work" : "/work";
 
 const dir = mkdtempSync(join(tmpdir(), "sdlc-ce-"));
 process.env.SDLC_DATA_DIR = join(dir, "data");
@@ -69,7 +70,7 @@ test("remove a project", () => {
 test("a session's model is the one on the call, then the repo's model, and the platform is the one on the call or the default", async () => {
   const { modelFor, tiersWithoutModel, tierGroup } = await import("../config/config.js");
   const { pickPlatform } = await import("../plugins/sdlc/dispatch/context.js");
-  const root = "D:/work/ModelRepo";
+  const root = `${W}/ModelRepo`;
   writeFileSync(cfgPath, JSON.stringify({ default_platform: "cursor", platforms: {}, projects: { [root]: {} } }));
   assert.equal(modelFor(root), undefined);
   assert.equal(pickPlatform(), "cursor");
@@ -93,7 +94,7 @@ test("a tier without a group falls back to the nearest defined one, the stronger
 });
 
 test("per-role settings are gone: a role key or the old flat keys are refused", () => {
-  const root = "D:/work/GoneRepo";
+  const root = `${W}/GoneRepo`;
   writeFileSync(cfgPath, JSON.stringify({ default_platform: "cursor", platforms: {}, projects: { [root]: {} } }));
   for (const key of ["analysis.model", "coding.platform", "review.model_group", "coding_model", "retry_model", "review_platform", "tier_routing"]) {
     assert.throws(() => updateSetting(root, key, "x"), /cannot be set/, key);

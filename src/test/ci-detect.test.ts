@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+const W = process.platform === "win32" ? "D:/work" : "/work";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-cidet-"));
 const { detectCiChecks, parseProtection, parseRules, parsePrChecks, parseRepoView } = await import("../plugins/sdlc/workflow/ci-detect.js");
@@ -58,7 +59,7 @@ test("a missing gh and a repo gh cannot read are plain errors", async () => {
 });
 
 test("the detected names are saved as ci_required_checks the way the CLI saves them", () => {
-  const root = "D:/work/Detect";
+  const root = `${W}/Detect`;
   writeFileSync(join(process.env.SDLC_DATA_DIR!, "config.json"), JSON.stringify({ default_platform: "claude", platforms: {}, projects: { [root]: {} } }));
   updateSetting(root, "ci_required_checks", ["build", "SonarCloud Code Analysis"].join(","));
   assert.deepEqual(ciRequiredChecks(root), ["build", "SonarCloud Code Analysis"]);

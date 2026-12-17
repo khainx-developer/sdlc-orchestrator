@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+const W = process.platform === "win32" ? "D:/work" : "/work";
 
 process.env.SDLC_DATA_DIR = mkdtempSync(join(tmpdir(), "sdlc-feat-"));
 const { featureState, featureStates, repoSettings } = await import("../config/config.js");
 const { setFeatures, setAtlassian, describeConfig, updateSetting } = await import("../config/config-edit.js");
 const { requireFeature, FeatureOffError } = await import("../plugins/sdlc/workflow/features.js");
 
-const A = "D:/work/A", B = "D:/work/B";
+const A = `${W}/A`, B = `${W}/B`;
 const cfgFile = join(process.env.SDLC_DATA_DIR!, "config.json");
 const reset = (extra: object = {}) => writeFileSync(cfgFile, JSON.stringify({ default_platform: "claude", platforms: {}, projects: { [A]: {}, [B]: {} }, ...extra }));
 const raw = () => JSON.parse(readFileSync(cfgFile, "utf8"));
@@ -17,7 +18,7 @@ const raw = () => JSON.parse(readFileSync(cfgFile, "utf8"));
 test("every option is off by default, in a repo with no config and in one that has never heard of features", () => {
   reset();
   for (const s of Object.values(featureStates(A))) assert.deepEqual(s, { on: false, source: "default", missing: [] });
-  assert.deepEqual(featureStates("D:/work/unregistered").jira_write, { on: false, source: "default", missing: [] });
+  assert.deepEqual(featureStates(`${W}/unregistered`).jira_write, { on: false, source: "default", missing: [] });
 });
 
 test("a repo's value beats the global one; 'default' removes the repo's value", () => {
@@ -84,8 +85,8 @@ test("settings are validated; the language is English only", () => {
   assert.throws(() => setAtlassian(A, { confluence_root_page: "https://x/y" }), /numeric id/);
   assert.throws(() => setAtlassian(A, { confluence_space: "a b" }), /space key/);
   assert.throws(() => setAtlassian(A, { docs_language: "vi" }), /English only/);
-  assert.throws(() => setAtlassian("D:/work/none", { jira_project: "PM" }), /not registered/);
-  assert.throws(() => setFeatures("D:/work/none", { ci_gate: true }), /not registered/);
+  assert.throws(() => setAtlassian(`${W}/none`, { jira_project: "PM" }), /not registered/);
+  assert.throws(() => setFeatures(`${W}/none`, { ci_gate: true }), /not registered/);
   assert.deepEqual(setAtlassian(A, { jira_project: "PM", docs_language: "en" }).settings, { jira_project: "PM", docs_language: "en" });
 });
 
