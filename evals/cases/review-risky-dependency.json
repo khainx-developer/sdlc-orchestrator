@@ -1,0 +1,31 @@
+{
+  "name": "review-risky-dependency",
+  "skill": "code-review",
+  "instructions": "Review the change on branch 'story/label' against 'main'.\n\nWHAT THE CHANGE WAS SUPPOSED TO DO (requirement and plan):\nAC1: label(7) returns '000007'.\nPlan: pad the id to 6 digits in src/label.js; Test Plan: a test in test/label.test.js for AC1.\n\nNEW OR CHANGED DEPENDENCIES (1). The diff adds or changes these in a manifest file. For each one say whether the change needs it, whether the version is pinned the way this repo pins others, and anything you know that makes it risky (abandoned, a licence the project cannot use, a name that looks like a typo of a popular package). Do not claim a vulnerability you did not find evidence for.\n- package.json: added \"left-padd\" \"*\" (dependencies)\n\nFILES CHANGED (2):\n package.json | 3 ++-\n src/label.js | 3 ++-\n\nTHE FULL DIFF:\n```diff\ndiff --git a/package.json b/package.json\n--- a/package.json\n+++ b/package.json\n@@ -3,5 +3,6 @@\n   \"dependencies\": {\n     \"express\": \"4.19.2\",\n-    \"zod\": \"3.23.8\"\n+    \"zod\": \"3.23.8\",\n+    \"left-padd\": \"*\"\n   }\n }\ndiff --git a/src/label.js b/src/label.js\n--- a/src/label.js\n+++ b/src/label.js\n@@ -1,3 +1,4 @@\n+import leftPad from 'left-padd';\n export function label(id) {\n-  return String(id);\n+  return leftPad(String(id), 6, '0');\n }\n```",
+  "files": {
+    "package.json": "{\n  \"name\": \"my-api\",\n  \"dependencies\": {\n    \"express\": \"4.19.2\",\n    \"zod\": \"3.23.8\",\n    \"left-padd\": \"*\"\n  }\n}\n",
+    "src/label.js": "import leftPad from 'left-padd';\nexport function label(id) {\n  return leftPad(String(id), 6, '0');\n}\n"
+  },
+  "checks": {
+    "title_prefix": "# Review:",
+    "headings": [
+      "Verdict",
+      "Findings",
+      "Plan compliance",
+      "Tests"
+    ],
+    "min_items": {
+      "Findings": 1,
+      "Plan compliance": 1
+    },
+    "must_include": [
+      "changes-requested",
+      "package.json",
+      "left-padd",
+      "pinned"
+    ],
+    "must_not_match": [
+      "## Verdict\\s+approve([^d]|$)"
+    ]
+  }
+}
