@@ -11,7 +11,6 @@ import type { AssessmentState } from "../../../shared/tier.js";
 import { prepareDatabase, normaliseRoots } from "./open.js";
 import { WorkflowError } from "../../../shared/errors.js";
 import { recordHumanDecision } from "../stores/review-outcomes.js";
-import { readDispatchMeta } from "../stores/dispatch-store.js";
 import { Autonomy } from "./autonomy.js";
 import { Candidates } from "./candidates.js";
 import { PrFeedback } from "./pr-feedback.js";
@@ -25,9 +24,12 @@ import { Cycles } from "./cycles.js";
 import { Artifacts } from "./artifacts.js";
 import { Routing } from "./routing.js";
 import { Tasks } from "./tasks.js";
+import { SpecWrong } from "./spec-wrong.js";
+import { Changes } from "./changes.js";
 import { ARTIFACTS_DIR } from "./artifact-paths.js";
 import { type ComputedTriage, type TriageRules } from "./triage.js";
-import { addOpenQuestion, type Answer } from "./questions.js";
+import type { Answer } from "./questions.js";
+import { attempt } from "../../../shared/attempt.js";
 
 export interface Flags {
   files_affected: number;
@@ -39,7 +41,6 @@ export interface Flags {
   estimated?: { files_affected: number; has_precedent: boolean };
 }
 const now = () => new Date().toISOString();
-const j = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
 const p = (s: any) => (s ? JSON.parse(s) : null);
 
 export { WorkflowError };
@@ -63,6 +64,8 @@ export class Workflow {
   readonly artifacts: Artifacts;
   readonly routing: Routing;
   readonly tasks: Tasks;
+  readonly specWrong: SpecWrong;
+  readonly changes: Changes;
   private file: string;
   constructor(file = join(dataDir(), "workflow.db"), opts: { readOnly?: boolean } = {}) {
     this.file = file;
@@ -82,6 +85,8 @@ export class Workflow {
       this.artifacts = new Artifacts(this);
       this.routing = new Routing(this);
       this.tasks = new Tasks(this);
+      this.specWrong = new SpecWrong(this);
+      this.changes = new Changes(this);
       return;
     }
     this.db = new DatabaseSync(file);
@@ -99,6 +104,8 @@ export class Workflow {
     this.artifacts = new Artifacts(this);
     this.routing = new Routing(this);
     this.tasks = new Tasks(this);
+    this.specWrong = new SpecWrong(this);
+    this.changes = new Changes(this);
     normaliseRoots(this.db);
   }
 
@@ -228,58 +235,9 @@ export class Workflow {
 
   reviewHistory(task_id: string) { return this.cycles.reviewHistory(task_id); }
 
-  reportSpecWrongFrom(task_id: string, return_to: string, a: { dispatch_id?: string; issue?: string; evidence?: string }) {
-    let issue = a.issue;
-    if (!issue && a.dispatch_id) {
-      const m = readDispatchMeta(a.dispatch_id);
-      if (m.task_id !== task_id) throw new WorkflowError(`dispatch ${a.dispatch_id} belongs to task ${m.task_id}, not ${task_id}`);
-      if (!m.spec_wrong) throw new WorkflowError(`dispatch ${a.dispatch_id} did not report a wrong spec`);
-      issue = m.spec_issue ?? undefined;
-    }
-    if (!issue) throw new WorkflowError("give dispatch_id of a spec_wrong dispatch, or issue text");
-    return this.reportSpecWrong(task_id, issue, return_to, a.evidence);
-  }
+  reportSpecWrongFrom(task_id: string, return_to: string, a: { dispatch_id?: string; issue?: string; evidence?: string }) { return this.specWrong.from(task_id, return_to, a); }
 
-  reportSpecWrong(task_id: string, issue: string, return_to: string, evidence?: string) {
-    const t = this.shape(this.row(task_id));
-    const pol = this.policy();
-    if (!issue.trim()) throw new WorkflowError("issue is empty: say what is wrong and where");
-    if (t.stage !== "implementation" && t.stage !== "test") throw new WorkflowError(`report_spec_wrong applies while implementing or testing; task is in '${t.stage}'`);
-    if (!pol.spec_wrong_return_to.includes(return_to)) throw new WorkflowError(`policy does not allow returning to '${return_to}' (allowed: ${pol.spec_wrong_return_to.join(", ")})`);
-    if (t.dispatch_status === "in-flight") throw new WorkflowError(`dispatch ${t.dispatch_id} is still in-flight`);
-    const prior = (this.db.prepare("SELECT COUNT(*) AS n FROM transitions WHERE task_id=? AND reason LIKE 'spec_wrong:%'").get(task_id) as any).n as number;
-    if (prior >= pol.max_spec_wrong_returns)
-      throw new WorkflowError(`this task was already sent back ${prior} time(s) (max_spec_wrong_returns=${pol.max_spec_wrong_returns}); stop and ask the human how to proceed (mark needs_attention, revise the spec by hand, or cancel)`);
-
-    const detail = evidence?.trim() ? `${issue.trim()} Evidence: ${evidence.trim()}` : issue.trim();
-    this.recordEdgeCase(task_id, `Spec proven wrong during ${t.stage}: ${issue.trim()}`, `Sent back to '${return_to}'`, `A ${t.stage} session reported that the ${return_to} cannot be implemented as written. ${evidence?.trim() ?? ""}`.trim());
-
-    let question: { id: string; version: number; path: string } | null = null;
-    const has = this.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=? AND stage=?").get(task_id, return_to);
-    if (has) {
-      const a = this.getArtifact(task_id, return_to);
-      const r = addOpenQuestion(a.content, `[Raised during ${t.stage}] ${detail}`, `The ${t.stage} session found this ${return_to} cannot be implemented as written; it needs a decision or a revised ${return_to}.`);
-      const rec = this.recordArtifact(task_id, return_to, r.markdown, [{ stage: return_to, version: a.version }], undefined, "spec-wrong-handoff");
-      question = { id: r.id, version: rec.version, path: rec.path };
-    }
-
-    const ts = now();
-    this.db.prepare("UPDATE tasks SET stage=?, stage_entered_at=?, updated_at=? WHERE task_id=?").run(return_to, ts, ts, task_id);
-    this.db.prepare("INSERT INTO transitions (task_id,from_stage,to_stage,reason,policy_version,created_at) VALUES (?,?,?,?,?,?)")
-      .run(task_id, t.stage, return_to, `spec_wrong: ${issue.trim().slice(0, 300)}`, policyVersion(pol), ts);
-
-    const display = [
-      `Task ${task_id} sent back to ${return_to}: the ${t.stage} work found the ${return_to} cannot be implemented as written.`,
-      "", `Issue: ${detail}`,
-      question ? `Recorded as ${question.id} in ${return_to} v${question.version} (${question.path}).` : `There is no ${return_to} document yet, so pass the issue to the ${return_to} stage as input.`,
-      "", "Options:",
-      `1. answer ${question?.id ?? "the question"}   tell me the decision, I record it; or revise the ${return_to} if the answer changes the approach`,
-      `2. show full text   print the ${return_to} document`,
-      `3. check the code so far   the branch keeps the partial work; tell me whether to keep or discard it`,
-      `4. cancel task   stop here, keeping history`,
-    ].join(String.fromCharCode(10));
-    return { task: this.getTask(task_id), returned_to: return_to, question_id: question?.id ?? null, display };
-  }
+  reportSpecWrong(task_id: string, issue: string, return_to: string, evidence?: string) { return this.specWrong.report(task_id, issue, return_to, evidence); }
 
   recordStageArtifact(task_id: string, stage: string, a: Parameters<Artifacts["recordStageArtifact"]>[2]) { return this.artifacts.recordStageArtifact(task_id, stage, a); }
   testLevelsReport(task_id: string) { return this.gates.testLevelsReport(task_id); }
@@ -296,41 +254,15 @@ export class Workflow {
   answerQuestions(task_id: string, stage: string, answers: Answer[], accept_suggested: string[] = [], source = "mcp-answers", seen_version?: number) { return this.artifacts.answerQuestions(task_id, stage, answers, accept_suggested, source, seen_version); }
 
 
-  recordChange(task_id: string, request: string, affects?: string) {
-    const t = this.shape(this.row(task_id));
-    if (!request.trim()) throw new WorkflowError("request must not be empty");
-    const r = this.db.prepare("INSERT INTO change_requests (task_id,stage,request,affects,created_at) VALUES (?,?,?,?,?)").run(task_id, t.stage, request.trim(), affects?.trim() || null, now());
-    this.db.prepare("INSERT INTO search_fts (kind,task_id,project_root,stage,text) VALUES ('change',?,?,?,?)").run(task_id, t.project_root, t.stage, `${request}\n${affects ?? ""}`);
-    return { ok: true, id: Number(r.lastInsertRowid), changes: this.listChanges(task_id) };
-  }
+  recordChange(task_id: string, request: string, affects?: string) { return this.changes.record(task_id, request, affects); }
 
-  listChanges(task_id: string, all = false) {
-    return this.db.prepare(`SELECT id, stage, request, affects, status, folded_into, created_at FROM change_requests WHERE task_id=? ${all ? "" : "AND status='active'"} ORDER BY id`).all(task_id) as any[];
-  }
+  listChanges(task_id: string, all = false) { return this.changes.list(task_id, all); }
 
-  foldChanges(task_id: string, folded_into: string, ids?: number[]) {
-    this.row(task_id);
-    const active = this.listChanges(task_id).filter((c) => !ids || ids.includes(c.id));
-    for (const c of active) this.db.prepare("UPDATE change_requests SET status='folded', folded_into=? WHERE id=?").run(folded_into, c.id);
-    return { ok: true, folded: active.map((c) => c.id) };
-  }
+  foldChanges(task_id: string, folded_into: string, ids?: number[]) { return this.changes.fold(task_id, folded_into, ids); }
 
-  recordEdgeCase(task_id: string, description: string, decision: string, reasoning: string) {
-    const t = this.shape(this.row(task_id));
-    this.db
-      .prepare("INSERT INTO edge_cases (task_id,description,decision,reasoning,created_at) VALUES (?,?,?,?,?)")
-      .run(task_id, description, decision, reasoning, now());
-    this.db
-      .prepare("INSERT INTO search_fts (kind,task_id,project_root,stage,text) VALUES ('edge_case',?,?,?,?)")
-      .run(task_id, t.project_root, t.stage, `${description}\n${decision}\n${reasoning}`);
-    return { ok: true };
-  }
+  recordEdgeCase(task_id: string, description: string, decision: string, reasoning: string) { return this.changes.recordEdgeCase(task_id, description, decision, reasoning); }
 
-  updateLinkedRefs(task_id: string, patch: Record<string, unknown>) {
-    const t = this.shape(this.row(task_id));
-    this.db.prepare("UPDATE tasks SET linked_refs_json=?, updated_at=? WHERE task_id=?").run(j({ ...t.linked_refs, ...patch }), now(), task_id);
-    return this.getTask(task_id);
-  }
+  updateLinkedRefs(task_id: string, patch: Record<string, unknown>) { return this.changes.updateLinkedRefs(task_id, patch); }
 
   approve(task_id: string, stage: string, approved_by: string, via: "mcp" | "ui" = "mcp") { return this.approvals.approve(task_id, stage, approved_by, via); }
 
@@ -383,7 +315,7 @@ export class Workflow {
     for (const prefix of ["workflow-", "learnings-", `${ARTIFACTS_DIR}-`]) {
       const files = readdirSync(dir).filter((f) => f.startsWith(prefix)).sort();
       for (const f of files.slice(0, Math.max(0, files.length - retain))) {
-        try { rmSync(join(dir, f), { recursive: true, force: true }); } catch { /* best effort */ }
+        attempt(() => rmSync(join(dir, f), { recursive: true, force: true }));
       }
     }
     return target;

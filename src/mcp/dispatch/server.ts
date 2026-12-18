@@ -7,6 +7,7 @@ import { registerConfigTools } from "./config-tools.js";
 import { registerKnowledgeTools } from "./knowledge-tools.js";
 import { registerSessionTools } from "./session-tools.js";
 import { registerVerifyWorkerTools, verifyWorkerEnv } from "./verify-worker-tools.js";
+import { attempt } from "../../shared/attempt.js";
 
 const server = new McpServer({ name: "dispatch", version: "0.1.0" });
 registerConfigTools(server);
@@ -14,6 +15,6 @@ registerKnowledgeTools(server);
 registerSessionTools(server);
 if (verifyWorkerEnv(process.env)) registerVerifyWorkerTools(server);
 
-try { const d = loadConfig().dispatch_retention_days ?? 14; if (d > 0) pruneDispatches(d); } catch { /* housekeeping must not block startup */ }
+attempt(() => { const d = loadConfig().dispatch_retention_days ?? 14; if (d > 0) pruneDispatches(d); });
 
 await server.connect(new StdioServerTransport());

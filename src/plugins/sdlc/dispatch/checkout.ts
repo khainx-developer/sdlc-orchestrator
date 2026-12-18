@@ -6,6 +6,7 @@ import { dataDir, normRoot } from "../../../shared/paths.js";
 import { worktreeSettings } from "../../../config/config.js";
 import { isRunning } from "../stores/dispatch-store.js";
 import { ensureBranch, getDispatch, git, resolveBase, changedFiles } from "./runner.js";
+import { attempt, attemptAsync } from "../../../shared/attempt.js";
 
 function otherWriteSession(root: string, taskId: string, sameTask = false): { task_id: string; kind: string; dispatch_id: string } | null {
   const dir = join(dataDir(), "dispatches");
@@ -13,11 +14,12 @@ function otherWriteSession(root: string, taskId: string, sameTask = false): { ta
   const mine = normRoot(root);
   for (const id of readdirSync(dir)) {
     if (!/^d_[0-9a-f]{8}$/.test(id)) continue;
-    try {
+    const found = attempt(() => {
       const m = getDispatch(id);
       if (isRunning(m.status) && (sameTask ? m.task_id === taskId : m.task_id !== taskId) && (m.kind === "coding" || m.kind === "test-authoring" || m.kind === "e2e" || m.kind === "verify") && normRoot(m.project_root) === mine)
         return { task_id: m.task_id, kind: m.kind, dispatch_id: id };
-    } catch { /* an unreadable record is not a running session */ }
+    });
+    if (found) return found;
   }
   return null;
 }
@@ -122,7 +124,7 @@ export async function removeWorktree(root: string, taskId: string, force = false
       const dirty = await changedFiles(dir);
       if (dirty.length) throw new Error(`worktree ${dir} has uncommitted work (${dirty.slice(0, 5).join(", ")}${dirty.length > 5 ? ", ..." : ""}). Commit it, or pass force=true to discard it.`);
     }
-    if (deleteBranch && !branch) { try { branch = await git(dir, "rev-parse", "--abbrev-ref", "HEAD"); } catch { /* fall through to the missing-branch error */ } }
+    if (deleteBranch && !branch) { branch = await attemptAsync(() => git(dir, "rev-parse", "--abbrev-ref", "HEAD")); }
     await git(root, "worktree", "remove", ...(force ? ["--force"] : []), dir);
   }
   const out: { removed: boolean; path: string; branch_deleted?: string } = { removed: hasDir, path: dir };

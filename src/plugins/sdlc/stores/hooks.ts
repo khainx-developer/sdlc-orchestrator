@@ -6,6 +6,7 @@ import { dataDir } from "../../../shared/paths.js";
 import { runProcess, runShellSync } from "../../../ai-factory-core/client.js";
 import type { SessionHookSpec } from "../../../ai-factory-core/client.js";
 import { WorkflowError } from "../../../shared/errors.js";
+import { attempt } from "../../../shared/attempt.js";
 
 export class HookBlockedError extends WorkflowError {}
 
@@ -51,7 +52,7 @@ function finish(h: HookDef, event: HookEvent, ctx: HookContext, started: number,
   try { output = redactSecrets((startError ?? raw).replace(/\[[0-9;]*[A-Za-z]/g, "").trim().slice(-MAX_OUTPUT), loadConfig().redact_extra ?? []).text; }
   catch { output = "[output withheld: redaction failed, check redact_extra in config.json]"; } // a bad pattern must not crash the server or leak the text
   const r: HookResult = { name: h.name, event, ok: code === 0 && !startError, exit_code: code, ms: Date.now() - started, output };
-  try { appendFileSync(logFile(), JSON.stringify({ at: new Date().toISOString(), task_id: ctx.task_id ?? null, stage: ctx.stage ?? null, project_root: ctx.project_root, ...r }) + "\n"); } catch { /* a log write must never break the workflow */ }
+  attempt(() => appendFileSync(logFile(), JSON.stringify({ at: new Date().toISOString(), task_id: ctx.task_id ?? null, stage: ctx.stage ?? null, project_root: ctx.project_root, ...r }) + "\n"));
   return r;
 }
 

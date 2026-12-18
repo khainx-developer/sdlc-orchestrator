@@ -5,6 +5,7 @@ import { usageSummary } from "../stores/usage.js";
 import { budgetStatus } from "../stores/budget.js";
 import { parseOpenQuestions } from "./questions.js";
 import type { Workflow } from "./service.js";
+import { attempt } from "../../../shared/attempt.js";
 
 const now = () => new Date().toISOString();
 
@@ -14,10 +15,8 @@ export class Views {
   taskView(task_id: string) {
     const task = this.wf.getTask(task_id);
     const pol = this.wf.policy();
-    let dispatch: { dispatch_id: string; kind: string; platform: string; status: string; duration_ms?: number } | null = null;
-    if (task.dispatch_id) {
-      try { const m = readDispatchMeta(task.dispatch_id); dispatch = { dispatch_id: m.dispatch_id, kind: m.kind, platform: m.platform, status: m.status, duration_ms: m.duration_ms }; } catch { /* record pruned */ }
-    }
+    const dispatchId = task.dispatch_id;
+    const dispatch = dispatchId ? attempt(() => { const m = readDispatchMeta(dispatchId); return { dispatch_id: m.dispatch_id, kind: m.kind, platform: m.platform, status: m.status, duration_ms: m.duration_ms }; }) ?? null : null;
     return {
       task,
       stages: pol.stages,
@@ -38,8 +37,7 @@ export class Views {
   costView(days?: number) {
     const s = usageSummary({ days });
     const tasks = Object.entries(s.by_task).map(([task_id, row]) => {
-      let t: { title: string; stage: string; project_root: string } | null = null;
-      try { const x = this.wf.shape(this.wf.row(task_id)); t = { title: x.title, stage: x.stage, project_root: x.project_root }; } catch { /* task deleted: its sessions still count */ }
+      const t = attempt(() => { const x = this.wf.shape(this.wf.row(task_id)); return { title: x.title, stage: x.stage, project_root: x.project_root }; });
       return { task_id, title: t?.title ?? "(deleted task)", stage: t?.stage ?? null, project_root: t?.project_root ?? null, ...row };
     }).sort((a, b) => (b.cost_usd - a.cost_usd) || (b.input_tokens + b.output_tokens - a.input_tokens - a.output_tokens));
     return { total: s.total, by_kind: s.by_kind, by_platform: s.by_platform, tasks, note: s.note };

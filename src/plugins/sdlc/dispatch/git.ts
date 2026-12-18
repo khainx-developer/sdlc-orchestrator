@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { relative } from "node:path";
 import { porcelainPath } from "./guards.js";
+import { succeededAsync } from "../../../shared/attempt.js";
 
 const execFileP = promisify(execFile);
 
@@ -34,7 +35,7 @@ export async function porcelainAll(root: string, repos: string[]): Promise<strin
 
 export async function resolveBase(cwd: string, base: string): Promise<string> {
   for (const ref of [base, `origin/${base}`]) {
-    try { await git(cwd, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`); return ref; } catch { /* try the next */ }
+    if (await succeededAsync(() => git(cwd, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`))) return ref;
   }
   throw new Error(`base branch '${base}' does not exist in ${cwd} (neither locally nor as origin/${base}). Create or fetch it, or change the task's base with set_task_base.`);
 }

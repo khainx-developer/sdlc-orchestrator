@@ -3,6 +3,7 @@ import { relative } from "node:path";
 import { repoInstructionFiles } from "../../../shared/repo-files.js";
 import { listKnowledgeDocuments, readKnowledgeDocument } from "../stores/knowledge-storage.js";
 import { listNotes } from "../stores/learnings.js";
+import { attempt } from "../../../shared/attempt.js";
 
 export type Layer = "repo_instruction" | "knowledge" | "learning";
 export const RANK: Record<Layer, number> = { repo_instruction: 3, knowledge: 2, learning: 1 };
@@ -53,11 +54,11 @@ function statementsOf(body: string, layer: Layer, refOf: (line: number) => strin
 export function repoStatements(root: string): Statement[] {
   const out: Statement[] = [];
   for (const f of repoInstructionFiles(root)) {
-    try {
-      if (!existsSync(f) || statSync(f).size > MAX_FILE_BYTES) continue;
+    attempt(() => {
+      if (!existsSync(f) || statSync(f).size > MAX_FILE_BYTES) return;
       const rel = relative(root, f).split("\\").join("/");
       out.push(...statementsOf(readFileSync(f, "utf8"), "repo_instruction", (n) => `${rel}:${n}`, false));
-    } catch { /* unreadable file: skip */ }
+    });
     if (out.length >= MAX_STATEMENTS) break;
   }
   return out.slice(0, MAX_STATEMENTS);
@@ -69,7 +70,7 @@ export function knowledgeStatements(root: string): Statement[] {
   try { docs = listKnowledgeDocuments(root).documents; } catch { return []; }
   for (const d of docs) {
     if (d.path.startsWith(".meta/") || d.path.split("/").pop()!.startsWith("_")) continue;
-    try { out.push(...statementsOf(readKnowledgeDocument(root, d.path).content, "knowledge", (n) => `${d.path}:${n}`, true)); } catch { /* skip */ }
+    attempt(() => out.push(...statementsOf(readKnowledgeDocument(root, d.path).content, "knowledge", (n) => `${d.path}:${n}`, true)));
     if (out.length >= MAX_STATEMENTS) break;
   }
   return out.slice(0, MAX_STATEMENTS);

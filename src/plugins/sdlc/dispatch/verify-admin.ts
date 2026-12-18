@@ -4,6 +4,7 @@ import { dataDir, normRoot } from "../../../shared/paths.js";
 import { isRunning, type DispatchMeta } from "../stores/dispatch-store.js";
 import { profileDir } from "../stores/verify-state.js";
 import { getDispatch } from "./runner.js";
+import { attempt } from "../../../shared/attempt.js";
 
 export function clearProfile(projectRoot: string): { cleared: boolean; path: string } {
   const dir = join(dataDir(), "dispatches");
@@ -32,10 +33,10 @@ export function runningVerifySessions(): DispatchMeta[] {
   const out: DispatchMeta[] = [];
   for (const id of readdirSync(dir)) {
     if (!/^d_[0-9a-f]{8}$/.test(id)) continue;
-    try {
+    attempt(() => {
       const m = getDispatch(id);
       if (m.kind === "verify" && isRunning(m.status)) out.push(m);
-    } catch { /* not a readable dispatch */ }
+    });
   }
   return out;
 }

@@ -12,6 +12,7 @@ import { chooseRoute, type RouteChoice } from "./router.js";
 import { policyVersion, type Policy, type RouteName } from "./policy.js";
 import { AUTONOMOUS_PREFIX } from "./autonomy.js";
 import type { Flags, Workflow } from "./service.js";
+import { attempt } from "../../../shared/attempt.js";
 
 const now = () => new Date().toISOString();
 const j = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
@@ -56,9 +57,7 @@ export class Routing {
   }
 
   logTriage(task_id: string, f: Flags, heavy: boolean) {
-    try {
-      writeFileSync(join(dataDir(), "triage-log.jsonl"), JSON.stringify({ at: now(), task_id, estimated: f.estimated, computed: f.computed, route: heavy ? "heavy" : "light" }) + "\n", { flag: "a" });
-    } catch { /* a log that cannot be written must not block task creation */ }
+    attempt(() => writeFileSync(join(dataDir(), "triage-log.jsonl"), JSON.stringify({ at: now(), task_id, estimated: f.estimated, computed: f.computed, route: heavy ? "heavy" : "light" }) + "\n", { flag: "a" }));
   }
 
   rewriteView(task_id: string): TaskRewrite {

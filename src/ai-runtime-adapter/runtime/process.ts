@@ -1,6 +1,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, statSync, readFileSync } from "node:fs";
 import { delimiter, dirname, extname, isAbsolute, join } from "node:path";
+import { attempt } from "../../shared/attempt.js";
 
 export function resolveExe(cmd: string): string {
   if (process.platform !== "win32" || extname(cmd)) return cmd;
@@ -23,10 +24,10 @@ export function pickExe(hits: string[], cmd: string): string {
 
 export function killTree(pid?: number) {
   if (!pid) return;
-  try {
+  attempt(() => {
     if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
     else process.kill(pid, "SIGKILL");
-  } catch { /* already gone */ }
+  });
 }
 
 function startTimeCommand(pid: number): { cmd: string; args: string[] } | null {

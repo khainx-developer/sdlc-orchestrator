@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir, normRoot } from "../../../shared/paths.js";
 import { readDispatchMeta } from "./dispatch-store.js";
+import { attempt } from "../../../shared/attempt.js";
 
 export type Verdict = "approve" | "changes-requested";
 export type Decision = "sent_back" | "done";
@@ -20,7 +21,7 @@ function readLines(): Line[] {
   const out: Line[] = [];
   for (const raw of readFileSync(file(), "utf8").split(/\r?\n/)) {
     if (!raw.trim()) continue;
-    try { const l = JSON.parse(raw); if (l?.type === "review" || l?.type === "decision") out.push(l); } catch { /* a torn line */ }
+    attempt(() => { const l = JSON.parse(raw); if (l?.type === "review" || l?.type === "decision") out.push(l); });
   }
   return out;
 }
@@ -48,7 +49,7 @@ export function recordHumanDecision(task_id: string, decision: Decision, reason:
     const rv = reviews[reviews.length - 1];
     if (!rv) return null;
     let verdict: Verdict | null = null;
-    try { const m = readDispatchMeta(rv.dispatch_id); verdict = m.status === "completed" ? parseVerdict(m.artifact ?? m.output) : null; } catch { /* dispatch folder gone */ }
+    attempt(() => { const m = readDispatchMeta(rv.dispatch_id); verdict = m.status === "completed" ? parseVerdict(m.artifact ?? m.output) : null; });
     const d: DecisionMade = { type: "decision", at: new Date().toISOString(), task_id, decision, reason, review_dispatch_id: rv.dispatch_id, verdict, project_root: rv.project_root, platform: rv.platform, independent: rv.independent };
     append(d);
     return d;

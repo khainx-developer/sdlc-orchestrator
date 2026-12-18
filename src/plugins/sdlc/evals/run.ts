@@ -10,6 +10,7 @@ import { analysisPrompt, loadSkill, bundledSkillsDir } from "../dispatch/prompt.
 import { getDispatch } from "../dispatch/runner.js";
 import { factoryClient } from "../dispatch/factory-client.js";
 import { checkArtifact, type EvalCase } from "./checks.js";
+import { attempt } from "../../../shared/attempt.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const evalsDir = join(here, "..", "..", "..", "..", "evals");
@@ -76,7 +77,7 @@ export async function runCase(c: EvalCase, o: { platform?: string; model?: strin
     const r = checkArtifact(m.artifact ?? "", c.checks);
     return { ...base, pass: r.pass, failures: r.failures, ...(r.pass ? {} : { artifact: m.artifact ?? "" }) };
   } finally {
-    try { rmSync(work, { recursive: true, force: true }); } catch { /* a leftover temp folder is harmless */ }
+    attempt(() => rmSync(work, { recursive: true, force: true }));
   }
 }
 

@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { isAbsolute, posix, relative, resolve, sep } from "node:path";
 import { checkProcess, findCommand, killTree, processStartTimeAsync } from "./process.js";
 import type { ProcessHandlers, ProcessSpec, Runtime, RuntimeProcess } from "./runtime.js";
+import { attempt } from "../../shared/attempt.js";
 
 export interface ContainerConfig {
   engine?: string;
@@ -167,7 +168,7 @@ export class ContainerRuntime implements Runtime {
   kill(pid?: number): void {
     if (!pid) return;
     const c = this.live.get(pid);
-    if (c) { try { execFileSync(c.exe, [...(this.o.engineArgs ?? []), "kill", c.name], { stdio: "ignore", windowsHide: true, timeout: 15_000 }); } catch { /* already gone */ } }
+    if (c) { attempt(() => execFileSync(c.exe, [...(this.o.engineArgs ?? []), "kill", c.name], { stdio: "ignore", windowsHide: true, timeout: 15_000 })); }
     if (this.live.has(pid)) killTree(pid);
   }
   check(pid: number, startedAt?: string) { return checkProcess(pid, startedAt); }

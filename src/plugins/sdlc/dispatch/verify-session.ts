@@ -17,6 +17,7 @@ import { changedFiles, git, startAgentDispatch, stopStartCommand, type SessionCo
 import { requireGitRepo } from "./target.js";
 import { sleep, sha256 } from "./verify-handover.js";
 import { checkVerification } from "../stores/verification-doc.js";
+import { attempt } from "../../../shared/attempt.js";
 
 export interface VerifyReader {
   verifyContext(task_id: string): { criteria: string[]; requirement_version: number; autonomous: boolean };
@@ -121,13 +122,11 @@ export async function startVerify(a: StartVerifyArgs) {
     const expired = expiredDeadline(meta, state, Date.now());
     if (!expired) return;
     expiryHandled = true;
-    try {
-      updateVerifyState(id, (s) => {
-        const open = openHandover(s);
-        if (open) open.outcome = "timed_out";
-        s.paused = false;
-      });
-    } catch { /* the kill below still ends the session */ }
+    attempt(() => updateVerifyState(id, (s) => {
+      const open = openHandover(s);
+      if (open) open.outcome = "timed_out";
+      s.paused = false;
+    }));
     ctl.kill(redactSecrets(expired).text);
   };
 
@@ -208,10 +207,10 @@ export async function startVerify(a: StartVerifyArgs) {
         stopAll();
       }
       let state: VerifyState | null = null;
-      try { state = readVerifyState(id); } catch { /* the document check below reports what it can */ }
+      state = attempt(() => readVerifyState(id)) ?? state;
       const open = state ? openHandover(state) : null;
       if (open) {
-        try { updateVerifyState(id, (s) => { const o = openHandover(s); if (o) o.outcome = "cancelled"; }); } catch { /* best effort */ }
+        attempt(() => updateVerifyState(id, (s) => { const o = openHandover(s); if (o) o.outcome = "cancelled"; }));
         meta.error ??= `the worker exited while handover H${open.n} was still open: "${open.reason}"`;
       }
       if (!meta.error && r.code === 0) {
@@ -220,7 +219,7 @@ export async function startVerify(a: StartVerifyArgs) {
         if (check.ok) meta.artifact = check.rebuilt;
         else meta.error = redactSecrets(`verification document invalid: ${check.problems.join("; ")}`).text;
       }
-      try { state = readVerifyState(id); } catch { /* keep the earlier read */ }
+      state = attempt(() => readVerifyState(id)) ?? state;
       const waited = waitedMs(state, meta.finished_at ?? new Date().toISOString());
       meta.waited_ms = waited;
       meta.duration_ms = Math.max(0, (meta.duration_ms ?? 0) - waited);

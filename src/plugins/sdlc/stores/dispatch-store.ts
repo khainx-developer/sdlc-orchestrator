@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "no
 import { join } from "node:path";
 import { dataDir } from "../../../shared/paths.js";
 import { parseDispatchFile, toExecutionRecord } from "./dispatch-record.js";
+import { attempt } from "../../../shared/attempt.js";
 
 export const dispatchDir = (id: string) => join(dataDir(), "dispatches", id);
 export const metaFile = (id: string) => join(dispatchDir(id), "meta.json");
@@ -136,10 +137,10 @@ export function dispatchesSince(since: string, taskIds: string[]): DispatchMeta[
   const want = new Set(taskIds);
   const out: DispatchMeta[] = [];
   for (const id of readdirSync(root)) {
-    try {
+    attempt(() => {
       const m = readDispatchRecord(id);
       if (want.has(m.task_id) && m.started_at >= since) out.push(m);
-    } catch { /* unreadable folder */ }
+    });
   }
   return out;
 }
@@ -159,11 +160,11 @@ export function latestDispatch(task_id: string, kind: DispatchMeta["kind"]): Dis
   if (!existsSync(root)) return null;
   let best: DispatchMeta | null = null;
   for (const id of readdirSync(root)) {
-    try {
+    attempt(() => {
       const m = readDispatchRecord(id);
-      if (m.task_id !== task_id || m.kind !== kind || isRunning(m.status)) continue;
+      if (m.task_id !== task_id || m.kind !== kind || isRunning(m.status)) return;
       if (!best || (m.finished_at ?? "") > (best.finished_at ?? "")) best = m;
-    } catch { /* unreadable folder */ }
+    });
   }
   return best;
 }

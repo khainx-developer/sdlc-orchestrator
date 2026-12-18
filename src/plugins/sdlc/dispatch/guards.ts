@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync, mkdirSync, copyFileSync } from "node:fs";
 import { join, dirname } from "node:path";
+import { attempt } from "../../../shared/attempt.js";
 
 
 const norm = (p: string) => p.trim().replace(/^`|`$/g, "").replace(/\\/g, "/").replace(/^\.\//, "");
@@ -70,7 +71,7 @@ export function snapshotFrozen(root: string, files: string[], backupDir: string)
     if (hashes[f] === MISSING) continue;
     const dest = join(backupDir, f);
     mkdirSync(dirname(dest), { recursive: true });
-    try { copyFileSync(join(root, f), dest); } catch { /* best effort: the hash comparison still catches the change */ }
+    attempt(() => copyFileSync(join(root, f), dest));
   }
   return hashes;
 }

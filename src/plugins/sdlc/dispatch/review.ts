@@ -14,7 +14,7 @@ async function git(cwd: string, ...args: string[]): Promise<string> {
 export async function detectBase(root: string, explicit?: string): Promise<string> {
   const candidates = explicit ? [explicit] : ["main", "master"];
   for (const c of candidates) {
-    try { await git(root, "rev-parse", "--verify", "--quiet", c); return c; } catch { /* try the next */ }
+    if (await succeededAsync(() => git(root, "rev-parse", "--verify", "--quiet", c))) return c;
   }
   throw new Error(explicit ? `base branch '${explicit}' not found in ${root}` : `no main or master branch in ${root}; pass base_branch`);
 }
@@ -47,6 +47,7 @@ export async function branchDiff(root: string, branch: string, base?: string): P
 
 
 import { extractAcceptanceCriteria } from "../../../shared/criteria.js";
+import { attemptAsync, succeededAsync } from "../../../shared/attempt.js";
 export { extractAcceptanceCriteria };
 
 
@@ -85,24 +86,24 @@ export async function relatedFiles(root: string, branch: string, diff: BranchDif
   const changed = new Set(diff.files);
   const hits = new Map<string, Set<string>>();
   await Promise.all(symbols.map(async (s) => {
-    try {
+    await attemptAsync(async () => {
       const out = await git(root, "grep", "-l", "-w", "-I", "-F", "-e", s, branch, "--");
       for (const raw of out.split(/\r?\n/).filter(Boolean)) {
         const file = raw.startsWith(`${branch}:`) ? raw.slice(branch.length + 1) : raw;
         if (changed.has(file)) continue;
         (hits.get(file) ?? hits.set(file, new Set()).get(file)!).add(s);
       }
-    } catch { /* git grep exits 1 when nothing matches */ }
+    });
   }));
   const ranked = [...hits].map(([file, u]) => ({ file, uses: [...u].sort() })).sort((a, b) => b.uses.length - a.uses.length || a.file.localeCompare(b.file));
   const tests = new Map<string, string>();
   for (const r of ranked) if (isTestFile(r.file) && tests.size < MAX_TESTS) tests.set(r.file, `uses ${r.uses.join(", ")}`);
   const wanted = new Set(diff.files.filter((f) => !isTestFile(f)).map(stem).filter((s) => s.length >= 3));
   if (wanted.size) {
-    try {
+    await attemptAsync(async () => {
       const all = (await git(root, "ls-tree", "-r", "--name-only", branch)).split(/\r?\n/).filter(Boolean);
       for (const f of all) if (isTestFile(f) && !changed.has(f) && !tests.has(f) && tests.size < MAX_TESTS && wanted.has(stem(f))) tests.set(f, "named after a changed file");
-    } catch { /* no listing: skip name matches */ }
+    });
   }
   return {
     symbols,

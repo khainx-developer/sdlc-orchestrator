@@ -5,6 +5,7 @@ import { listKnowledgeDocuments, readKnowledgeDocument, writeKnowledgeDocument }
 import { requireFeature } from "./features.js";
 import { WorkflowError } from "../../../shared/errors.js";
 import type { Workflow } from "./service.js";
+import { attempt } from "../../../shared/attempt.js";
 
 export const DB_ENGINES = ["sqlserver", "postgres", "mysql", "other"] as const;
 export const STALE_AFTER_DAYS = 30;
@@ -109,7 +110,7 @@ export class DbSchema {
     content = red.text;
     const path = schemaPagePath(r.database);
     let existing: string | null = null;
-    try { existing = readKnowledgeDocument(root, path).content; } catch { /* no page yet */ }
+    existing = attempt(() => readKnowledgeDocument(root, path).content) ?? existing;
     const changes = existing ? diffSchema(existing, content) : null;
     const summary = { tables: r.tables.length, columns: cols, views: r.views?.length ?? 0, routines: r.routines?.length ?? 0, changes, redacted: Object.keys(red.counts ?? {}).length ? red.counts : undefined };
     this.db.prepare("UPDATE db_schema_proposals SET status='dismissed', resolution='superseded by a newer report', resolved_at=? WHERE project_root=? AND path=? AND status='pending'").run(now(), root, path);
@@ -128,13 +129,11 @@ export class DbSchema {
     const pending = (this.db.prepare("SELECT * FROM db_schema_proposals WHERE project_root=? AND status='pending' ORDER BY id").all(root) as unknown as Row[])
       .map((r) => ({ proposal_id: r.id, database: r.database, engine: r.engine, page: r.path, proposed_at: r.created_at, ...JSON.parse(r.summary_json) }));
     let pages: { page: string; read_on: string | null; age_days: number | null; stale: boolean }[] = [];
-    try {
-      pages = listKnowledgeDocuments(root).documents.filter((d: { path: string }) => /^db-[^/]+\.md$/.test(d.path)).map((d: { path: string }) => {
+    pages = attempt(() => listKnowledgeDocuments(root).documents.filter((d: { path: string }) => /^db-[^/]+\.md$/.test(d.path)).map((d: { path: string }) => {
         const read_on = /^Status:\s*read\s+(\S+)/mi.exec(readKnowledgeDocument(root, d.path).content)?.[1] ?? null;
         const age = read_on && !Number.isNaN(Date.parse(read_on)) ? Math.floor((Date.now() - Date.parse(read_on)) / 86_400_000) : null;
         return { page: d.path, read_on, age_days: age, stale: age === null || age > STALE_AFTER_DAYS };
-      });
-    } catch { /* no knowledge store yet */ }
+      })) ?? pages;
     return { pending, pages, stale_after_days: STALE_AFTER_DAYS };
   }
 

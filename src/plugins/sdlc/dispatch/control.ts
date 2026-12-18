@@ -6,6 +6,7 @@ import { redactSecrets } from "../../../config/redact.js";
 import { localRuntime, killTree, checkProcess, executionEvents } from "../../../ai-factory-core/client.js";
 
 import { running, waiting } from "./live-dispatches.js";
+import { attempt } from "../../../shared/attempt.js";
 
 const save = writeDispatchRecord;
 
@@ -14,7 +15,7 @@ export function stopStartCommand(id: string) {
   try { state = readVerifyState(id); } catch { return; }
   const pid = state?.start_pid;
   if (!pid) return;
-  try { updateVerifyState(id, (s) => { delete s.start_pid; delete s.start_pid_started_at; }); } catch { /* the kill below still runs */ }
+  attempt(() => updateVerifyState(id, (s) => { delete s.start_pid; delete s.start_pid_started_at; }));
   if (process.platform === "win32") { if (checkProcess(pid, state?.start_pid_started_at) === "alive") killTree(pid); return; }
   try { process.kill(-pid, "SIGKILL"); } catch { killTree(pid); }
 }
@@ -70,7 +71,7 @@ export function getDispatch(requested: string): DispatchMeta {
 
 function overlayVerify(m: DispatchMeta, id: string) {
   let state = null;
-  try { state = readVerifyState(id); } catch { /* an unreadable file is read again on the next poll */ }
+  state = attempt(() => readVerifyState(id)) ?? state;
   const expired = expiredDeadline(m, state, Date.now());
   if (expired) {
     const live = running.get(id);

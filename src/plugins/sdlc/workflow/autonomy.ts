@@ -5,6 +5,7 @@ import { WorkflowError } from "../../../shared/errors.js";
 import { parseOpenQuestions } from "./questions.js";
 import type { AutonomyPolicy } from "./policy.js";
 import type { Workflow } from "./service.js";
+import { attempt } from "../../../shared/attempt.js";
 
 export const AUTONOMOUS_PREFIX = "autonomous:";
 
@@ -182,7 +183,7 @@ export class Autonomy {
     const mode = stage === "breakdown" ? rules.breakdown : rules.plan_gate;
     if (mode !== "auto_approve") throw new WorkflowError(`policy.autonomy.${stage === "breakdown" ? "breakdown" : "plan_gate"} is 'park': a human approves the ${stage}`);
     let doc = "";
-    try { doc = this.wf.getArtifact(task_id, stage).content; } catch { /* no document: nothing more to check */ }
+    doc = attempt(() => this.wf.getArtifact(task_id, stage).content) ?? doc;
     if (doc && parseOpenQuestions(doc).length)
       throw new WorkflowError(`the ${stage} still has open questions; they must be answered (autonomous_answer_open_questions) before it can be approved`);
     const why = neverAutonomousReason(t, rules.never_autonomous, doc);

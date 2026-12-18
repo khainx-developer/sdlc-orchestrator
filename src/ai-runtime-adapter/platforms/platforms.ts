@@ -1,6 +1,7 @@
 import { dirname, join } from "node:path";
 import type { Restrictions, RestrictionsReport } from "../restrictions/restrictions.js";
 import { claudeHooksReport, claudeHooksSettings, unsupportedHooksReport, type SessionHookSpec } from "./session-hooks.js";
+import { attempt } from "../../shared/attempt.js";
 
 export type { SessionHookPoint, SessionHookSpec } from "./session-hooks.js";
 
@@ -120,11 +121,8 @@ const claude: Platform = {
     return { command: ov.command ?? "claude", args: [...args, ...(ov.extra_args ?? [])], stdin: req.prompt, files: r.settings ? [r.settings] : undefined, restrictions: r.report };
   },
   parseOutput(out) {
-    try {
-      const j = JSON.parse(out);
-      if (typeof j.result === "string") return j.result;
-    } catch { /* not JSON: fall through */ }
-    return out;
+    const text = attempt(() => { const j = JSON.parse(out); return typeof j.result === "string" ? j.result : undefined; });
+    return text ?? out;
   },
   parseUsage(out) {
     try {
