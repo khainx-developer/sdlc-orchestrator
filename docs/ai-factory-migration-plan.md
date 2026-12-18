@@ -144,7 +144,7 @@ Runtime { start(invocation, workspace, limits) -> RuntimeHandle,
 
 - Concurrency limits and a queue per worker (Scheduler). Done (#56): an in-memory queue, first in first out, with a limit per platform (`platforms.<id>.max_concurrent`, or a global `max_concurrent`), a queue timeout and cancel while queued. Left out: priorities, dependencies, a durable queue.
 - Container runtime as a second `Runtime` implementation. Done (#57): `ContainerRuntime` in `ai-runtime-adapter/runtime/container.ts`, run through Docker. The adapters are unchanged. `ProcessSpec` got an optional `workspace` (root, read folders, writable) and optional `limits`; `start` may return `enforcement` lines. Windows hosts work through `/mnt/<drive>` path mapping and rewriting. Left out: images (only an example Dockerfile), CLI login folders, cleanup of containers orphaned by a crash, other engines (Podman should work with the same commands but is not tested), a remote runtime.
-- Routing from evidence (the usage and review-outcome stores already hold some).
+- Routing from evidence (the usage and review-outcome stores already hold some). First part done (#58): `assessments --by-tier` reports first-pass rate, retries and spend per tier. Left: using it to adjust thresholds, and review outcomes per tier.
 - The `lease` request for interactive sessions such as verify. The one-shot path is stable; the open question is in vision 18.2 and waits for a second interactive consumer.
 - A local transport so Core can run as its own process.
 

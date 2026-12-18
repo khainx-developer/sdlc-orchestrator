@@ -57,7 +57,7 @@ sdlc-orchestrator config unset worktree --repo D:/work/ProjectA
 # checks on coding sessions
 sdlc-orchestrator config set tests_first true --repo D:/work/ProjectA          # write and freeze failing tests first
 sdlc-orchestrator config set routing assessment --repo D:/work/ProjectA        # let the assessment choose the route (full | light | direct | answer)
-sdlc-orchestrator assessments [--repo <path>] [--json]                        # assessment next to the outcome, one row per task
+sdlc-orchestrator assessments [--repo <path>] [--by-tier] [--json]          # assessment next to the outcome, one row per task; --by-tier compares small, medium and large
 sdlc-orchestrator config set scope_check fail --repo D:/work/ProjectA          # off | warn (default) | fail
 sdlc-orchestrator config set scope_allow "package-lock.json,docs/**" --repo D:/work/ProjectA
 

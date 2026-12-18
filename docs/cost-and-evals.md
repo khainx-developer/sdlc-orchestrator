@@ -22,6 +22,12 @@ There is no limit on a single running session: it cannot be stopped by token cou
 - `block`: once the task is over, new dispatches for it are refused with a message. You can ask the orchestrator to continue anyway (it passes `override_budget`), or raise the budget.
 - Because estimated tokens are a lower bound, a task can be over budget before the numbers say so. For a Claude Code repo the numbers are exact. `get_usage` with `task_id` and `project_root` shows a task against its budget.
 
+## Evidence by tier
+
+`sdlc-orchestrator assessments --by-tier [--repo <path>] [--json]` groups finished tasks by the tier they ran on (small, medium, large). Per tier it shows tasks, finished tasks, the share that passed first time (no retry, no failed tests), retries, failed test runs and spend per finished task. Spend counts every dispatch of the tier's tasks, including those of tasks that did not finish. It also counts how many tasks a floor raised above the assessment's own suggestion.
+
+The reading line needs 5 finished tasks on both the small and the large tier. If the small tier's first-pass rate is 25 points or more below the large tier's, it says so. It only reports. Nothing changes by itself; you change the policy thresholds or the tier groups. The routing decision and its reasons are already stored on the task (`route_reasons`) and in the `tier` line of `assessment-log.jsonl`.
+
 ## Evals for skills and prompts
 
 `evals/cases/*.json` are fixed sample stories, one or more per skill that writes a document (`requirement-analysis`, `design-analysis`, `plan-creation`, `task-breakdown`, `code-review` (including a seeded risky dependency that the security pass must name), `triage-analysis`, `bug-reproduction`, `verification` and the knowledge skills; 25 cases in all). The two triage cases also check that the measured file count and precedent give the right heavy/light route, one where the ticket text sounds small and the repo is big, one the other way round. Each has a small fixture repo and **shape checks** on the document the skill produces: the template headings, numbered acceptance criteria, open questions in the `- **Q1.**` format the tooling reads, no design talk in a requirement, a Test Plan with at least two behaviours, "No split" answered exactly. `evals/golden/*.md` holds a known-good document for each case.
