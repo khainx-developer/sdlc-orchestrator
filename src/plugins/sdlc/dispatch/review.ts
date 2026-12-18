@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { planDriftBlock, type PlanDrift } from "./plan-drift.js";
 import { promisify } from "node:util";
 import { latestDispatch } from "../stores/dispatch-store.js";
 
@@ -112,7 +113,7 @@ export async function relatedFiles(root: string, branch: string, diff: BranchDif
   };
 }
 
-export function reviewInstructions(a: { context: string; branch: string; diff: BranchDiff; criteria?: string[]; related?: RelatedFiles; precheck?: string; dependencies?: string[]; testLevels?: string[] }): string {
+export function reviewInstructions(a: { context: string; branch: string; diff: BranchDiff; criteria?: string[]; related?: RelatedFiles; precheck?: string; dependencies?: string[]; testLevels?: string[]; drift?: PlanDrift }): string {
   const d = a.diff;
   const criteria = a.criteria ?? extractAcceptanceCriteria(a.context);
   const checklist = criteria.length
@@ -142,6 +143,7 @@ export function reviewInstructions(a: { context: string; branch: string; diff: B
     ...(a.testLevels?.length ? ["TEST LEVELS BY CRITERION (read from the plan's Test Plan; the repo has test_levels on). Under \"Plan compliance\" say for each criterion whether the level that covers it is enough for its risk: a changed API contract or an integration needs an [api] test, pure logic is fine with [unit], a critical user journey may need [e2e], and e2e is never owed for every story. A criterion with no test or only a weaker level than its risk needs is a finding (for example: no API test covers AC2). Check that the tests the plan lists exist in the diff.", ...a.testLevels.map((l) => `- ${l}`), ""] : []),
     ...(a.dependencies?.length ? [`NEW OR CHANGED DEPENDENCIES (${a.dependencies.length}). The diff adds or changes these in a manifest file. For each one say whether the change needs it, whether the version is pinned the way this repo pins others, and anything you know that makes it risky (abandoned, a licence the project cannot use, a name that looks like a typo of a popular package). Do not claim a vulnerability you did not find evidence for.`, ...a.dependencies.map((d) => `- ${d}`), ""] : []),
     ...relatedBlock,
+    ...(a.drift ? planDriftBlock(a.drift) : []),
     `FILES CHANGED (${d.files.length}):`,
     d.stat,
     "",

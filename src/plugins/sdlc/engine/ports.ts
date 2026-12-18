@@ -151,6 +151,7 @@ export interface ReviewStart {
   base_branch: string | null;
   context: string;
   tier?: "small" | "medium" | "large";
+  plan_files?: string[];
 }
 
 export interface AssessmentCheck {
