@@ -1,10 +1,11 @@
-import { executionEvents, groupOrder, summarizeUsage, findCommand, PLATFORMS, type FactoryClient, type ExecutionFilter, type ExecutionRequest, type UsageFilter, type WorkerInfo } from "../../../ai-factory-core/client.js";
+import { executionEvents, groupOrder, summarizeUsage, findCommand, PLATFORMS, type FactoryClient, type LeasingFactoryClient, type ExecutionSession, type ExecutionFilter, type ExecutionRequest, type UsageFilter, type WorkerInfo } from "../../../ai-factory-core/client.js";
 import type { ExecutionRecord } from "../../../ai-factory-core/execution/record.js";
+import { redactSecrets } from "../../../config/redact.js";
 import { loadConfig } from "../../../config/config.js";
 import { allDispatches, isRunning, type DispatchMeta } from "../stores/dispatch-store.js";
 import { toExecutionRecord, PLUGIN_ID } from "../stores/dispatch-record.js";
 import { usageEntries } from "../stores/usage.js";
-import { startAgentDispatch, getDispatch, cancelDispatch, type StartArgs } from "./runner.js";
+import { startAgentDispatch, getDispatch, cancelDispatch, type StartArgs, type SessionHooks } from "./runner.js";
 
 const POLL_MS = 2000;
 const MAX_WAIT_S = 55;
@@ -46,7 +47,27 @@ const matches = (m: DispatchMeta, f: ExecutionFilter): boolean => {
   return Object.entries(f.metadata ?? {}).every(([k, v]) => rec.metadata[k] === v);
 };
 
-export class DispatchFactoryClient implements FactoryClient {
+function hooksOf(session: ExecutionSession, root: string): SessionHooks {
+  return {
+    cwd: session.cwd ?? root,
+    prompt: (id) => session.prompt(id),
+    env: (meta) => session.env?.(meta.dispatch_id) ?? {},
+    prepare: async (_meta, ctl) => { await session.prepare?.(ctl); },
+    onFinish: async (meta, r) => {
+      const out = await session.onFinish?.(r);
+      if (out && out.error) meta.error ??= redactSecrets(out.error).text;
+    },
+  };
+}
+
+export class DispatchFactoryClient implements LeasingFactoryClient {
+  async lease(request: ExecutionRequest, session: ExecutionSession): Promise<ExecutionRecord> {
+    const prior = allDispatches().find((m) => m.idempotency_key === request.idempotencyKey);
+    if (prior) return toExecutionRecord(getDispatch(prior.dispatch_id));
+    if (request.requirements?.group) throw new Error("a lease names a platform and model, not a group");
+    return toExecutionRecord(await startAgentDispatch({ ...startArgsOf(request), session: hooksOf(session, request.workspace.root) }));
+  }
+
   async submit(request: ExecutionRequest): Promise<ExecutionRecord> {
     const prior = allDispatches().find((m) => m.idempotency_key === request.idempotencyKey);
     if (prior) return toExecutionRecord(getDispatch(prior.dispatch_id));

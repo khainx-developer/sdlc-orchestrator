@@ -236,6 +236,7 @@ Each decision has a record in [decisions/](decisions/README.md) that says why it
 | Models come only from the small, medium and large groups; no per-role model settings | [0017](decisions/0017-models-only-from-tier-groups.md) | A team needs a fixed model for one kind of work and a call-level override is too clumsy |
 | A review that asked for changes is a tier floor | [0018](decisions/0018-review-changes-requested-is-a-tier-floor.md) | Reviews on `large` often ask for changes again, or findings can be graded by severity |
 | A deploy is recorded and gated, not run | [0019](decisions/0019-deploy-is-recorded-and-gated-not-run.md) | A repo needs a CI system other than GitHub Actions, or an earlier environment should need approval |
+| A lease is a long execution, and Core is served over loopback HTTP | [0020](decisions/0020-lease-is-a-long-execution-and-core-is-served-over-loopback.md) | Verify moves onto the lease, a second plugin needs a tool server, or Core runs on another machine |
 | The review and verify sessions run on the task's last recorded tier | [0016](decisions/0016-review-and-verify-follow-the-task-tier.md) | Reviews on the small tier miss findings the large tier finds |
 | Every request is assessed and rewritten (user approves) before any dispatch; a pure router picks a named route (full, light, direct, answer) | [0015](decisions/0015-assess-then-route-each-request.md) | Most direct or answer routes end in a retry, or users reject most rewrites |
 

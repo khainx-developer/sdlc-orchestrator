@@ -48,6 +48,25 @@ export interface FactoryClient {
   subscribe(handler: (event: ExecutionEvent) => void): () => void;
 }
 
+export interface ExecutionControl {
+  clock: { pause(): void; resume(): void };
+  kill(reason: string): void;
+}
+
+export interface ExecutionSession {
+  cwd?: string;
+  prompt(executionId: string): string;
+  env?(executionId: string): Record<string, string>;
+  prepare?(control: ExecutionControl): Promise<void>;
+  onFinish?(result: { code: number | null; text: string }): Promise<{ error?: string } | void>;
+}
+
+export interface LeasingFactoryClient extends FactoryClient {
+  lease(request: ExecutionRequest, session: ExecutionSession): Promise<ExecutionRecord>;
+}
+
+export const canLease = (client: FactoryClient): client is LeasingFactoryClient => typeof (client as Partial<LeasingFactoryClient>).lease === "function";
+
 export { executionEvents } from "./events/bus.js";
 export type { EventBus, ExecutionEvent } from "./events/bus.js";
 export { executionUsage, summarizeUsage, estimateTokens, formatRow, assertWithinCostLimit } from "./usage/usage.js";
