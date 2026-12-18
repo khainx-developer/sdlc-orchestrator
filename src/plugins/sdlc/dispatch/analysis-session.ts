@@ -1,6 +1,7 @@
 import { loadConfig, modelFor } from "../../../config/config.js";
 import { analysisPrompt, loadSkill, bundledSkillsDir } from "./prompt.js";
-import { pickPlatform, sessionContext, memberPlan, modelSource, type PlannedMember } from "./context.js";
+import { skillTier } from "../../../shared/tier.js";
+import { pickPlatform, sessionContext, memberPlan, modelSource, taskTierChoice, type PlannedMember } from "./context.js";
 import { factoryClient } from "./factory-client.js";
 import type { StartArgs } from "./runner.js";
 
@@ -22,7 +23,7 @@ export async function startAnalysisSession(a: AnalysisSessionArgs) {
   const cfg = loadConfig();
   const skill = loadSkill(a.skill, cfg.skills_dir ?? bundledSkillsDir);
   const roots = a.additional_read_roots ?? [];
-  const plan = memberPlan({ ...a, tier: a.skill === "assessment-analysis" ? "small" : a.tier }, () => ({ platform: pickPlatform(a.platform), model: modelFor(a.project_root, a.model), source: modelSource(a.project_root, a.model) }));
+  const plan = memberPlan({ ...a, tier: a.tier ?? skillTier(a.skill, taskTierChoice(a.task_id)) }, () => ({ platform: pickPlatform(a.platform), model: modelFor(a.project_root, a.model), source: modelSource(a.project_root, a.model) }));
   const build = (mem: PlannedMember): StartArgs => {
     const ctx = sessionContext({ projectRoot: a.project_root, platformId: mem.platform, extraReadRoots: roots, withRepoInstructions: true });
     return {

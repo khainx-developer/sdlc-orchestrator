@@ -140,7 +140,7 @@ export class Engine {
     o.tier = staged;
     o.task_tier = choice.tier;
     o.role = role;
-    appendAssessmentRecord({ type: "tier", at: new Date().toISOString(), task_id: info.task_id, tier: choice.tier, reasons: staged.reasons, stage: role, stage_tier: staged.tier });
+    appendAssessmentRecord({ type: "tier", at: new Date().toISOString(), task_id: info.task_id, tier: choice.tier, reasons: staged.reasons, ...(choice.floored ? { floored: true as const } : {}), stage: role, stage_tier: staged.tier });
     return none;
   }
 

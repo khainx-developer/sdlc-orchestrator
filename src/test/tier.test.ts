@@ -45,7 +45,8 @@ const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
 const { createEngine } = await import("../plugins/sdlc/engine/wire.js");
 const { getDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
 const { dispatchesSince } = await import("../plugins/sdlc/stores/dispatch-store.js");
-const { chooseTier, stageTier } = await import("../shared/tier.js");
+const { chooseTier, stageTier, skillTier } = await import("../shared/tier.js");
+const { startAnalysisSession } = await import("../plugins/sdlc/dispatch/analysis-session.js");
 const { sessionRole } = await import("../plugins/sdlc/engine/session-role.js");
 const { assessmentRecords } = await import("../plugins/sdlc/stores/assessment-store.js");
 
@@ -205,4 +206,44 @@ test("with no tier group at all the stage runs on the default platform and the r
   const { step } = await firstStage(repo);
   assert.equal(step.outcome, "dispatched", step.detail);
   assert.equal(getDispatch(step.dispatch_id!).model ?? null, null);
+});
+
+test("skillTier follows the task tier and the stage offset, keeps a floored task on large, and gives a task-less skill a cheap default", () => {
+  const medium = { tier: "medium" as const, reasons: ["assessed"] };
+  assert.equal(skillTier("requirement-analysis", medium), "small");
+  assert.equal(skillTier("design-analysis", medium), "large");
+  assert.equal(skillTier("plan-creation", medium), "large");
+  assert.equal(skillTier("task-breakdown", medium), "large");
+  assert.equal(skillTier("bug-reproduction", medium), "large");
+  assert.equal(skillTier("something-else", medium), "medium");
+  assert.equal(skillTier("requirement-analysis", { tier: "large", reasons: ["breaking"], floored: true }), "large");
+  assert.equal(skillTier("assessment-analysis", { tier: "large", reasons: ["breaking"], floored: true }), "small");
+  assert.equal(skillTier("triage-analysis", null), "small");
+  assert.equal(skillTier("module-analysis", null), "medium");
+  assert.equal(skillTier("requirement-analysis", null), "large");
+});
+
+test("a stage session started by hand gets the same offset the engine applies, from the tier recorded for the task", async () => {
+  const repo = newRepo('{"difficulty":"medium","risk":"low","suggested_tier":"small"}');
+  const { t } = await firstStage(repo);
+  const run = async (skill: string) => getDispatch((await startAnalysisSession({ task_id: t.task_id, project_root: repo, skill, instructions: "x" })).dispatch_id).model;
+  assert.equal(await run("requirement-analysis"), "m-small");
+  assert.equal(await run("design-analysis"), "m-large");
+  assert.equal(await run("plan-creation"), "m-large");
+});
+
+test("a stage session started by hand for a floored task stays on large for every stage", async () => {
+  const repo = newRepo(SMALL);
+  const { t } = await firstStage(repo, { ...risky, breaking: true });
+  const run = async (skill: string) => getDispatch((await startAnalysisSession({ task_id: t.task_id, project_root: repo, skill, instructions: "x" })).dispatch_id).model;
+  assert.equal(await run("requirement-analysis"), "m-large");
+  assert.equal(await run("design-analysis"), "m-large");
+});
+
+test("a read-only scan with no task tier runs on a cheap group instead of the large one", async () => {
+  const repo = newRepo(SMALL);
+  const run = async (skill: string) => getDispatch((await startAnalysisSession({ task_id: "knowledge-scan", project_root: repo, skill, instructions: "x" })).dispatch_id).model;
+  assert.equal(await run("triage-analysis"), "m-small");
+  assert.equal(await run("module-analysis"), "m-medium");
+  assert.equal(await run("requirement-analysis"), "m-large");
 });

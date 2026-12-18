@@ -1,5 +1,6 @@
 import { rotatedOrder } from "../../../ai-factory-core/client.js";
-import { lastTier } from "../stores/assessment-store.js";
+import { lastTier, lastTierChoice } from "../stores/assessment-store.js";
+import type { TierChoice } from "../../../shared/tier.js";
 import { loadConfig, knowledgeInPrompts, repoInstructionsMax, projectConfig, tierGroup, type ModelTier, type GroupMember, type ResolvedGroup } from "../../../config/config.js";
 import { knowledgeIndex } from "../stores/knowledge-index.js";
 import { learningsText } from "../stores/learnings.js";
@@ -25,6 +26,10 @@ export function orderedMembers(group: ResolvedGroup): GroupMember[] {
 
 export function taskTier(task_id: string | undefined): ModelTier {
   return (task_id ? lastTier(task_id) : undefined) ?? "large";
+}
+
+export function taskTierChoice(task_id: string | undefined): TierChoice | null {
+  return (task_id ? lastTierChoice(task_id) : undefined) ?? null;
 }
 
 export function memberPlan(explicit: { task_id?: string; platform?: string | null; model?: string | null; tier?: ModelTier }, single: () => PlannedMember): PlannedMember[] {

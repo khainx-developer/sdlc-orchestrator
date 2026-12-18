@@ -10,7 +10,8 @@ import { loadConfig } from "../../../config/config.js";
 import { existingWorktree } from "./checkout.js";
 import type { StartArgs } from "./runner.js";
 import { factoryClient } from "./factory-client.js";
-import { pickPlatform, sessionContext, orderedMembers, taskTier, type PlannedMember } from "./context.js";
+import { pickPlatform, sessionContext, orderedMembers, taskTierChoice, type PlannedMember } from "./context.js";
+import { skillTier } from "../../../shared/tier.js";
 import { requireGitRepo } from "./target.js";
 
 export interface StartReviewArgs {
@@ -30,7 +31,7 @@ export interface StartReviewArgs {
 }
 
 export function reviewGroup(task_id: string, explicit: { platform?: string; model?: string; tier?: "small" | "medium" | "large" }) {
-  return explicit.platform || explicit.model ? undefined : tierGroup(explicit.tier ?? taskTier(task_id));
+  return explicit.platform || explicit.model ? undefined : tierGroup(explicit.tier ?? skillTier("code-review", taskTierChoice(task_id) ?? { tier: "large", reasons: [], floored: true }));
 }
 
 export async function startReview(a: StartReviewArgs) {

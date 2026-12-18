@@ -10,8 +10,10 @@ The assessment gives one tier for the task, and every session ran on it. The sta
 
 1. `chooseTier` still returns the task tier. The pure function `stageTier` in `src/shared/tier.ts` moves it by a fixed offset for the session's role and clamps it to `small`..`large`. The offsets are in `STAGE_OFFSETS`: `requirement` -1, `design` +1, `plan` +1, `bug-analysis` +1, `review` +1, `test-authoring` 0, `coding` 0.
 2. A task tier that comes from a floor stays `large` for every role. An offset never lowers a floored task.
-3. The engine applies the offset for each dispatch and for the review. The review gets the tier through `ReviewStart`; a review started by the `dispatch_review_task` tool still uses the task's last recorded tier.
-4. The `tier` record in `assessment-log.jsonl` keeps `tier` as the task tier and adds `stage` and `stage_tier`, so `assessments --by-tier` still groups by task tier.
+3. The engine applies the offset for each dispatch and for the review. The review gets the tier through `ReviewStart`.
+4. A session started by hand through `dispatch_analysis_task` or `dispatch_review_task` gets the same offset from the task's last recorded tier (`skillTier`, with the skill mapped to its role in `SKILL_ROLES`). The record keeps whether the task was floored, so a floored task stays `large` on that path too.
+5. A read-only session with no recorded task tier does not fall back to `large` when its skill has a cheap default: `triage-analysis` runs on `small`, and the knowledge skills (`module-analysis`, `conventions`, `domain-rules`, `decision-mining`, `claim-verification`, `edge-case-review`) on `medium`. Any other skill with no tier still runs on `large`.
+6. The `tier` record in `assessment-log.jsonl` keeps `tier` as the task tier and adds `stage` and `stage_tier`, so `assessments --by-tier` still groups by task tier.
 
 ## Why
 

@@ -27,12 +27,20 @@ const { memberPlan, taskTier } = await import("../plugins/sdlc/dispatch/context.
 const record = (task_id: string, tier: "small" | "medium" | "large") => appendAssessmentRecord({ type: "tier", at: new Date().toISOString(), task_id, tier, reasons: [] });
 const verifyModel = (task_id: string) => memberPlan({ task_id }, () => ({ platform: "fake", model: "single" }))[0].model;
 
-test("the review runs on the group of the task's last tier", () => {
+test("the review runs one tier above the task's last tier, and large stays large", () => {
   writeCfg({});
-  record("t-review", "medium");
+  record("t-review", "small");
   assert.equal(reviewGroup("t-review", {})?.name, "medium");
+  record("t-review", "medium");
+  assert.equal(reviewGroup("t-review", {})?.name, "large");
   record("t-review", "large");
   assert.equal(reviewGroup("t-review", {})?.name, "large");
+});
+
+test("a floored task reviews on large", () => {
+  writeCfg({});
+  appendAssessmentRecord({ type: "tier", at: new Date().toISOString(), task_id: "t-floor", tier: "large", reasons: ["breaking"], floored: true });
+  assert.equal(reviewGroup("t-floor", {})?.name, "large");
 });
 
 test("verify runs on the group of the task's last tier", () => {
