@@ -56,3 +56,15 @@ POST /api/tasks/:id/answers   { stage, version, answers: [{id, answer}], accept_
 ```
 
 The document is found through the database (task, stage, version), never from a path in the request. The two POST routes are the only writes. See [dashboard-design.md](dashboard-design.md).
+
+## Inside VS Code or Cursor
+
+The page works in an editor panel today, with no extension and no second server. Start the dashboard read-only, then open the printed address in the editor's built-in browser:
+
+```
+sdlc-orchestrator ui --read-only
+```
+
+In VS Code or Cursor run the command **Simple Browser: Show** and paste the `http://127.0.0.1:<port>/` address. The panel shows the same data as the browser, and read-only mode means it cannot approve or answer anything. The server sends no frame-blocking header and loads nothing from another site; a test pins both.
+
+A packaged extension with its own webview (a `.vsix`) is not built. It would add a second package with `@types/vscode` as a build dependency and a publish step, which [AGENTS.md](../AGENTS.md) says to approve first. Build it only if the Simple Browser route proves too clumsy.

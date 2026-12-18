@@ -328,3 +328,17 @@ test("the page script runs: every tab, a task page with approval and questions, 
     assert.deepEqual(alerts, []);
   });
 });
+
+test("the dashboard page can be shown inside an editor panel: no frame-blocking headers, and it loads nothing from another site", async () => {
+  await withServer(async (port) => {
+    const headers = await new Promise<Record<string, string | string[] | undefined>>((ok, fail) => {
+      request({ host: "127.0.0.1", port, path: "/" }, (res) => { res.resume(); res.on("end", () => ok(res.headers)); }).on("error", fail).end();
+    });
+    assert.equal(headers["x-frame-options"], undefined);
+    const csp = String(headers["content-security-policy"]);
+    assert.doesNotMatch(csp, /frame-ancestors/);
+    assert.match(csp, /default-src 'self'/);
+    const page = (await get(port, "/")).body;
+    assert.doesNotMatch(page, /(src|href)=["']https?:\/\//);
+  });
+});
