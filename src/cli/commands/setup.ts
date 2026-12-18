@@ -133,6 +133,20 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
   const dbOn = await p.confirm("Let the agent read your database structure (tables, columns, keys; never rows) through a database MCP server you run, so plans use real names? The server's login must be read-only; you approve every saved page.", featureState(root, "db_schema").on);
   if (dbOn !== featureState(root, "db_schema").on) feats.db_schema = dbOn;
   if (dbOn) log("  Add a database MCP server for SQL Server, Postgres or MySQL to your chat tool, with a read-only login. This tool never connects to the database.");
+  const depOn = await p.confirm("Record and gate deploys (the repo's own GitHub Actions pipeline does the deploy; you approve the last environment)? Needs the CI gate.", featureState(root, "deploy").on);
+  if (depOn !== featureState(root, "deploy").on) {
+    const wfile = depOn ? (await p.ask("The GitHub Actions workflow file the agent runs to deploy (e.g. deploy.yml)", own()?.deploy_workflow ?? "")).trim() : "";
+    if (depOn && !wfile) log("  No workflow given: deploy stays off. Set it later with config set deploy_workflow.");
+    else {
+      if (depOn) {
+        set("deploy_workflow", "deploy_workflow", own()?.deploy_workflow, wfile);
+        const envs = (await p.ask("Environments in order, comma separated (the last one needs your approval)", (own()?.deploy_environments ?? ["production"]).join(","))).split(",").map((s) => s.trim()).filter(Boolean);
+        if (envs.length) set("deploy_environments", "deploy_environments", own()?.deploy_environments, envs);
+        if (!(feats.ci_gate ?? featureState(root, "ci_gate").on)) { feats.ci_gate = true; log("  Deploy needs the CI gate, so it is turned on too."); }
+      }
+      feats.deploy = depOn;
+    }
+  }
   for (const [k, v] of Object.entries(feats)) changes.push({ label: `option ${k}`, from: featureState(root, k as any).on ? "on" : "off", to: v ? "on" : "off", apply: () => { setFeatures(root, { [k]: v }); } });
 
   log("\nStep 5 of 5: review");

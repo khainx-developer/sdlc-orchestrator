@@ -8,6 +8,7 @@ export interface ProcessStats {
   cycle_hours: { count: number; median: number | null; p90: number | null };
   review: { tasks: number; first_pass: number; rate: number | null; cycles_per_task: number | null };
   ci: { tasks: number; first_pass: number; rate: number | null; retries: number };
+  deploys: { tracked: number; first_pass: number; rate: number | null; hours_to_verified: { count: number; median: number | null } };
   retries_per_task: number | null;
 }
 
@@ -42,6 +43,12 @@ export function processStats(wf: Workflow, o: { projectRoot?: string; days?: num
   const rTotal = [...reviews.values()].reduce((n, r) => n + r.length, 0);
   const ciRows = byTask(wf.db.prepare("SELECT task_id, state FROM ci_cycles ORDER BY id").all() as any[]);
   const ciFirst = [...ciRows.values()].filter((r) => r[0].state === "passed").length;
+  const depRows = byTask(wf.db.prepare("SELECT task_id, environment, state, created_at, updated_at FROM deployments WHERE kind='deploy' ORDER BY id").all() as any[]);
+  const tracks = new Map<string, any[]>();
+  for (const [id, rows] of depRows) for (const r of rows) (tracks.get(`${id}/${r.environment}`) ?? tracks.set(`${id}/${r.environment}`, []).get(`${id}/${r.environment}`)!).push(r);
+  const settled = [...tracks.values()].filter((r) => r.some((x) => ["passed", "unverified", "failed"].includes(x.state)));
+  const depFirst = settled.filter((r) => r.find((x) => x.state !== "cancelled")?.state === "passed").length;
+  const toVerified = settled.flatMap((r) => { const ok = r.find((x) => x.state === "passed"); return ok ? [hours(r[0].created_at, ok.updated_at)] : []; }).sort((a, b) => a - b);
   const withRetries = tasks;
 
   return {
@@ -51,6 +58,7 @@ export function processStats(wf: Workflow, o: { projectRoot?: string; days?: num
     cycle_hours: { count: c.length, median: c.length ? round(pct(c, 0.5)) : null, p90: c.length ? round(pct(c, 0.9)) : null },
     review: { tasks: reviews.size, first_pass: rFirst, rate: rate(rFirst, reviews.size), cycles_per_task: reviews.size ? round(rTotal / reviews.size) : null },
     ci: { tasks: ciRows.size, first_pass: ciFirst, rate: rate(ciFirst, ciRows.size), retries: [...ciRows.values()].reduce((n, r) => n + Math.max(0, r.length - 1), 0) },
+    deploys: { tracked: settled.length, first_pass: depFirst, rate: rate(depFirst, settled.length), hours_to_verified: { count: toVerified.length, median: toVerified.length ? round(pct(toVerified, 0.5)) : null } },
     retries_per_task: withRetries.length ? round(tasks.reduce((n, t) => n + (t.retry_count ?? 0), 0) / withRetries.length) : null,
   };
 }
@@ -63,6 +71,7 @@ export function formatProcessStats(s: ProcessStats): string {
   if (s.stage_hours.length) { L.push("", "Time in each stage (hours):"); for (const x of s.stage_hours) L.push(`  ${x.stage.padEnd(16)} median ${String(x.median).padStart(6)}  p90 ${String(x.p90).padStart(6)}  (${x.stays} stay(s))`); }
   L.push("", `AI review passed the first time: ${p(s.review.rate)} (${s.review.first_pass} of ${s.review.tasks} task(s)); ${s.review.cycles_per_task ?? "-"} review(s) per task`);
   L.push(`CI passed the first time: ${p(s.ci.rate)} (${s.ci.first_pass} of ${s.ci.tasks} task(s)); ${s.ci.retries} re-run(s) after a first report`);
+  if (s.deploys.tracked) L.push(`Deploys verified the first time: ${p(s.deploys.rate)} (${s.deploys.first_pass} of ${s.deploys.tracked} environment(s)); deploy to verified: median ${s.deploys.hours_to_verified.median ?? "-"} h (${s.deploys.hours_to_verified.count})`);
   L.push(`Test retries per task: ${s.retries_per_task ?? "-"}`);
   L.push("", "Whether a human overruled an approving review: see `reviews stats`.");
   return L.join("\n");

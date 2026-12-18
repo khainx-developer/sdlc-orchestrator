@@ -179,3 +179,17 @@ test("a hotfix needs its reproduction and an approving review before a productio
   wf.db.prepare("INSERT INTO review_cycles (task_id,review_dispatch_id,verdict,findings,action,created_at) VALUES (?,?,?,?,?,?)").run(id, "r1", "approve", "f", "x", new Date().toISOString());
   assert.equal((wf.deploys.propose(id, "production", SHA) as any).state, "proposed");
 });
+
+test("process numbers count deploys verified the first time and the time to verified", async () => {
+  const { processStats, formatProcessStats } = await import("../plugins/sdlc/workflow/metrics.js");
+  const wf = fresh({ ...ON, deploy_environments: ["production"] });
+  assert.equal(processStats(wf).deploys.tracked, 0);
+  assert.doesNotMatch(formatProcessStats(processStats(wf)), /Deploys verified/);
+  const a = doneTask(wf), b = doneTask(wf);
+  assert.equal(runTo(wf, a, "production", SHA).state, "passed");
+  assert.equal(runTo(wf, b, "production", SHA2, "success", smoke("failure")).state, "failed");
+  assert.equal(runTo(wf, b, "production", SHA2).state, "passed");
+  const d = processStats(wf).deploys;
+  assert.deepEqual([d.tracked, d.first_pass, d.rate, d.hours_to_verified.count], [2, 1, 0.5, 2]);
+  assert.match(formatProcessStats(processStats(wf)), /Deploys verified the first time: 50% \(1 of 2 environment/);
+});

@@ -50,6 +50,7 @@ test("a full run asks plain questions, shows the plan, and writes everything onl
     "y", "y", "y",                     // ci gate, read from GitHub, save the names
     "y", "alice,bob",                  // pr feedback, authors
     "n",                               // database structure
+    "n",                               // deploy
     "y",                               // apply
     "skip",                            // do not install the agent
   ]);
@@ -77,7 +78,7 @@ test("a full run asks plain questions, shows the plan, and writes everything onl
 test("saying no at the confirmation writes nothing, not even the repo registration", async () => {
   resetConfig();
   const r = repo();
-  const s = scripted(["n", "", "y", "", "", "", "", "n", "n", "n", "n"]);
+  const s = scripted(["n", "", "y", "", "", "", "", "n", "n", "n", "n", "n"]);
   const before = readFileSync(cfgFile, "utf8");
   const res = await setup(["--repo", r], { prompt: s.prompt, log: () => {} });
   assert.equal(res.cancelled, true);
@@ -89,13 +90,13 @@ test("answers that match what is already set give no changes, and a missing gh f
   resetConfig();
   const r = repo();
   const missing = async () => ({ ok: false, stdout: "", stderr: "the GitHub CLI (gh) is not installed or not on PATH", missing: true });
-  const s = scripted(["n", "", "y", "n", "warn", "n", "", "y", "y", "build, test", "n", "n", "y", "skip"]);
+  const s = scripted(["n", "", "y", "n", "warn", "n", "", "y", "y", "build, test", "n", "n", "n", "y", "skip"]);
   const l = logs();
   await setup(["--repo", r], { prompt: s.prompt, gh: missing, log: l.log });
   assert.deepEqual(ciRequiredChecks(r), ["build", "test"]);
   assert.match(l.out.join("\n"), /GitHub CLI \(gh\) is not installed/);
   assert.equal(featureState(r, "pr_feedback").on, false);
-  const s2 = scripted(["n", "", "", "n", "warn", "n", "", "y", "n", "", "n", "n", "skip"]);
+  const s2 = scripted(["n", "", "", "n", "warn", "n", "", "y", "n", "", "n", "n", "n", "skip"]);
   const l2 = logs();
   const res = await setup(["--repo", r], { prompt: s2.prompt, gh: missing, log: l2.log });
   assert.match(l2.out.join("\n"), /Nothing to change/);
@@ -115,7 +116,7 @@ test("the wizard can run the installer for a chosen chat tool, after a confirmat
   resetConfig();
   const r = repo();
   let ran: string[] = [];
-  const s = scripted(["n", "", "y", "", "", "", "", "n", "n", "n", "y", "cursor", "y"]);
+  const s = scripted(["n", "", "y", "", "", "", "", "n", "n", "n", "n", "y", "cursor", "y"]);
   await setup(["--repo", r], { prompt: s.prompt, log: () => {}, runInstall: (a) => { ran = a; return 0; } });
   assert.equal(s.left(), 0);
   assert.deepEqual(ran, ["--target", "cursor", "--repo", r]);
@@ -125,7 +126,7 @@ test("the wizard stores a static analysis command and names the detected depende
   resetConfig();
   const r = repo();
   writeFileSync(join(r, "package-lock.json"), "{}");
-  const s = scripted(["n", "", "y", "", "", "", "semgrep --config auto --error", "n", "n", "n", "y", "skip"]);
+  const s = scripted(["n", "", "y", "", "", "", "semgrep --config auto --error", "n", "n", "n", "n", "y", "skip"]);
   const l = logs();
   await setup(["--repo", r], { prompt: s.prompt, log: l.log });
   assert.equal(s.left(), 0);
@@ -140,7 +141,7 @@ test("a new setup offers the small, medium and large model groups for the platfo
     "y",                                                   // set up the model tiers
     "", "", "",                                            // small, medium, large: take the suggestion
     "",                                                    // ticket source: keep
-    "y", "", "", "", "", "n", "n", "n", "y", "skip",       // test command, checks, ci, pr feedback, db, apply, no install
+    "y", "", "", "", "", "n", "n", "n", "n", "y", "skip",       // test command, checks, ci, pr feedback, db, apply, no install
   ]);
   const l = logs();
   await setup(["--repo", r], { prompt: s.prompt, log: l.log, detect: (id) => id === "claude" || id === "cursor" });
@@ -162,7 +163,7 @@ test("default model groups: only the platforms found are suggested, a bad answer
     "nope:x", "claude:claude-haiku-5-5",                   // small: unknown platform, then fixed
     "none", "",                                            // medium skipped; large: the suggestion (claude only)
     "",                                                    // ticket source: keep
-    "y", "", "", "", "", "n", "n", "n", "y", "skip",
+    "y", "", "", "", "", "n", "n", "n", "n", "y", "skip",
   ]);
   const l = logs();
   await setup(["--repo", r], { prompt: s.prompt, log: l.log, detect: (id) => id === "claude" });
@@ -173,15 +174,39 @@ test("default model groups: only the platforms found are suggested, a bad answer
   assert.match(l.out.join("\n"), /unknown platform 'nope'/);
 
   resetConfig();
-  const s2 = scripted(["n", "", "y", "", "", "", "", "n", "n", "n", "n"]);
+  const s2 = scripted(["n", "", "y", "", "", "", "", "n", "n", "n", "n", "n"]);
   await setup(["--repo", repo()], { prompt: s2.prompt, log: () => {}, detect: () => { throw new Error("nothing is detected when the user declines"); } });
   assert.equal(loadConfig().model_groups, undefined);
 });
 
 test("a machine that already has model groups or global roles is not asked about defaults again", async () => {
   writeFileSync(cfgFile, JSON.stringify({ default_platform: "claude", model_groups: { small: [{ platform: "claude", model: "m" }] }, projects: {} }));
-  const s = scripted(["", "y", "", "", "", "", "n", "n", "n", "n"]);
+  const s = scripted(["", "y", "", "", "", "", "n", "n", "n", "n", "n"]);
   const l = logs();
   await setup(["--repo", repo()], { prompt: s.prompt, log: l.log });
   assert.ok(!s.asked.some((q) => /default model groups/.test(q)));
+});
+
+test("turning deploy on asks for the workflow and environments, turns the CI gate on first, and writes nothing until confirmed", async () => {
+  resetConfig();
+  const r = repo();
+  const s = scripted([
+    "n", "github", "y", "n", "warn", "n", "",
+    "n",
+    "n",
+    "n",
+    "y", "deploy.yml", "staging, production",
+    "y",
+    "skip",
+  ]);
+  const l = logs();
+  const res = await setup(["--repo", r], { prompt: s.prompt, gh: okGh([]), log: l.log });
+  assert.equal(res.cancelled, false);
+  assert.equal(s.left(), 0);
+  const p = projectConfig(r)!;
+  assert.equal(p.deploy_workflow, "deploy.yml");
+  assert.deepEqual(p.deploy_environments, ["staging", "production"]);
+  assert.equal(featureState(r, "ci_gate").on, true);
+  assert.equal(featureState(r, "deploy").on, true);
+  assert.match(l.out.join("\n"), /Deploy needs the CI gate, so it is turned on too/);
 });
