@@ -327,6 +327,7 @@ Step by step, including where a new rule, tool or option goes: [docs/workflow.md
 | [docs/dashboard.md](docs/dashboard.md) | The local dashboard: inbox, tasks, documents, cost, approvals |
 | [docs/hooks.md](docs/hooks.md), [docs/autonomous-mode.md](docs/autonomous-mode.md) | Your own commands at workflow events; unattended runs |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | Symptoms and fixes |
+| [docs/implementation-notes.md](docs/implementation-notes.md) | Why some code does what it does (the source has no comments) |
 | **Safety and cost** | |
 | [docs/security.md](docs/security.md) | Redaction, worker limits, browser verification |
 | [docs/cost-and-evals.md](docs/cost-and-evals.md) | Token use, budgets, skill evals |
