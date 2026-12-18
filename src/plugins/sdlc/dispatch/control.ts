@@ -6,7 +6,7 @@ import { redactSecrets } from "../../../config/redact.js";
 import { localRuntime, killTree, checkProcess, executionEvents } from "../../../ai-factory-core/client.js";
 
 import { running, waiting } from "./live-dispatches.js";
-import { attempt } from "../../../shared/attempt.js";
+import { attempt, attemptOr } from "../../../shared/attempt.js";
 
 const save = writeDispatchRecord;
 
@@ -71,7 +71,7 @@ export function getDispatch(requested: string): DispatchMeta {
 
 function overlayVerify(m: DispatchMeta, id: string) {
   let state = null;
-  state = attempt(() => readVerifyState(id)) ?? state;
+  state = attemptOr(() => readVerifyState(id), state);
   const expired = expiredDeadline(m, state, Date.now());
   if (expired) {
     const live = running.get(id);

@@ -17,7 +17,7 @@ import { changedFiles, git, startAgentDispatch, stopStartCommand, type SessionCo
 import { requireGitRepo } from "./target.js";
 import { sleep, sha256 } from "./verify-handover.js";
 import { checkVerification } from "../stores/verification-doc.js";
-import { attempt } from "../../../shared/attempt.js";
+import { attempt, attemptOr } from "../../../shared/attempt.js";
 
 export interface VerifyReader {
   verifyContext(task_id: string): { criteria: string[]; requirement_version: number; autonomous: boolean };
@@ -207,7 +207,7 @@ export async function startVerify(a: StartVerifyArgs) {
         stopAll();
       }
       let state: VerifyState | null = null;
-      state = attempt(() => readVerifyState(id)) ?? state;
+      state = attemptOr(() => readVerifyState(id), state);
       const open = state ? openHandover(state) : null;
       if (open) {
         attempt(() => updateVerifyState(id, (s) => { const o = openHandover(s); if (o) o.outcome = "cancelled"; }));
@@ -219,7 +219,7 @@ export async function startVerify(a: StartVerifyArgs) {
         if (check.ok) meta.artifact = check.rebuilt;
         else meta.error = redactSecrets(`verification document invalid: ${check.problems.join("; ")}`).text;
       }
-      state = attempt(() => readVerifyState(id)) ?? state;
+      state = attemptOr(() => readVerifyState(id), state);
       const waited = waitedMs(state, meta.finished_at ?? new Date().toISOString());
       meta.waited_ms = waited;
       meta.duration_ms = Math.max(0, (meta.duration_ms ?? 0) - waited);

@@ -13,6 +13,7 @@ export class RemoteFactoryClient implements FactoryClient {
     return new Promise<T>((ok, fail) => {
       const req = request(url, { method: "POST", headers: { authorization: `Bearer ${this.token}`, "content-type": "application/json" } }, (res) => {
         let text = "";
+        res.setEncoding("utf8");
         res.on("data", (c) => (text += c));
         res.on("end", () => {
           let body: { ok?: boolean; result?: T; error?: string };

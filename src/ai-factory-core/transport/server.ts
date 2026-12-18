@@ -29,7 +29,7 @@ function readBody(req: IncomingMessage, max: number): Promise<string> {
     const parts: Buffer[] = [];
     req.on("data", (c: Buffer) => {
       size += c.length;
-      if (size > max) { fail(Object.assign(new Error("body too large"), { status: 413 })); req.destroy(); return; }
+      if (size > max) { fail(Object.assign(new Error("body too large"), { status: 413 })); req.pause(); return; }
       parts.push(c);
     });
     req.on("end", () => ok(Buffer.concat(parts).toString("utf8")));
@@ -48,6 +48,7 @@ async function call(client: FactoryClient, req: IncomingMessage, res: ServerResp
   let parsed: { method?: unknown; args?: unknown };
   try { parsed = JSON.parse(await readBody(req, max)); } catch (e) {
     const status = (e as { status?: number }).status ?? 400;
+    if (status === 413) { res.on("finish", () => req.destroy()); res.setHeader("connection", "close"); }
     return send(res, status, { ok: false, error: status === 413 ? "body too large" : "the body is not valid JSON" });
   }
   const method = parsed.method;

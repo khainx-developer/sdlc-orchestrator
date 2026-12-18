@@ -82,8 +82,19 @@ test("the server listens on the loopback address only and refuses a body that is
   try {
     assert.equal(srv.host, "127.0.0.1");
     const auth = { authorization: `Bearer ${srv.token}`, "content-type": "application/json" };
-    const big = await post(srv.port, "/call", auth, JSON.stringify({ method: "list", args: [{ pad: "x".repeat(500) }] })).catch(() => ({ status: 413, text: "" }));
+    const big = await post(srv.port, "/call", auth, JSON.stringify({ method: "list", args: [{ pad: "x".repeat(500) }] }));
     assert.equal(big.status, 413);
+  } finally { await srv.close(); }
+});
+
+test("a large answer with multi-byte text arrives intact", async () => {
+  const text = "Xin chào thế giới 🙂 ".repeat(20000);
+  const { client } = fakeClient();
+  client.get = async (id) => rec(id, { output: text });
+  const srv = await serveFactoryClient(client);
+  try {
+    const remote = new RemoteFactoryClient(`http://127.0.0.1:${srv.port}`, srv.token);
+    assert.equal((await remote.get("e1")).output, text);
   } finally { await srv.close(); }
 });
 
