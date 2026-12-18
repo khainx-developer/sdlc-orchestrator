@@ -150,6 +150,7 @@ export interface ReviewStart {
   branch: string;
   base_branch: string | null;
   context: string;
+  tier?: "small" | "medium" | "large";
 }
 
 export interface AssessmentCheck {

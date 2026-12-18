@@ -24,10 +24,11 @@ export interface StartReviewArgs {
   platform?: string;
   override_budget?: boolean;
   model?: string;
+  tier?: "small" | "medium" | "large";
 }
 
-export function reviewGroup(task_id: string, explicit: { platform?: string; model?: string }) {
-  return explicit.platform || explicit.model ? undefined : tierGroup(taskTier(task_id));
+export function reviewGroup(task_id: string, explicit: { platform?: string; model?: string; tier?: "small" | "medium" | "large" }) {
+  return explicit.platform || explicit.model ? undefined : tierGroup(explicit.tier ?? taskTier(task_id));
 }
 
 export async function startReview(a: StartReviewArgs) {

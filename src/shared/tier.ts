@@ -23,6 +23,25 @@ export interface TierInput {
 export interface TierChoice {
   tier: Tier;
   reasons: string[];
+  floored?: true;
+}
+
+export const STAGE_OFFSETS: Record<string, number> = {
+  requirement: -1,
+  design: 1,
+  plan: 1,
+  "bug-analysis": 1,
+  "test-authoring": 0,
+  coding: 0,
+  review: 1,
+};
+
+export function stageTier(choice: TierChoice, role: string): TierChoice {
+  const offset = choice.floored ? 0 : STAGE_OFFSETS[role] ?? 0;
+  const at = Math.min(ORDER.length - 1, Math.max(0, ORDER.indexOf(choice.tier) + offset));
+  const tier = ORDER[at];
+  if (tier === choice.tier) return choice;
+  return { tier, reasons: [...choice.reasons, `the ${role} stage runs one tier ${offset > 0 ? "above" : "below"} the task tier ${choice.tier}`] };
 }
 
 const MISSING: Record<Exclude<AssessmentState, "assessed">, string> = {
@@ -52,7 +71,7 @@ export function assessedTier(a: Assessment): Tier {
 
 export function chooseTier(i: TierInput): TierChoice {
   const floors = tierFloors(i);
-  if (floors.length) return { tier: "large", reasons: floors };
+  if (floors.length) return { tier: "large", reasons: floors, floored: true };
   const a = i.assessment!;
   const tier = maxTier(assessedTier(a), i.route_tier);
   const seen = `assessed ${a.difficulty} difficulty and ${a.risk} risk, suggested ${a.suggested_tier}`;

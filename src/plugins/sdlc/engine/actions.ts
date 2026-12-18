@@ -101,7 +101,7 @@ export class Actions {
     const { info } = o;
     const doc = (s: string): PriorDocument | null => (o.docs[s] ? { stage: s, version: o.docs[s].version, content: o.docs[s].content } : null);
     try {
-      const r = await this.dx.startReview({ task_id: info.task_id, project_root: info.project_root, branch: info.branch!, base_branch: info.base_branch, context: reviewContext(doc("requirement"), doc("plan")) });
+      const r = await this.dx.startReview({ task_id: info.task_id, project_root: info.project_root, branch: info.branch!, base_branch: info.base_branch, context: reviewContext(doc("requirement"), doc("plan")), tier: o.tier?.tier });
       if (!r.started) return { outcome: "blocked" as const, detail: r.report };
     return { outcome: "dispatched" as const, detail: `started the independent AI review on ${r.platform}`, dispatch_id: r.dispatch_id };
     } catch (e: any) {

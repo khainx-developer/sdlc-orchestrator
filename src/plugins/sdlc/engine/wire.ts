@@ -144,7 +144,7 @@ function dispatchPortFor(wf: Workflow): DispatchPort {
     return hits[0] ? viewOf(getDispatch(hits[0].dispatch_id)) : null;
   },
   async startReview(a) {
-    const r = await startReview({ task_id: a.task_id, project_root: a.project_root, branch: a.branch, base_branch: a.base_branch ?? undefined, context: a.context });
+    const r = await startReview({ task_id: a.task_id, project_root: a.project_root, branch: a.branch, base_branch: a.base_branch ?? undefined, context: a.context, tier: a.tier });
     if (r.status === "precheck_failed") return { started: false, report: `${(r as { report: string }).report}\n${(r as { next: string }).next}` };
     return { started: true, dispatch_id: (r as { dispatch_id: string }).dispatch_id, platform: (r as { platform: string }).platform, report: "" };
   },
