@@ -25,6 +25,7 @@ export type AssessmentRecord =
   | { type: "result"; at: string; task_id: string; assessment_id: string; dispatch_id: string | null; status: AssessmentStatus; route?: "full"; assessment?: Assessment; original?: OriginalRequest; request?: AssessedRequest; raw?: string; error?: string; prompt_addendum?: string }
   | { type: "decision"; at: string; task_id: string; assessment_id: string; decision: "approved" | "rejected"; by: string; edited: boolean; request?: AssessedRequest }
   | { type: "tier"; at: string; task_id: string; tier: "small" | "medium" | "large"; reasons: string[]; stage?: string; stage_tier?: "small" | "medium" | "large" }
+  | { type: "stage_session"; at: string; task_id: string; dispatch_id: string; role: string; task_tier: "small" | "medium" | "large"; stage_tier: "small" | "medium" | "large" }
   | { type: "session"; at: string; task_id: string; dispatch_id: string; stage: string; addendum: boolean }
   | { type: "outcome"; at: string; task_id: string; stage: string; retry_count: number; test_failures: number; files_changed: number };
 

@@ -121,6 +121,9 @@ test("with tier routing on, a medium assessment runs the requirement stage one t
   assert.equal(rec.tier, "medium");
   assert.equal(rec.stage, "requirement");
   assert.equal(rec.stage_tier, "small");
+  const note = assessmentRecords(t.task_id).find((r) => r.type === "stage_session");
+  assert.ok(note && note.type === "stage_session");
+  assert.deepEqual([note.role, note.task_tier, note.stage_tier, note.dispatch_id], ["requirement", "medium", "small", step.dispatch_id]);
 });
 
 test("with tier routing on, a large assessment runs the requirement stage on the medium group", async () => {
