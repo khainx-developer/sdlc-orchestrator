@@ -7,7 +7,8 @@ import { Settler } from "./settle.js";
 import { Actions } from "./actions.js";
 import { MAX_WAIT_SECONDS, RUNNING, TAIL, type Outcome, type StepResult, type StepOptions, type Observation } from "./engine-types.js";
 export type { Outcome, StepResult, StepOptions } from "./engine-types.js";
-import { chooseTier } from "../../../shared/tier.js";
+import { chooseTier, stageTier } from "../../../shared/tier.js";
+import { sessionRole } from "./session-role.js";
 
 export class Engine {
   private settler: Settler;
@@ -131,11 +132,15 @@ export class Engine {
       const r = this.wf.routeTask(info.task_id, { status: a.status, assessment: a.assessment });
       if (r) return { waiting: null, rerouted: true };
     }
-    if (action.kind !== "dispatch") return none;
+    if (action.kind !== "dispatch" && action.kind !== "start_review") return none;
     const routeTier = this.wf.routing(info.project_root) !== "triage" ? o.pipeline.route_tier ?? undefined : undefined;
     const choice = chooseTier({ status: a.status, assessment: a.assessment, breaking: info.flags.breaking, reversible: info.flags.reversible, retried_after_test_failure: info.retry_count > 0, review_changes_requested: this.wf.reviewRetries(info.task_id) > 0, route_tier: routeTier, rewrite: a.rewrite.status });
-    o.tier = choice;
-    appendAssessmentRecord({ type: "tier", at: new Date().toISOString(), task_id: info.task_id, tier: choice.tier, reasons: choice.reasons });
+    const role = sessionRole(action);
+    const staged = stageTier(choice, role);
+    o.tier = staged;
+    o.task_tier = choice.tier;
+    o.role = role;
+    appendAssessmentRecord({ type: "tier", at: new Date().toISOString(), task_id: info.task_id, tier: choice.tier, reasons: staged.reasons, ...(choice.floored ? { floored: true as const } : {}), stage: role, stage_tier: staged.tier });
     return none;
   }
 

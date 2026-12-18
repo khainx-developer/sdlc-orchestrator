@@ -39,7 +39,7 @@ export function registerTaskTools(server: McpServer): void {
   );
   server.tool(
     "handle_review_result",
-    "Call when an AI review dispatch (dispatch_review_task) of a task in 'review' has completed. If the verdict is changes-requested and fewer than policy.review_retry_limit automatic fixes were used, the task goes back to implementation and `coding_instructions` holds the findings: start dispatch_coding_task with them, run_tests, then review again. At the limit the task is parked (autonomous run) or flagged needs_attention, with the findings of every review in `review_history`: show them to the human. An approve verdict, a failed reviewer session or a review without a verdict changes nothing.",
+    "Call when an AI review dispatch (dispatch_review_task) of a task in 'review' has completed. If the verdict is changes-requested and the findings are not all graded minor (a finding with no grade counts as serious; a hotfix always counts), and fewer than policy.review_retry_limit automatic fixes were used, the task goes back to implementation and `coding_instructions` holds the findings: start dispatch_coding_task with them, run_tests, then review again. At the limit the task is parked (autonomous run) or flagged needs_attention, with the findings of every review in `review_history`: show them to the human. An approve verdict, a failed reviewer session or a review without a verdict changes nothing.",
     { task_id: tid, review_dispatch_id: z.string() },
     (a) => run(() => wf.handleReviewResult(a.task_id, a.review_dispatch_id))
   );
@@ -49,12 +49,6 @@ export function registerTaskTools(server: McpServer): void {
     { task_id: tid, pr_number: z.number().int().positive(), head_sha: z.string().optional(),
       checks: z.array(z.object({ name: z.string(), state: z.string(), required: z.boolean().optional(), url: z.string().optional(), output: z.string().optional() })) },
     (a) => run(() => wf.handleCiResult(a.task_id, a))
-  );
-  server.tool(
-    "waive_ci_gate",
-    "Only when ci_gate is on, and only when the human says so in this chat (a flaky check, a repo with no CI). Needs their reason; it is logged. Lets a task in 'review' go to done without a passing CI result. Refused in an autonomous run.",
-    { task_id: tid, reason: z.string() },
-    (a) => run(() => wf.waiveCiGate(a.task_id, a.reason))
   );
   server.tool("update_linked_refs", "Merge external refs (jira_key, github_issue, pr_number, ...).", { task_id: tid, linked_refs_patch: z.record(z.string(), z.any()) }, (a) => run(() => wf.updateLinkedRefs(a.task_id, a.linked_refs_patch)));
   server.tool(

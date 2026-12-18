@@ -31,6 +31,8 @@ export interface Observation {
   pipeline: PipelineInfo;
   docs: Record<string, ArtifactInfo>;
   tier?: TierChoice;
+  task_tier?: TierChoice["tier"];
+  role?: string;
 }
 
 export const MAX_WAIT_SECONDS = 55;

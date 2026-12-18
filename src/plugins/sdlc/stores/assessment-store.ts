@@ -24,7 +24,8 @@ export type AssessmentRecord =
   | { type: "started"; at: string; task_id: string; project_root: string; dispatch_id: string }
   | { type: "result"; at: string; task_id: string; assessment_id: string; dispatch_id: string | null; status: AssessmentStatus; route?: "full"; assessment?: Assessment; original?: OriginalRequest; request?: AssessedRequest; raw?: string; error?: string; prompt_addendum?: string }
   | { type: "decision"; at: string; task_id: string; assessment_id: string; decision: "approved" | "rejected"; by: string; edited: boolean; request?: AssessedRequest }
-  | { type: "tier"; at: string; task_id: string; tier: "small" | "medium" | "large"; reasons: string[] }
+  | { type: "tier"; at: string; task_id: string; tier: "small" | "medium" | "large"; reasons: string[]; floored?: true; stage?: string; stage_tier?: "small" | "medium" | "large" }
+  | { type: "stage_session"; at: string; task_id: string; dispatch_id: string; role: string; task_tier: "small" | "medium" | "large"; stage_tier: "small" | "medium" | "large" }
   | { type: "session"; at: string; task_id: string; dispatch_id: string; stage: string; addendum: boolean }
   | { type: "outcome"; at: string; task_id: string; stage: string; retry_count: number; test_failures: number; files_changed: number };
 
@@ -105,6 +106,11 @@ export function taskAssessment(task_id: string): TaskAssessment {
 export function lastTier(task_id: string): "small" | "medium" | "large" | undefined {
   const t = assessmentRecords(task_id).filter((r) => r.type === "tier").at(-1);
   return t && t.type === "tier" ? t.tier : undefined;
+}
+
+export function lastTierChoice(task_id: string): { tier: "small" | "medium" | "large"; reasons: string[]; floored?: true } | undefined {
+  const t = assessmentRecords(task_id).filter((r) => r.type === "tier").at(-1);
+  return t && t.type === "tier" ? { tier: t.tier, reasons: t.reasons, ...(t.floored ? { floored: true as const } : {}) } : undefined;
 }
 
 export function approvedRequest(task_id: string): AssessedRequest | null {

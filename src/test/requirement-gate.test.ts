@@ -89,3 +89,14 @@ test("a task with no requirement document, or one that never enters the requirem
   assert.equal(light.stage, "implementation");
   assert.equal(wf.transition(light.task_id, "test", "coded").stage, "test");
 });
+
+test("waive_gate routes to the gate it names and refuses a gate it does not know", () => {
+  const wf = new Workflow();
+  const id = task(wf);
+  wf.recordArtifact(id, "requirement", doc(["it is easy"]));
+  const r: any = wf.waiveGate(id, "requirement", "The human accepted the vague wording for now");
+  assert.equal(r.gate.state, "waived");
+  assert.throws(() => wf.waiveGate(id, "requirement", "short"), /nothing to waive|reason/);
+  assert.throws(() => wf.waiveGate(id, "ci", "a reason that is long enough"), /ci_gate|feature|off/i);
+  assert.throws(() => wf.waiveGate(id, "deploy" as never, "a reason that is long enough"), /unknown gate 'deploy'/);
+});

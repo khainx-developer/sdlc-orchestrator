@@ -4,6 +4,7 @@ import type { DispatchPort, WorkflowPort } from "./ports.js";
 
 import { tierNote, type Observation } from "./engine-types.js";
 import { appendAssessmentRecord } from "../stores/assessment-store.js";
+import { noteStageSession } from "./session-note.js";
 
 function noteSession(task_id: string, dispatch_id: string, stage: string, addendum: string | null): void {
   appendAssessmentRecord({ type: "session", at: new Date().toISOString(), task_id, dispatch_id, stage, addendum: !!addendum });
@@ -37,6 +38,7 @@ export class Actions {
       throw e;
     }
     noteSession(info.task_id, started.dispatch_id, action.stage, info.addendum);
+    noteStageSession(o, started.dispatch_id);
     return { outcome: "dispatched" as const, detail: `started ${action.skill} on ${started.platform} (${action.why})${tierNote(o)}`, dispatch_id: started.dispatch_id };
   }
 
@@ -65,6 +67,7 @@ export class Actions {
     }
     const overlaps = this.wf.overlaps(info.task_id, target).map((x) => `${x.task_id} also touches ${x.files.join(", ")} (${x.same_base ? "same base branch" : "a different base branch: the stories only meet if both are merged into one branch later"})`);
     noteSession(info.task_id, started.dispatch_id, action.stage, info.addendum);
+    noteStageSession(o, started.dispatch_id);
     return { outcome: "dispatched" as const, detail: `started a coding session on ${started.platform}, branch ${info.branch} (${action.why})${tierNote(o)}`, dispatch_id: started.dispatch_id, warnings: overlaps };
   }
 
@@ -94,6 +97,7 @@ export class Actions {
       throw e;
     }
     noteSession(info.task_id, started.dispatch_id, action.stage, info.addendum);
+    noteStageSession(o, started.dispatch_id);
     return { outcome: "dispatched" as const, detail: `started the test-writing session on ${started.platform}, branch ${info.branch} (${action.why})${tierNote(o)}`, dispatch_id: started.dispatch_id };
   }
 
@@ -101,8 +105,9 @@ export class Actions {
     const { info } = o;
     const doc = (s: string): PriorDocument | null => (o.docs[s] ? { stage: s, version: o.docs[s].version, content: o.docs[s].content } : null);
     try {
-      const r = await this.dx.startReview({ task_id: info.task_id, project_root: info.project_root, branch: info.branch!, base_branch: info.base_branch, context: reviewContext(doc("requirement"), doc("plan")) });
+      const r = await this.dx.startReview({ task_id: info.task_id, project_root: info.project_root, branch: info.branch!, base_branch: info.base_branch, context: reviewContext(doc("requirement"), doc("plan")), tier: o.tier?.tier, plan_files: doc("plan") ? planScope(doc("plan")!.content) : undefined });
       if (!r.started) return { outcome: "blocked" as const, detail: r.report };
+      noteStageSession(o, r.dispatch_id!);
     return { outcome: "dispatched" as const, detail: `started the independent AI review on ${r.platform}`, dispatch_id: r.dispatch_id };
     } catch (e: any) {
       return { outcome: "blocked" as const, detail: `the review was refused: ${String(e?.message ?? e)}` };

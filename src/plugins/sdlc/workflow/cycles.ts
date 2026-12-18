@@ -3,6 +3,7 @@ import { ciRequiredChecks } from "../../../config/config.js";
 import { evaluateChecks, ciFailureInstructions, redactCi, type CiCheckInput, type CiState } from "./ci-gate.js";
 import { parseVerdict } from "../stores/review-outcomes.js";
 import { readDispatchMeta } from "../stores/dispatch-store.js";
+import { gradeFindings, gradeText, isMinorOnly, isSerious } from "./review-findings.js";
 import { WorkflowError } from "../../../shared/errors.js";
 import type { Workflow } from "./service.js";
 
@@ -38,9 +39,16 @@ export class Cycles {
     const findings = extractFindings(doc ?? "");
     const record = (action: string) =>
       this.wf.db.prepare("INSERT INTO review_cycles (task_id,review_dispatch_id,verdict,findings,action,created_at) VALUES (?,?,?,?,?,?)").run(task_id, review_dispatch_id, verdict, findings, action, now());
+    const grades = gradeFindings(findings);
     if (verdict === "approve") {
       record("clean");
-      return { action: "clean" as const, task: this.wf.getTask(task_id), message: "The review approved the change. Show it to the human; they say when it is done." };
+      const note = isSerious(grades) ? ` The verdict says approve but the findings list ${gradeText(grades)}: read them before you offer done.` : "";
+      return { action: "clean" as const, task: this.wf.getTask(task_id), grades, message: `The review approved the change.${note} Show it to the human; they say when it is done.` };
+    }
+    const hotfix = t.kind === "bug" && !!this.wf.bugs.view(task_id)?.hotfix;
+    if (isMinorOnly(grades) && !hotfix) {
+      record("clean");
+      return { action: "clean" as const, task: this.wf.getTask(task_id), grades, message: `The review asked for changes, but every finding is minor (${gradeText(grades)}), so the task is not sent back. Show the findings to the human; they decide whether to fix them before done.` };
     }
     const used = (this.wf.db.prepare("SELECT COUNT(*) AS n FROM review_cycles WHERE task_id=? AND action='retry_coding'").get(task_id) as any).n as number;
     if (used < pol.review_retry_limit) {
@@ -52,7 +60,7 @@ export class Cycles {
         ...(history.length > 1 ? ["", "EARLIER REVIEW FINDINGS (already sent back once; make sure they stay fixed):", ...history.slice(0, -1).map((h) => `Review ${h.cycle}:\n${h.findings}`)] : []),
       ].join("\n");
       this.wf.transition(task_id, "implementation", `review_retry ${used + 1}/${pol.review_retry_limit}: changes-requested by ${review_dispatch_id}`, false, true);
-      return { action: "retry_coding" as const, task: this.wf.getTask(task_id), retries_used: used + 1, retry_limit: pol.review_retry_limit, coding_instructions: instructions,
+      return { action: "retry_coding" as const, task: this.wf.getTask(task_id), retries_used: used + 1, retry_limit: pol.review_retry_limit, grades, coding_instructions: instructions,
         message: `Changes requested: task sent back to implementation (automatic fix ${used + 1} of ${pol.review_retry_limit}). Start dispatch_coding_task with coding_instructions, then run_tests, then review again.` };
     }
     record("parked");
@@ -88,7 +96,7 @@ export class Cycles {
     if (ev.state === "no_checks" || ev.state === "no_required_checks") {
       record("not_passed");
       return { action: "not_passed" as const, ...base, message: ev.state === "no_checks"
-        ? "The PR has no checks at all. That is not a pass. Tell the human; they can add CI to the repo, or waive the gate on their say-so (waive_ci_gate)."
+        ? "The PR has no checks at all. That is not a pass. Tell the human; they can add CI to the repo, or waive the gate on their say-so (waive_gate, gate ci)."
         : `The PR has checks, but none is required on the base branch and none is listed in ci_required_checks. That is not a pass. Ask the human to list the checks that count: sdlc-orchestrator config set ci_required_checks "<name>,<name>" --repo <path>. Checks seen (not counted): ${summary.ignored.join(", ") || "none"}.` };
     }
     if (ev.state === "passed") {
@@ -113,7 +121,7 @@ export class Cycles {
   waiveCiGate(task_id: string, reason: string) {
     const t = this.wf.shape(this.wf.row(task_id));
     requireFeature(t.project_root, "ci_gate");
-    if (t.stage !== "review") throw new WorkflowError(`waive_ci_gate applies to a task in 'review'; task is in '${t.stage}'`);
+    if (t.stage !== "review") throw new WorkflowError(`waive_gate with gate "ci" applies to a task in 'review'; task is in '${t.stage}'`);
     if (t.autonomous) throw new WorkflowError("an autonomous run never waives the CI gate: park the task for the human instead");
     if (reason.trim().length < 3) throw new WorkflowError("reason is empty: say why the gate is waived");
     this.wf.db.prepare("INSERT INTO ci_cycles (task_id,pr_number,head_sha,state,failing,action,created_at) VALUES (?,?,?,?,?,?,?)")

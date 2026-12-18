@@ -4,12 +4,14 @@ import { projectConfig, repoSettings, tierGroup, featureState, } from "../../../
 import { recordReviewStarted } from "../stores/review-outcomes.js";
 import { branchDiff, chooseReviewer, type ReviewChoice, reviewInstructions, relatedFiles, extractAcceptanceCriteria } from "./review.js";
 import { runPrecheck } from "./precheck.js";
+import { planDrift } from "./plan-drift.js";
 import { analysisPrompt, loadSkill, bundledSkillsDir } from "./prompt.js";
 import { loadConfig } from "../../../config/config.js";
 import { existingWorktree } from "./checkout.js";
 import type { StartArgs } from "./runner.js";
 import { factoryClient } from "./factory-client.js";
-import { pickPlatform, sessionContext, orderedMembers, taskTier, type PlannedMember } from "./context.js";
+import { pickPlatform, sessionContext, orderedMembers, taskTierChoice, type PlannedMember } from "./context.js";
+import { skillTier } from "../../../shared/tier.js";
 import { requireGitRepo } from "./target.js";
 
 export interface StartReviewArgs {
@@ -24,10 +26,12 @@ export interface StartReviewArgs {
   platform?: string;
   override_budget?: boolean;
   model?: string;
+  tier?: "small" | "medium" | "large";
+  plan_files?: string[];
 }
 
-export function reviewGroup(task_id: string, explicit: { platform?: string; model?: string }) {
-  return explicit.platform || explicit.model ? undefined : tierGroup(taskTier(task_id));
+export function reviewGroup(task_id: string, explicit: { platform?: string; model?: string; tier?: "small" | "medium" | "large" }) {
+  return explicit.platform || explicit.model ? undefined : tierGroup(explicit.tier ?? skillTier("code-review", taskTierChoice(task_id) ?? { tier: "large", reasons: [], floored: true }));
 }
 
 export async function startReview(a: StartReviewArgs) {
@@ -50,6 +54,7 @@ ${pre.report}`,
   const related = await relatedFiles(a.project_root, a.branch, diff);
   const testLevels = featureState(a.project_root, "test_levels").on ? coverageLines(a.context, criteria) : [];
   const dependencies = await dependencyChanges(workDir ?? a.project_root, diff.base, a.branch);
+  const drift = a.plan_files?.length ? planDrift(diff.files, a.plan_files, repoSettings(a.project_root).scope_allow) : undefined;
   const reviewModel = a.model;
   const fallback = pickPlatform();
   const group = reviewGroup(a.task_id, a);
@@ -66,7 +71,7 @@ ${pre.report}`,
       kind: "analysis", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, skill_version: skill.version, repos: ctx.repos, repoInstructions: ctx.repoInstructionsMode,
       req: {
         projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model,
-        prompt: analysisPrompt({ skill: "code-review", skillBody: skill.body, instructions: reviewInstructions({ context: a.context, branch: a.branch, diff, criteria, related, precheck: pre?.report, dependencies, testLevels }), projectRoot: a.project_root, readRoots: roots, learnings: ctx.learnings, knowledge: ctx.knowledge, repoInstructions: ctx.repoInstructions }),
+        prompt: analysisPrompt({ skill: "code-review", skillBody: skill.body, instructions: reviewInstructions({ context: a.context, branch: a.branch, diff, criteria, related, precheck: pre?.report, dependencies, testLevels, drift }), projectRoot: a.project_root, readRoots: roots, learnings: ctx.learnings, knowledge: ctx.knowledge, repoInstructions: ctx.repoInstructions }),
       },
     };
   };

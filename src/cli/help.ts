@@ -62,7 +62,7 @@ sdlc-orchestrator verify pause|resume <dispatch-id>                pause a verif
 sdlc-orchestrator verify profile clear --repo <path>               delete the saved browser profile of a repo (refused while a verify session of it runs). Interactive terminal only
 sdlc-orchestrator dispatches usage [--task <id>] [--days N]        token use and cost of finished dispatches
 sdlc-orchestrator tasks stats [--repo <path>] [--days N] [--json]       time in each stage, created-to-done time, AI review and CI first-pass rates, test retries
-sdlc-orchestrator assessments [--repo <path>] [--by-tier] [--json]  what the small model assessed for each task next to what happened
+sdlc-orchestrator assessments [--repo <path>] [--by-tier | --by-stage] [--json]  what the small model assessed for each task next to what happened; --by-tier and --by-stage compare tiers and stages
 sdlc-orchestrator reviews stats [--repo <path>] [--days N] [--json]  how often a human overrules an AI review approval (is the review adding value, or rubber-stamping?)
 sdlc-orchestrator autopilot enable | disable                        turn unattended runs on or off (policy.autonomy.enabled)
 sdlc-orchestrator autopilot start --repo <path> [--tasks a,b] [--hours N] [--max-dispatches N] [--platform copilot|claude] [--no-engine]
