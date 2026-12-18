@@ -480,6 +480,40 @@ test("triage dispatch: an unusable dispatch is refused with a way forward", () =
     assert.equal(r.review_history.length, 3);
   });
 
+  const F = (n: number, grade: string) => `- **F${n} (${grade}, read-only)** \`a.ts:${n}\` - something - Evidence: the diff - Fix: change it`;
+
+  test("a review that asks for changes but grades every finding minor is not sent back, and is not a tier floor", () => {
+    updatePolicy({ review_retry_limit: 2 });
+    const { wf, id } = inReview("rv-minor");
+    seedReview("d_d0000001", id, "changes-requested", `${F(1, "minor")}\n${F(2, "minor")}`);
+    const r = wf.handleReviewResult(id, "d_d0000001") as any;
+    assert.equal(r.action, "clean");
+    assert.deepEqual(r.grades, { blocker: 0, major: 0, minor: 2 });
+    assert.match(r.message, /every finding is minor \(0 blocker, 0 major, 2 minor\)/);
+    assert.equal(wf.getTask(id).stage, "review");
+    assert.equal(wf.reviewHistory(id).filter((c) => c.action === "retry_coding").length, 0);
+    assert.equal(wf.reviewHistory(id)[0].verdict, "changes-requested", "the verdict is kept as the reviewer wrote it");
+  });
+
+  test("a major or blocker finding, or findings with no grade, still send the task back", () => {
+    updatePolicy({ review_retry_limit: 3 });
+    for (const [n, findings] of [[1, `${F(1, "minor")}\n${F(2, "major")}`], [2, F(1, "blocker")], [3, "1. [high] a.ts:10 not graded"]] as const) {
+      const { wf, id } = inReview(`rv-serious-${n}`);
+      seedReview(`d_e000000${n}`, id, "changes-requested", findings);
+      const r = wf.handleReviewResult(id, `d_e000000${n}`) as any;
+      assert.equal(r.action, "retry_coding", String(n));
+      assert.equal(wf.getTask(id).stage, "implementation");
+    }
+  });
+
+  test("an approve that lists a major finding stays approved but tells the reader to look", () => {
+    const { wf, id } = inReview("rv-odd");
+    seedReview("d_f0000001", id, "approve", F(1, "major"));
+    const r = wf.handleReviewResult(id, "d_f0000001") as any;
+    assert.equal(r.action, "clean");
+    assert.match(r.message, /says approve but the findings list 0 blocker, 1 major/);
+  });
+
   test("a failed reviewer session or a review without a verdict is not counted", () => {
     updatePolicy({ review_retry_limit: 1 });
     const { wf, id } = inReview("rv3");

@@ -39,7 +39,7 @@ export function registerTaskTools(server: McpServer): void {
   );
   server.tool(
     "handle_review_result",
-    "Call when an AI review dispatch (dispatch_review_task) of a task in 'review' has completed. If the verdict is changes-requested and fewer than policy.review_retry_limit automatic fixes were used, the task goes back to implementation and `coding_instructions` holds the findings: start dispatch_coding_task with them, run_tests, then review again. At the limit the task is parked (autonomous run) or flagged needs_attention, with the findings of every review in `review_history`: show them to the human. An approve verdict, a failed reviewer session or a review without a verdict changes nothing.",
+    "Call when an AI review dispatch (dispatch_review_task) of a task in 'review' has completed. If the verdict is changes-requested and the findings are not all graded minor (a finding with no grade counts as serious; a hotfix always counts), and fewer than policy.review_retry_limit automatic fixes were used, the task goes back to implementation and `coding_instructions` holds the findings: start dispatch_coding_task with them, run_tests, then review again. At the limit the task is parked (autonomous run) or flagged needs_attention, with the findings of every review in `review_history`: show them to the human. An approve verdict, a failed reviewer session or a review without a verdict changes nothing.",
     { task_id: tid, review_dispatch_id: z.string() },
     (a) => run(() => wf.handleReviewResult(a.task_id, a.review_dispatch_id))
   );

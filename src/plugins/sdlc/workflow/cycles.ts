@@ -3,6 +3,7 @@ import { ciRequiredChecks } from "../../../config/config.js";
 import { evaluateChecks, ciFailureInstructions, redactCi, type CiCheckInput, type CiState } from "./ci-gate.js";
 import { parseVerdict } from "../stores/review-outcomes.js";
 import { readDispatchMeta } from "../stores/dispatch-store.js";
+import { gradeFindings, gradeText, isMinorOnly, isSerious } from "./review-findings.js";
 import { WorkflowError } from "../../../shared/errors.js";
 import type { Workflow } from "./service.js";
 
@@ -38,9 +39,16 @@ export class Cycles {
     const findings = extractFindings(doc ?? "");
     const record = (action: string) =>
       this.wf.db.prepare("INSERT INTO review_cycles (task_id,review_dispatch_id,verdict,findings,action,created_at) VALUES (?,?,?,?,?,?)").run(task_id, review_dispatch_id, verdict, findings, action, now());
+    const grades = gradeFindings(findings);
     if (verdict === "approve") {
       record("clean");
-      return { action: "clean" as const, task: this.wf.getTask(task_id), message: "The review approved the change. Show it to the human; they say when it is done." };
+      const note = isSerious(grades) ? ` The verdict says approve but the findings list ${gradeText(grades)}: read them before you offer done.` : "";
+      return { action: "clean" as const, task: this.wf.getTask(task_id), grades, message: `The review approved the change.${note} Show it to the human; they say when it is done.` };
+    }
+    const hotfix = t.kind === "bug" && !!this.wf.bugs.view(task_id)?.hotfix;
+    if (isMinorOnly(grades) && !hotfix) {
+      record("clean");
+      return { action: "clean" as const, task: this.wf.getTask(task_id), grades, message: `The review asked for changes, but every finding is minor (${gradeText(grades)}), so the task is not sent back. Show the findings to the human; they decide whether to fix them before done.` };
     }
     const used = (this.wf.db.prepare("SELECT COUNT(*) AS n FROM review_cycles WHERE task_id=? AND action='retry_coding'").get(task_id) as any).n as number;
     if (used < pol.review_retry_limit) {
@@ -52,7 +60,7 @@ export class Cycles {
         ...(history.length > 1 ? ["", "EARLIER REVIEW FINDINGS (already sent back once; make sure they stay fixed):", ...history.slice(0, -1).map((h) => `Review ${h.cycle}:\n${h.findings}`)] : []),
       ].join("\n");
       this.wf.transition(task_id, "implementation", `review_retry ${used + 1}/${pol.review_retry_limit}: changes-requested by ${review_dispatch_id}`, false, true);
-      return { action: "retry_coding" as const, task: this.wf.getTask(task_id), retries_used: used + 1, retry_limit: pol.review_retry_limit, coding_instructions: instructions,
+      return { action: "retry_coding" as const, task: this.wf.getTask(task_id), retries_used: used + 1, retry_limit: pol.review_retry_limit, grades, coding_instructions: instructions,
         message: `Changes requested: task sent back to implementation (automatic fix ${used + 1} of ${pol.review_retry_limit}). Start dispatch_coding_task with coding_instructions, then run_tests, then review again.` };
     }
     record("parked");

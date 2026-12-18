@@ -132,6 +132,18 @@ test("a hotfix starts light, needs ci_gate on, and cannot be done without an app
   assert.equal(wf.bugs.view(id2)?.hotfix, false);
 });
 
+test("a hotfix review that grades every finding minor is still sent back, because a hotfix needs an approving review", () => {
+  config({ features: { ci_gate: true }, ci_required_checks: ["build"] });
+  const wf = new Workflow();
+  const id = wf.createTask({ project_root: ROOT, title: "prod outage", source: "adhoc", flags: light, kind: "bug", hotfix: true }).task_id;
+  wf.bugs.recordReproduction(id, { test_dispatch_id: authored(id), run_dispatch_id: ran(id, "red") });
+  wf.transition(id, "test", "fixed"); wf.transition(id, "review", "tests pass");
+  const review = dispatch(id, "analysis", { artifact: "## Verdict\nchanges-requested\n\n## Findings\n- **F1 (minor, read-only)** `a.ts:1` - naming - Evidence: the diff - Fix: rename\n" });
+  const r: any = wf.handleReviewResult(id, review);
+  assert.equal(r.action, "retry_coding");
+  assert.equal(wf.getTask(id).stage, "implementation");
+});
+
 test("the root cause is kept on the task and parked as a candidate, redacted, never written to a learning", () => {
   config();
   const wf = new Workflow();
