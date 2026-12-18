@@ -1,5 +1,8 @@
 import { dirname, join } from "node:path";
 import type { Restrictions, RestrictionsReport } from "../restrictions/restrictions.js";
+import { claudeHooksReport, claudeHooksSettings, unsupportedHooksReport, type SessionHookSpec } from "./session-hooks.js";
+
+export type { SessionHookPoint, SessionHookSpec } from "./session-hooks.js";
 
 export interface PlatformOverride {
   command?: string;
@@ -43,6 +46,7 @@ export interface DispatchRequest {
   extraReadRoots: string[];
   model?: string;
   restrictions?: Restrictions;
+  sessionHooks?: SessionHookSpec[];
   maxCostUsd?: number;
 }
 
@@ -77,7 +81,10 @@ export const DEFAULT_READ_ONLY_TOOLS: ReadOnlyTools = {
 function claudeRestrictions(req: DispatchRequest): { settings?: { path: string; content: string }; report: RestrictionsReport } {
   const x = req.restrictions;
   const report: RestrictionsReport = { applied: [], not_enforced: [] };
-  if (!x?.enabled) return { report };
+  const hooks = claudeHooksSettings(req.sessionHooks);
+  claudeHooksReport(req.sessionHooks, report);
+  const hooksOnly = hooks ? { settings: { path: join(dirname(req.promptFile), "restrictions.settings.json"), content: JSON.stringify({ hooks }, null, 2) }, report } : { report };
+  if (!x?.enabled) return hooksOnly;
   const deny: string[] = [];
   for (const p of x.deny_read) deny.push(`Read(${p})`, `Edit(${p})`);
   if (x.deny_read.length) report.applied.push(`deny_read (${x.deny_read.length} patterns; Read/Edit/Write tools and cat/head/tail in Bash, not scripts such as python or node)`);
@@ -90,8 +97,9 @@ function claudeRestrictions(req: DispatchRequest): { settings?: { path: string; 
       report.applied.push("sandbox (the session fails to start if the platform has none, e.g. native Windows)");
     }
   }
-  if (!deny.length && !Object.keys(settings).length) return { report };
+  if (!deny.length && !Object.keys(settings).length) return hooksOnly;
   settings.permissions = { deny };
+  if (hooks) settings.hooks = hooks;
   return { settings: { path: join(dirname(req.promptFile), "restrictions.settings.json"), content: JSON.stringify(settings, null, 2) }, report };
 }
 
@@ -169,6 +177,7 @@ const copilot: Platform = {
         }
       }
     }
+    unsupportedHooksReport(req.sessionHooks, report, "Copilot reads hooks from files this tool never edits");
     return { command: ov.command ?? "copilot", args: [...args, ...(ov.extra_args ?? [])], files: files.length ? files : undefined, restrictions: report };
   },
   parseOutput: (o) => o,
@@ -188,6 +197,7 @@ const cursor: Platform = {
       if (x.deny_read.length) report.not_enforced.push("deny_read: Cursor only reads deny rules from its own config files; add Read(...) entries to ~/.cursor/cli-config.json yourself");
       if (req.permission === "read-write" && x.deny_commands.length) report.not_enforced.push("deny_commands: same, add Shell(...) entries to Cursor's config");
     }
+    unsupportedHooksReport(req.sessionHooks, report, "Cursor reads hooks from files this tool never edits");
     return { command: ov.command ?? "cursor-agent", args: [...args, ...(ov.extra_args ?? [])], restrictions: report };
   },
   parseOutput: (o) => o,
@@ -203,6 +213,7 @@ const generic: Platform = {
     const x = req.restrictions;
     const report: RestrictionsReport = { applied: [], not_enforced: [] };
     if (x?.enabled && (x.deny_read.length || (req.permission === "read-write" && (x.deny_commands.length || x.sandbox)))) report.not_enforced.push("a custom CLI has no restriction support here: secret-file and command rules, and the sandbox, are not applied");
+    unsupportedHooksReport(req.sessionHooks, report, "a custom CLI has no hook support here");
     return { command: ov.command, args: (ov.args ?? []).map(sub), stdin: (ov.prompt_via ?? "stdin") === "stdin" ? req.prompt : undefined, restrictions: report };
   },
   parseOutput: (o) => o,

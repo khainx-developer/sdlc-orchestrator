@@ -35,11 +35,37 @@ sdlc-orchestrator hooks log [--tail N]
 | `<name>` | 1 to 40 letters, digits, `-` or `_`; unique within its scope |
 | `--event` | One of the events above |
 | `--command` | A shell command, run in the repo's folder |
-| `--stage a,b` | Only for these stages (or dispatch kinds). Default: all |
+| `--stage a,b` | Only for these stages (or dispatch kinds). Default: all. Not for session events |
+| `--tool a,b` | Only for these tools. Only for `session_pre_tool` and `session_post_tool` |
 | `--timeout N` | Seconds, 1 to 600, default 30 |
 | `--repo` | The repo (must be registered). Without it the hook applies to every repo |
 
 They are stored in `config.json` (`hooks` globally and under `projects.<root>.hooks`), and applied from the next event: no reload.
+
+## Session hooks (inside the worker AI session)
+
+Three more events run inside the worker session, for example a formatter after every edit.
+
+| Event | Claude Code hook | `--tool` matches |
+|---|---|---|
+| `session_pre_tool` | `PreToolUse` | tool names such as `Edit,Write,Bash`. Default: every tool |
+| `session_post_tool` | `PostToolUse` | the same |
+| `session_stop` | `Stop` | not used |
+
+```
+sdlc-orchestrator hooks add format-after-edit --event session_post_tool --tool Edit,Write --command "npm run format" --repo D:/work/App
+```
+
+Only the CLI adds them, like every hook; a ticket, a repo file or the chat agent cannot. They apply to every session started for the repo (and global ones to every repo), from the next dispatch.
+
+| Platform | What happens |
+|---|---|
+| Claude Code | The hooks are written into the per-dispatch `--settings` file, next to the deny rules. They show under `restrictions.applied` in the dispatch record |
+| Copilot CLI, Cursor, custom CLIs | Not enforced. These tools read hooks from files this tool never edits, so the dispatch record lists them under `restrictions.not_enforced` and the session runs without them |
+
+Claude Code, Copilot and Cursor each have their own hook file and format, and none has the server's event set, so a session hook is written once here and translated per platform.
+
+Limits to know: the command runs with your account's rights, as workflow hooks do. Its output goes to the worker CLI, not through the server, so the server does not redact it. A session hook can stop or add a step inside the session (for Claude Code, exit code 2 blocks the tool call). Deny rules stay in the same settings file and take precedence over a hook that tries to allow a call. Session hooks do not appear in `hooks log`.
 
 ## What a hook receives
 
@@ -56,4 +82,4 @@ Every run is appended to `hooks-log.jsonl` in the data folder: time, hook, event
 - A hook is a command **you** configured, run with your account's rights. Treat adding one like adding a script to your shell profile. Hooks are never read from a repo file, a ticket or a worker's output.
 - A hook can only say no. It cannot approve a gate, skip a stage or change a task, so it cannot weaken a server check.
 - Hooks run only on workflow events. Reading state (`tasks show`, the dashboard) never runs one.
-- Not here yet: hooks inside the worker AI session (for example Claude Code's `PreToolUse`).
+- Session hooks (below) run inside the worker session, by the worker CLI and not by the server. They cannot approve or skip a gate: the gates, the scope check, frozen tests and retry limits run in the server after the session and do not read a session hook.

@@ -175,3 +175,32 @@ test("each adapter says what it enforced: the reports carry the verified limits,
   assert.match(k.applied.join(" | "), /not shell commands/);
   assert.match(k.applied.join(" | "), /secrets too, stay readable/);
 });
+
+test("session hooks go into the Claude settings file; other platforms report not_enforced", () => {
+  const sessionHooks = [
+    { name: "fmt", point: "post_tool" as const, command: "npm run format", tools: ["Edit", "Write"], timeout_seconds: 20 },
+    { name: "all-pre", point: "pre_tool" as const, command: "node check.js" },
+    { name: "done", point: "stop" as const, command: "npm test", tools: ["Edit"] },
+  ];
+  const hooksOnly = PLATFORMS.claude.build({ ...base, permission: "read-write" as const, sessionHooks }, {}, "p");
+  const s = JSON.parse(hooksOnly.files![0].content);
+  assert.equal(hooksOnly.args[hooksOnly.args.indexOf("--settings") + 1], hooksOnly.files![0].path);
+  assert.deepEqual(s.hooks.PostToolUse, [{ matcher: "Edit|Write", hooks: [{ type: "command", command: "npm run format", timeout: 20 }] }]);
+  assert.deepEqual(s.hooks.PreToolUse, [{ hooks: [{ type: "command", command: "node check.js" }] }]);
+  assert.deepEqual(s.hooks.Stop, [{ hooks: [{ type: "command", command: "npm test" }] }]);
+  assert.equal(s.permissions, undefined);
+  assert.match(hooksOnly.restrictions!.applied[0], /session hooks \(fmt, all-pre, done\)/);
+
+  const both = JSON.parse(PLATFORMS.claude.build({ ...base, permission: "read-write" as const, restrictions: on(), sessionHooks }, {}, "p").files![0].content);
+  assert.ok(both.permissions.deny.length && both.hooks.PostToolUse, "deny rules stay next to the hooks");
+
+  const none = PLATFORMS.claude.build({ ...base, permission: "read-write" as const, sessionHooks: [] }, {}, "p");
+  assert.equal(none.files, undefined);
+
+  for (const [id, ov] of [["copilot", {}], ["cursor", {}], ["generic", { command: "x" }]] as const) {
+    const r = PLATFORMS[id].build({ ...base, permission: "read-write" as const, sessionHooks }, ov, "p");
+    assert.equal(r.restrictions!.applied.length, 0, id);
+    assert.match(r.restrictions!.not_enforced[0], /session hooks \(fmt, all-pre, done\)/, id);
+    assert.equal(JSON.stringify(r.files ?? []).includes("npm run format"), false, id);
+  }
+});

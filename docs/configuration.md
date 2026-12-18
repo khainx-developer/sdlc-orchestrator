@@ -236,7 +236,7 @@ Sonar's own Quality Gate check is a PR check: list it in `ci_required_checks` to
 
 ## Hooks
 
-Commands the server runs at workflow events, for example a lint before a task may move to `test`, or a notice when a task is done. They are stored in `config.json` (`hooks` globally, `projects.<root>.hooks` per repo) and set only with `sdlc-orchestrator hooks add|list|remove|log`; `config set` does not touch them. A `pre_transition` or `pre_dispatch` hook that fails refuses the step; the other events only observe. Events, options, the payload and the log are in [hooks.md](hooks.md).
+Commands the server runs at workflow events, for example a lint before a task may move to `test`, or a notice when a task is done. They are stored in `config.json` (`hooks` globally, `projects.<root>.hooks` per repo) and set only with `sdlc-orchestrator hooks add|list|remove|log`; `config set` does not touch them. A `pre_transition` or `pre_dispatch` hook that fails refuses the step; the other events only observe. Three `session_*` events run inside the Claude Code worker session through its settings file; other platforms report them as not enforced. Events, options, the payload and the log are in [hooks.md](hooks.md).
 
 ## Sharing policy and learnings with a team (`shared_dir`)
 

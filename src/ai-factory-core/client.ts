@@ -65,6 +65,7 @@ export { resolveExe, findCommand, killTree, checkProcess, processStartTimeAsync 
 export { localRuntime } from "../ai-runtime-adapter/runtime/local.js";
 export { selectRuntime } from "../ai-runtime-adapter/runtime/select.js";
 export { PLATFORMS, resolvePlatform, mcpClientPlatforms, promptAccessRequest, detectLimit } from "../ai-runtime-adapter/platforms/platforms.js";
+export type { SessionHookSpec, SessionHookPoint } from "../ai-runtime-adapter/platforms/platforms.js";
 export { DEFAULT_DENY_READ } from "../ai-runtime-adapter/restrictions/restrictions.js";
 export { rotatedOrder } from "./groups/rotation.js";
 export { groupOrder } from "./groups/resolve.js";

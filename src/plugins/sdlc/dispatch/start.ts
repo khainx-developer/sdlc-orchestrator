@@ -7,6 +7,7 @@ import { PLUGIN_ID } from "../stores/dispatch-record.js";
 import { loadConfig, repoSettings, requireModel } from "../../../config/config.js";
 import { budgetStatus } from "../stores/budget.js";
 import { redactForRepo, redactSecrets } from "../../../config/redact.js";
+import { sessionHooksFor } from "../stores/hooks.js";
 import { restrictionsFor } from "../../../config/restrictions.js";
 import { dispatchUsage, usageEntries } from "../stores/usage.js";
 import { snapshotBefore, reviewSession } from "./pipeline.js";
@@ -144,7 +145,7 @@ async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: ()
   const grantsWrite = generic ? a.permission === "read-write" : writes;
   const extraReadRoots = verifying && !a.req.extraReadRoots.includes(root) ? [...a.req.extraReadRoots, root] : a.req.extraReadRoots;
   const mcp = verifying ? a.session?.mcp?.() : undefined;
-  const req = promptAccessRequest({ ...a.req, ...(mcp ? { mcp } : {}), extraReadRoots, projectRoot: a.workDir ?? a.req.projectRoot, ...accessFor(verifying ? "verify" : grantsWrite ? "coding" : "analysis"), promptFile, restrictions: restrictionsFor(cfgRoot) }, platform, via);
+  const req = promptAccessRequest({ ...a.req, ...(mcp ? { mcp } : {}), extraReadRoots, projectRoot: a.workDir ?? a.req.projectRoot, ...accessFor(verifying ? "verify" : grantsWrite ? "coding" : "analysis"), promptFile, restrictions: restrictionsFor(cfgRoot), sessionHooks: sessionHooksFor(cfgRoot) }, platform, via);
   const inv = platform.build(req, override, promptArg);
   for (const f of inv.files ?? []) writeFileSync(f.path, f.content);
   const repos = a.repos ?? [root];

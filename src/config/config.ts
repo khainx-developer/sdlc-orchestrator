@@ -32,8 +32,9 @@ export const FEATURE_NEEDS: Record<FeatureOption, { settings: ("jira_project" | 
   db_schema: { settings: [], needs: [], help: "let the agent read the database structure through a database MCP server (read-only login) and propose it as a local knowledge page" },
 };
 
-export const HOOK_EVENTS = ["pre_transition", "stage_entered", "task_done", "needs_attention", "stage_approved", "pre_dispatch", "post_dispatch"] as const;
+export const HOOK_EVENTS = ["pre_transition", "stage_entered", "task_done", "needs_attention", "stage_approved", "pre_dispatch", "post_dispatch", "session_pre_tool", "session_post_tool", "session_stop"] as const;
 export type HookEvent = (typeof HOOK_EVENTS)[number];
+export const SESSION_HOOK_EVENTS: readonly HookEvent[] = ["session_pre_tool", "session_post_tool", "session_stop"];
 export const BLOCKING_HOOK_EVENTS: readonly HookEvent[] = ["pre_transition", "pre_dispatch"];
 
 export interface HookDef {
@@ -41,6 +42,7 @@ export interface HookDef {
   event: HookEvent;
   command: string;
   stages?: string[];
+  tools?: string[];
   timeout_seconds?: number;
 }
 

@@ -1,9 +1,10 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BLOCKING_HOOK_EVENTS, loadConfig, projectConfig, type HookDef, type HookEvent } from "../../../config/config.js";
+import { BLOCKING_HOOK_EVENTS, SESSION_HOOK_EVENTS, loadConfig, projectConfig, type HookDef, type HookEvent } from "../../../config/config.js";
 import { redactSecrets } from "../../../config/redact.js";
 import { dataDir } from "../../../shared/paths.js";
 import { runProcess, runShellSync } from "../../../ai-factory-core/client.js";
+import type { SessionHookSpec } from "../../../ai-factory-core/client.js";
 import { WorkflowError } from "../../../shared/errors.js";
 
 export class HookBlockedError extends WorkflowError {}
@@ -82,4 +83,11 @@ export function fireHooks(event: HookEvent, ctx: HookContext): Promise<HookResul
 export function hookLog(n = 20): unknown[] {
   if (!existsSync(logFile())) return [];
   return readFileSync(logFile(), "utf8").split("\n").filter(Boolean).slice(-n).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+}
+
+export function sessionHooksFor(root: string): SessionHookSpec[] {
+  const all = [...(loadConfig().hooks ?? []), ...(projectConfig(root)?.hooks ?? [])];
+  return all
+    .filter((h) => (SESSION_HOOK_EVENTS as readonly string[]).includes(h.event) && h.command?.trim())
+    .map((h) => ({ name: h.name, point: h.event.replace("session_", "") as SessionHookSpec["point"], command: h.command.trim(), ...(h.tools?.length ? { tools: h.tools } : {}), ...(h.timeout_seconds ? { timeout_seconds: h.timeout_seconds } : {}) }));
 }

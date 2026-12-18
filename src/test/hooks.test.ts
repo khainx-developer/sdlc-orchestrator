@@ -161,3 +161,18 @@ test("a bad redact_extra pattern neither crashes a background hook nor leaks its
   try { checkHooks("pre_dispatch", { project_root: root, task_id: "t", stage: "coding" }); assert.fail("should refuse"); }
   catch (e: any) { assert.match(e.message, /hook 'gate'/); assert.ok(!e.message.includes("secret-ish")); }
 });
+
+test("session hooks are added by the CLI path only, validated, and never run as workflow hooks", async () => {
+  reset();
+  const { sessionHooksFor } = await import("../plugins/sdlc/stores/hooks.js");
+  addHook(root, { name: "fmt", event: "session_post_tool", command: "npm run format", tools: ["Edit", "Write"], timeout_seconds: 20 });
+  addHook(undefined, { name: "stop-check", event: "session_stop", command: "npm test" });
+  addHook(root, { name: "wf", event: "task_done", command: "node notify.js" });
+  assert.throws(() => addHook(root, { name: "bad1", event: "session_pre_tool", command: "x", stages: ["test"] }), /session hook takes --tool/);
+  assert.throws(() => addHook(root, { name: "bad2", event: "task_done", command: "x", tools: ["Edit"] }), /only to session_pre_tool/);
+  assert.throws(() => addHook(root, { name: "bad3", event: "session_stop", command: "x", tools: ["Edit"] }), /no tool to match/);
+  assert.deepEqual(sessionHooksFor(root).map((h) => [h.name, h.point, h.tools ?? null, h.timeout_seconds ?? null]), [["stop-check", "stop", null, null], ["fmt", "post_tool", ["Edit", "Write"], 20]]);
+  assert.deepEqual(hooksFor(root, "task_done").map((h) => h.name), ["wf"]);
+  assert.deepEqual(hooksFor(root, "session_post_tool").map((h) => h.name), ["fmt"]);
+  await assert.rejects(async () => checkHooks("session_pre_tool" as any, { project_root: root }), /not a blocking hook event/);
+});
