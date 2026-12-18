@@ -43,7 +43,7 @@ sdlc-orchestrator config set <key> <value> [--repo <path>]         without --rep
                                                                    dispatch_timeout_minutes (global); max_concurrent (global); platforms.<id>.model|max_concurrent|runtime (global; runtime = local|container); container.image|engine|network|memory_mb|cpus|env (global);
                                                                    autopilot.platform|agent|command|interval_seconds|tick_timeout_minutes|max_concurrent_turns (global)
 sdlc-orchestrator config unset <key> [--repo <path>]               e.g. config set worktree true --repo D:/work/App
-sdlc-orchestrator features show [--repo <path>]                     lifecycle options (confluence_pull, confluence_push, jira_write, ci_gate, pr_feedback, test_levels, db_schema): on or off, and why
+sdlc-orchestrator features show [--repo <path>]                     lifecycle options (confluence_pull, confluence_push, jira_write, ci_gate, pr_feedback, test_levels, db_schema, deploy): on or off, and why
 sdlc-orchestrator features set <option>=on|off|default ... (--repo <path> | --global)   all off until turned on; a repo's value beats the global one
 sdlc-orchestrator atlassian set --repo <path> [--jira-project KEY] [--space KEY] [--root-page ID] [--language en]   what the options above need (clear one with an empty value)
 sdlc-orchestrator atlassian show [--repo <path>]

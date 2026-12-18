@@ -18,6 +18,7 @@ import { PrFeedback } from "./pr-feedback.js";
 import { Bugs, type TaskKind } from "./bug.js";
 import { Gates, isHeavy, isRisky } from "./gates.js";
 import { DbSchema } from "./db-schema.js";
+import { Deploys } from "./deploy.js";
 import { Views } from "./views.js";
 import { Approvals } from "./approvals.js";
 import { Cycles } from "./cycles.js";
@@ -55,6 +56,7 @@ export class Workflow {
   readonly bugs: Bugs;
   readonly gates: Gates;
   readonly dbSchema: DbSchema;
+  readonly deploys: Deploys;
   readonly views: Views;
   readonly approvals: Approvals;
   readonly cycles: Cycles;
@@ -73,6 +75,7 @@ export class Workflow {
       this.bugs = new Bugs(this);
       this.gates = new Gates(this);
       this.dbSchema = new DbSchema(this);
+      this.deploys = new Deploys(this);
       this.views = new Views(this);
       this.approvals = new Approvals(this);
       this.cycles = new Cycles(this);
@@ -89,6 +92,7 @@ export class Workflow {
     this.bugs = new Bugs(this);
     this.gates = new Gates(this);
     this.dbSchema = new DbSchema(this);
+    this.deploys = new Deploys(this);
     this.views = new Views(this);
     this.approvals = new Approvals(this);
     this.cycles = new Cycles(this);

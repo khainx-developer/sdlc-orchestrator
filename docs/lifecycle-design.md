@@ -1,6 +1,6 @@
 # Full lifecycle: Confluence, Jira, GitHub, test, deploy
 
-Status: **design approved. Built: options and config, and the CI gate (stage D). Not built: Confluence pull and push, Jira writes, test levels, bug fixing, security checks, deploy.** The step-by-step workflow, with what is built, is in [lifecycle-workflow.md](lifecycle-workflow.md); the build order is in the GitHub issues. The decisions below are agreed. Each step starts only when asked. With every option off, nothing here changes the current workflow ([workflow.md](workflow.md)). What step 1 gives you is in [configuration.md](configuration.md#lifecycle-options).
+Status: **design approved. Built: options and config, the CI gate (stage D) and deploy (stage E). Not built: Confluence pull and push, Jira writes.** The step-by-step workflow, with what is built, is in [lifecycle-workflow.md](lifecycle-workflow.md); the build order is in the GitHub issues. The decisions below are agreed. Each step starts only when asked. With every option off, nothing here changes the current workflow ([workflow.md](workflow.md)). What step 1 gives you is in [configuration.md](configuration.md#lifecycle-options).
 
 ## The idea
 
@@ -242,7 +242,7 @@ The agent should know the real database structure when it writes a requirement, 
 
 Risks: the database MCP server's login must be read only (we cannot enforce that, only say so); a schema page goes stale (it carries its read date); table and column names can reveal business detail, so the page stays local and redacted like any knowledge page.
 
-### E. Deploy (designed 2026-12-07, decisions 36 to 42; not built)
+### E. Deploy (designed 2026-12-07, decisions 36 to 43; built 2026-12-18)
 
 The orchestrator does not deploy by itself. It **records and gates** a deploy that the repo's own pipeline performs. It follows the same split as the CI gate: the agent reads and triggers through an external server, our server decides what is allowed and records the result. Our servers never call a pipeline and hold no credential.
 
@@ -344,6 +344,7 @@ The merge itself stays human today ("never merges or pushes"). Decided: merge st
 | 40 | "No smoke checks" is never "verified"; an unknown pipeline state is never a pass. |
 | 41 | Rollback is a proposal (redeploy the last verified commit) that the human approves. Never automatic. |
 | 42 | Autonomous mode never proposes, approves or records a deploy. |
+| 43 | Only the last environment needs the human's approval; an earlier one starts without it (the payload check still runs). Decided 2026-12-18 after the owner answered the three open questions: GitHub Actions repos only, production only so far, no staging approval. This changes the default of decision 39 for earlier environments. |
 
 ## Out of scope
 

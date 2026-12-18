@@ -39,7 +39,7 @@ test("turning an option on needs its settings and the options it depends on, and
   assert.throws(() => setFeatures(A, { confluence_pull: true }), /needs 'confluence_space'/);
   assert.throws(() => setFeatures(A, { confluence_push: true }), /needs confluence_pull/);
   assert.throws(() => setFeatures(A, { nonsense: true }), /unknown option/);
-  assert.throws(() => setFeatures(A, { deploy: true }), /unknown option/);
+  assert.throws(() => setFeatures(A, { release_notes: true }), /unknown option/);
   assert.equal(raw().projects[A].features, undefined);
   setAtlassian(A, { jira_project: "PM", confluence_space: "ENG", confluence_root_page: "12345" });
   setFeatures(A, { jira_write: true, confluence_pull: true });
@@ -100,4 +100,11 @@ test("the chat agent can read features but config set cannot change them; existi
   assert.throws(() => updateSetting(A, "features", "on"), /cannot be set per repo/);
   assert.throws(() => updateSetting(undefined, "features", "on"), /cannot be set globally/);
   assert.deepEqual(Object.keys(repoSettings(A)).sort(), ["scope_allow", "scope_check", "shape_check", "test_command", "tests_first"]);
+});
+
+test("deploy needs ci_gate and a deploy_workflow before it can be turned on", () => {
+  reset();
+  assert.throws(() => setFeatures(A, { deploy: true }), /needs ci_gate/);
+  setFeatures(A, { ci_gate: true });
+  assert.throws(() => setFeatures(A, { deploy: true }), /needs 'deploy_workflow'.*config set deploy_workflow/);
 });

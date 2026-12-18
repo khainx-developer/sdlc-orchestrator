@@ -34,7 +34,7 @@ export function setFeatures(root: string | undefined, changes: Record<string, bo
     const need = FEATURE_NEEDS[o];
     if (effective(cfg, root, o)) {
       for (const dep of need.needs) if (!effective(cfg, root, dep)) throw new Error(`${o} needs ${dep} to be on first: sdlc-orchestrator features set ${dep}=on${root ? " --repo <path>" : " --global"}`);
-      if (pk) for (const k of need.settings) if (!cfg.projects[pk][k]) throw new Error(`${o} needs '${k}' for this repo first: sdlc-orchestrator atlassian set --repo <path> --${k.replaceAll("_", "-")} <value>`);
+      if (pk) for (const k of need.settings) if (!cfg.projects[pk][k]) throw new Error(`${o} needs '${k}' for this repo first: ${k === "deploy_workflow" ? `sdlc-orchestrator config set ${k} <value> --repo <path>` : `sdlc-orchestrator atlassian set --repo <path> --${k.replaceAll("_", "-")} <value>`}`);
     } else {
       for (const other of FEATURE_OPTIONS) if (FEATURE_NEEDS[other].needs.includes(o) && effective(cfg, root, other)) throw new Error(`cannot turn ${o} off while ${other} is on (it needs ${o}); turn ${other} off first`);
     }

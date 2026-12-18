@@ -124,6 +124,18 @@ CREATE TABLE IF NOT EXISTS db_schema_proposals (
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','applied','dismissed')),
   resolution TEXT, created_at TEXT NOT NULL, resolved_at TEXT
 );
+-- one row per proposed deploy of a done task to one environment at one commit (deploy.ts); a rollback is a proposal of the same shape
+CREATE TABLE IF NOT EXISTS deployments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id TEXT NOT NULL REFERENCES tasks(task_id),
+  project_root TEXT NOT NULL, environment TEXT NOT NULL, commit_sha TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'deploy' CHECK (kind IN ('deploy','rollback')),
+  payload_json TEXT NOT NULL, payload_hash TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'proposed' CHECK (state IN ('proposed','approved','started','passed','unverified','failed','cancelled')),
+  approved_by TEXT, approved_at TEXT, run_url TEXT, result_json TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_deployments_task ON deployments(task_id);
 CREATE TABLE IF NOT EXISTS autonomy_runs (
   run_id TEXT PRIMARY KEY,
   project_root TEXT NOT NULL,

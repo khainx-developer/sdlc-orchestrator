@@ -183,7 +183,7 @@ The wizard asks where the repo's tickets live (Jira or GitHub issues, see [Where
 
 ## Lifecycle options
 
-Optional parts of the wider lifecycle ([lifecycle-design.md](lifecycle-design.md)). Every option is **off** for every repo until you turn it on, so an existing repo behaves exactly as before. Built: `ci_gate`, `pr_feedback`, `test_levels` and `db_schema`. Not built yet: `confluence_pull`, `confluence_push` and `jira_write` (tracked in the GitHub issues). Each option refuses to run while it is off.
+Optional parts of the wider lifecycle ([lifecycle-design.md](lifecycle-design.md)). Every option is **off** for every repo until you turn it on, so an existing repo behaves exactly as before. Built: `ci_gate`, `pr_feedback`, `test_levels`, `db_schema` and `deploy`. Not built yet: `confluence_pull`, `confluence_push` and `jira_write` (tracked in the GitHub issues). Each option refuses to run while it is off.
 
 | Option | Will turn on | Needs |
 |---|---|---|
@@ -193,6 +193,7 @@ Optional parts of the wider lifecycle ([lifecycle-design.md](lifecycle-design.md
 | `ci_gate` | Read the PR's required checks as a gate (**built**, see below) | nothing |
 | `pr_feedback` | Bring PR review comments (human and Copilot) and Sonar issues into the workflow (**built**, see below) | nothing |
 | `test_levels` | Label Test Plan tests unit, API or e2e, check coverage by level, and tell the review (**built**, see below) | nothing |
+| `deploy` | Record and gate a deploy that the repo's own pipeline performs (**built**, see below). Needs `ci_gate` and `deploy_workflow` | nothing |
 | `db_schema` | Let the agent read the database structure through a database MCP server and propose it as a local knowledge page (**built**, see [workflow.md](workflow.md#database-structure-option-db_schema)) | nothing |
 
 ```
@@ -248,3 +249,15 @@ What is verified (`src/test/shared-dir-concurrent.test.ts`, two processes with s
 - The locking covers processes on one machine sharing a local folder. Between machines, the folder is synced by git, and two people editing the same note file still resolve as an ordinary git merge.
 
 Not verified: runs with a real AI CLI on two clones. The test calls the stores directly, because they are the only code that touches the shared folder.
+
+### Deploy (option `deploy`)
+
+The server records and gates a deploy. The agent triggers the repo's own pipeline through the GitHub server; this tool calls no pipeline and holds no credential. A deploy is a record after `done`, for one environment and one merge commit.
+
+| Setting (per repo, `config set <key> <value> --repo p`) | Meaning |
+|---|---|
+| `deploy_workflow` | The GitHub Actions workflow file the agent runs with `workflow_dispatch`. Required before `deploy` can be turned on; shown to the human with every proposal |
+| `deploy_environments` | Ordered names, for example `staging,production`. Default `production`. A deploy needs the one before it verified for the same commit |
+| `deploy_verify_checks` | Smoke checks as `<environment>:<check name>`, for example `production:smoke`. An environment with none is recorded as deployed, never as verified |
+
+Rules the server enforces: the task is done and its CI gate passed or was waived by the human; the earlier environment is verified for the same commit; one running deploy per environment; only the last environment needs the human's approval (earlier ones start without it); a different commit or a changed `deploy_workflow` needs a new proposal; a pipeline state the server does not know is never a pass; a failed deploy returns a rollback to the last verified commit as a proposal for the human; an autonomous run never proposes, approves or records a deploy. A hotfix also needs its reproduction and an approving AI review before a production proposal. Tools are in [mcp-servers.md](mcp-servers.md).

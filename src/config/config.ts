@@ -18,17 +18,18 @@ export interface BudgetConfig {
 export const TICKET_SOURCES = ["jira", "github"] as const;
 export type TicketSource = (typeof TICKET_SOURCES)[number];
 
-export const FEATURE_OPTIONS = ["confluence_pull", "confluence_push", "jira_write", "ci_gate", "pr_feedback", "test_levels", "db_schema"] as const;
+export const FEATURE_OPTIONS = ["confluence_pull", "confluence_push", "jira_write", "ci_gate", "pr_feedback", "test_levels", "db_schema", "deploy"] as const;
 export type FeatureOption = (typeof FEATURE_OPTIONS)[number];
 export type FeaturesConfig = Partial<Record<FeatureOption, boolean>>;
 
-export const FEATURE_NEEDS: Record<FeatureOption, { settings: ("jira_project" | "confluence_space" | "confluence_root_page")[]; needs: FeatureOption[]; help: string }> = {
+export const FEATURE_NEEDS: Record<FeatureOption, { settings: ("jira_project" | "confluence_space" | "confluence_root_page" | "deploy_workflow")[]; needs: FeatureOption[]; help: string }> = {
   confluence_pull: { settings: ["confluence_space", "confluence_root_page"], needs: [], help: "read Confluence pages into the local copy and use them as context" },
   confluence_push: { settings: [], needs: ["confluence_pull"], help: "push approved local changes and doc-update proposals to Confluence" },
   jira_write: { settings: ["jira_project"], needs: [], help: "create and update backlog stories" },
   ci_gate: { settings: [], needs: [], help: "read the PR's required checks as a gate, with its own retry limit" },
   pr_feedback: { settings: [], needs: [], help: "bring PR review comments (human and Copilot) and Sonar issues into the workflow: the human chooses what is fixed" },
   test_levels: { settings: [], needs: [], help: "label Test Plan tests unit, API or e2e and check coverage by level" },
+  deploy: { settings: ["deploy_workflow"], needs: ["ci_gate"], help: "record and gate a deploy that the repo's own pipeline performs: the human approves the last environment, and the result is recorded per commit" },
   db_schema: { settings: [], needs: [], help: "let the agent read the database structure through a database MCP server (read-only login) and propose it as a local knowledge page" },
 };
 
@@ -87,6 +88,9 @@ export interface OrchestratorConfig extends CoreConfig {
     hooks?: HookDef[];
     features?: FeaturesConfig;
     ci_required_checks?: string[];
+    deploy_environments?: string[];
+    deploy_workflow?: string;
+    deploy_verify_checks?: string[];
     pr_feedback_authors?: string[];
     jira_project?: string;
     ticket_source?: TicketSource;
