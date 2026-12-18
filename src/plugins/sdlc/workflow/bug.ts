@@ -77,7 +77,7 @@ export class Bugs {
     const note = `Root cause of bug "${t.title}": ${cause}${caught ? ` Would have been caught by: ${caught}` : ""}`.slice(0, 590);
     let candidate: unknown = null, candidate_error: string | undefined;
     try { candidate = this.wf.candidates.record({ project_root: t.project_root, target: "learning", note, task_id }); }
-    catch (e: any) { candidate_error = e.message; } // a refused duplicate must not lose the note on the task
+    catch (e: any) { candidate_error = e.message; }
     return { task: this.wf.getTask(task_id), candidate, ...(candidate_error ? { candidate_error } : {}), message: "Root cause noted on the task. It is also a memory candidate: the human decides whether it becomes a learning, a test or an ADR." };
   }
 
@@ -101,6 +101,6 @@ export function bugFixGuard(wf: Workflow, task_id: string, a: { target_files?: s
   if (bug.reproduction === "recorded" && a.frozen_from_dispatch && a.frozen_from_dispatch !== bug.repro_dispatch_id)
     throw new WorkflowError(`frozen_from_dispatch must be ${bug.repro_dispatch_id}, the recorded reproduction (or omit it: it is added for you)`);
   const frozen = bug.reproduction === "recorded" ? bug.repro_dispatch_id! : undefined;
-  if (frozen) frozenFilesFrom(task_id, frozen); // the dispatch record must still hold the test files
+  if (frozen) frozenFilesFrom(task_id, frozen);
   return { frozen_from_dispatch: frozen, instructions_prefix: BUG_FIX_INSTRUCTIONS, scope_check: "fail" };
 }

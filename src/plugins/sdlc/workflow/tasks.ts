@@ -37,7 +37,7 @@ export class Tasks {
     const kind: TaskKind = a.kind ?? "feature";
     if (!["feature", "bug"].includes(kind)) throw new WorkflowError(`kind must be feature or bug`);
     if (a.hotfix && kind !== "bug") throw new WorkflowError("hotfix applies to a bug task: pass kind \"bug\"");
-    if (a.hotfix) requireFeature(a.project_root, "ci_gate"); // a hotfix never skips the CI gate, so the gate must exist for the repo
+    if (a.hotfix) requireFeature(a.project_root, "ci_gate");
     if (a.parent_task_id) {
       this.wf.row(a.parent_task_id);
       const hasBreakdown = this.wf.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=? AND stage='breakdown'").get(a.parent_task_id);

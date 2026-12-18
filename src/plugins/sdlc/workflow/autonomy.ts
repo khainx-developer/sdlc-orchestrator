@@ -249,12 +249,12 @@ export class Autonomy {
     const rows = this.db.prepare("SELECT task_id FROM tasks WHERE run_id=? AND autonomous=1 AND parked_at IS NULL ORDER BY created_at").all(run_id) as { task_id: string }[];
     for (const { task_id } of rows) {
       const t = this.wf.getTask(task_id);
-      if (pol.terminal_stages.includes(t.stage) || t.children.length) continue; // a split parent is an overview: its children are worked
+      if (pol.terminal_stages.includes(t.stage) || t.children.length) continue;
       let why = "ready for its next step";
       if (t.dispatch_status === "in-flight") {
         let status: DispatchStatus = "in-flight";
         try { status = readDispatchMeta(t.dispatch_id!).status; } catch { status = "failed"; }
-        if (isRunning(status)) continue; // still running: the runner checks again later
+        if (isRunning(status)) continue;
         why = `dispatch ${t.dispatch_id} has ${status}`;
       }
       const used = this.ticksWithoutProgress(task_id);

@@ -24,8 +24,8 @@ export function checkVerdict(state: string): CheckVerdict {
 }
 
 export type CiState =
-  | "no_checks" //             the PR has no checks at all: never passed
-  | "no_required_checks" //    checks exist but none is required and none is listed in ci_required_checks: never passed
+  | "no_checks"
+  | "no_required_checks"
   | "pending"
   | "failed"
   | "passed";

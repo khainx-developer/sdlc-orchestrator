@@ -39,7 +39,7 @@ function startTimeCommand(pid: number): { cmd: string; args: string[] } | null {
 function linuxStartTime(pid: number): string | null {
   try {
     const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
-    return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19] ?? null; // field 22 (starttime in ticks); the name in field 2 may hold spaces
+    return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19] ?? null;
   } catch { return null; }
 }
 
@@ -58,7 +58,7 @@ export function processStartTimeAsync(pid: number): Promise<string | null> {
 }
 
 export function checkProcess(pid: number, startedAt?: string): "alive" | "dead" | "reused" {
-  try { process.kill(pid, 0); } catch (e: any) { if (e?.code !== "EPERM") return "dead"; } // EPERM: it exists but belongs to someone else
+  try { process.kill(pid, 0); } catch (e: any) { if (e?.code !== "EPERM") return "dead"; }
   if (!startedAt) return "alive";
   const now = processStartTime(pid);
   return now === null || now === startedAt ? "alive" : "reused";

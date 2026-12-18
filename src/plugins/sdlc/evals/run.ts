@@ -94,7 +94,7 @@ export async function runEvals(cases: EvalCase[], o: { platform?: string; model?
   const prev = previousRun();
   const results: EvalResult[] = [];
   const repeat = Math.max(1, Math.floor(o.repeat ?? 1));
-  for (const c of cases) for (let i = 0; i < repeat; i++) results.push(await runCase(c, o)); // one at a time: keeps cost and CLI load predictable
+  for (const c of cases) for (let i = 0; i < repeat; i++) results.push(await runCase(c, o));
   const never = results.filter((r) => !r.pass && !results.some((x) => x.case === r.case && x.pass));
   const regressions = never.filter((r, i) => never.findIndex((x) => x.case === r.case) === i).flatMap((r) => {
     const was = prev?.results.find((p) => p.case === r.case && p.pass);

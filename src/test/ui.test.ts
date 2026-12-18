@@ -14,7 +14,7 @@ const { updatePolicy } = await import("../plugins/sdlc/workflow/policy.js");
 const { createUiServer } = await import("../ui/server.js");
 
 const risky = { files_affected: 1, reversible: true, breaking: true, has_precedent: true, requirement_clarity: "high" as const };
-const REQ = "# Requirement: x\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n\n## Open Questions\nNone.\n"; // passes the requirement quality gate
+const REQ = "# Requirement: x\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n\n## Open Questions\nNone.\n";
 
 updatePolicy({ requires_human_approval: [{ stage: "plan", when: "risky", auto_approve_after_hours: 0.0000001 }, { stage: "verification", when: "always", auto_approve_after_hours: null }] });
 const wf = new Workflow();
@@ -90,7 +90,7 @@ test("dashboard refuses writes, odd hosts, unknown routes and unknown tasks; the
 });
 
 test("task view carries stages, gate, documents with versions; the document endpoint finds files through the database", async () => {
-  wf.recordArtifact(waiting.task_id, "plan", "# Plan\n\n## Open Questions\n\nNo open questions.\n"); // version 2
+  wf.recordArtifact(waiting.task_id, "plan", "# Plan\n\n## Open Questions\n\nNo open questions.\n");
   const v = wf.taskView(waiting.task_id);
   assert.ok(v.stages.includes("plan") && v.stages.includes("requirement"));
   assert.equal(v.gate?.stage, "plan");
@@ -127,7 +127,7 @@ test("cost view adds up finished sessions per task, marks estimates, and the tas
   };
   put("d_aaaa0001", { source: "reported", input_tokens: 1000, output_tokens: 500, cost_usd: 0.12 });
   put("d_aaaa0002", { source: "estimated", input_tokens: 200, output_tokens: 100 });
-  put("d_aaaa0003", { source: "reported", input_tokens: 5, output_tokens: 5 }, { status: "in-flight" }); // still running: not counted
+  put("d_aaaa0003", { source: "reported", input_tokens: 5, output_tokens: 5 }, { status: "in-flight" });
   const c = wf.costView();
   const row = c.tasks.find((t) => t.task_id === waiting.task_id)!;
   assert.equal(row.title, "needs a nod");
@@ -171,7 +171,7 @@ test("autopilot endpoints: none yet is null, then the run with its tasks and dec
 });
 
 
-const TOKEN = "ab12".repeat(12); // hex, like the real one
+const TOKEN = "ab12".repeat(12);
 async function withActions(fn: (port: number) => Promise<void>) {
   const server = createUiServer(new Workflow(join(data, "workflow.db"), { readOnly: true }), { token: TOKEN, user: "tester", open: () => wf });
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
@@ -183,7 +183,7 @@ function post(port: number, path: string, body: unknown, h: Record<string, strin
   for (const k of Object.keys(headers)) if (headers[k] === "") delete headers[k];
   return new Promise((ok, fail) => {
     const r = request({ host: "127.0.0.1", port, path, method: "POST", headers }, (res) => {
-      let b = ""; res.on("data", (d) => (b += d)); res.on("end", () => { let json: any = null; try { json = JSON.parse(b); } catch { /* not json */ } ok({ status: res.statusCode!, json }); });
+      let b = ""; res.on("data", (d) => (b += d)); res.on("end", () => { let json: any = null; try { json = JSON.parse(b); } catch { } ok({ status: res.statusCode!, json }); });
     });
     r.on("error", (e: any) => (e.code === "ECONNRESET" ? ok({ status: 413, json: null }) : fail(e))); r.end(payload);
   });

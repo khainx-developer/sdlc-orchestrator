@@ -23,7 +23,7 @@ export function knowledgeIndex(projectRoot: string, taskFiles: string[] = [], ma
   try { docs = listKnowledgeDocuments(projectRoot); } catch { return null; }
   const pages: { path: string; line: string; rel: boolean }[] = [];
   for (const d of docs.documents as { path: string; updatedAt: string }[]) {
-    if (d.path.startsWith(".meta/") || d.path.split("/").pop()!.startsWith("_")) continue; // the generated index page is not a source of facts
+    if (d.path.startsWith(".meta/") || d.path.split("/").pop()!.startsWith("_")) continue;
     let md = ""; try { md = readKnowledgeDocument(projectRoot, d.path).content; } catch { continue; }
     const h = parseHeader(md);
     const summary = (h.summary ?? "").replace(/\s+/g, " ").slice(0, 200);

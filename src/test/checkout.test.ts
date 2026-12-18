@@ -58,8 +58,8 @@ test("a second task cannot start a write session while another task's is running
   git("checkout", "-q", "main");
   const m = await startAgentDispatch({ kind: "coding", task_id: "T-g1", platformId: "slow", branch: "story/g1", req: { projectRoot: repo, extraReadRoots: [], prompt: "x" } });
   await assert.rejects(prepareCheckout(repo, "story/g2", "T-g2"), /already has a coding session running/);
-  await prepareCheckout(repo, "story/g1b", "T-g1"); // the same task is not blocked by itself
+  await prepareCheckout(repo, "story/g1b", "T-g1");
   git("checkout", "-q", "main");
   await wait(m.dispatch_id);
-  await prepareCheckout(repo, "story/g2", "T-g2"); // free again once it has finished
+  await prepareCheckout(repo, "story/g2", "T-g2");
 });

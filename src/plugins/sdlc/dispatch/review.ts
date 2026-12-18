@@ -73,7 +73,7 @@ export function changedSymbols(patch: string): string[] {
     if (m) names.add(m[1]);
     m = /^\s*export\s*\{([^}]*)\}/.exec(l);
     if (m) for (const part of m[1].split(",")) { const n = part.trim().split(/\s+as\s+/i).pop()?.trim(); if (n && /^[A-Za-z_$][\w$]*$/.test(n)) names.add(n); }
-    m = /^(?:async\s+)?(?:def|class)\s+([A-Za-z]\w*)/.exec(l); // top-level python, public only
+    m = /^(?:async\s+)?(?:def|class)\s+([A-Za-z]\w*)/.exec(l);
     if (m) names.add(m[1]);
     m = /^func\s+(?:\([^)]*\)\s*)?([A-Z]\w*)/.exec(l) ?? /^type\s+([A-Z]\w*)/.exec(l);
     if (m) names.add(m[1]);

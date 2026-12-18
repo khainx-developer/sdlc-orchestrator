@@ -106,7 +106,7 @@ export class DbSchema {
     const root = normRoot(project_root);
     const readOn = now();
     let content = renderSchemaPage(r, readOn);
-    const red = redactForRepo(root, content) ?? redactSecrets(content); // a comment or a default can carry a connection string
+    const red = redactForRepo(root, content) ?? redactSecrets(content);
     content = red.text;
     const path = schemaPagePath(r.database);
     let existing: string | null = null;

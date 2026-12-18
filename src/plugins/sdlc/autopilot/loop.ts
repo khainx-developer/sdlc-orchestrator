@@ -41,7 +41,7 @@ export async function autopilotLoop(o: LoopOptions): Promise<LoopResult> {
     return (o.isolated ?? ((x) => worktreeSettings(x.project_root).enabled))({ task_id: id, project_root: t.project_root });
   };
   let lastMove = Date.now();
-  let startFailures = 0; // consecutive turns where the agent CLI could not even be started
+  let startFailures = 0;
 
   const over = (): LoopResult["reason"] | null => {
     const run = wf.autonomy.getRun(run_id);
@@ -100,10 +100,10 @@ export async function autopilotLoop(o: LoopOptions): Promise<LoopResult> {
       for (const t of wave) {
         end = over();
         if (end) { stop = stop ?? end; break; }
-        if (wf.getTask(t.task_id).parked_reason) continue; // parked by an earlier turn of this round
+        if (wf.getTask(t.task_id).parked_reason) continue;
         running.push(one(t));
       }
-      const settled = await Promise.allSettled(running); // never leave a turn running behind our back
+      const settled = await Promise.allSettled(running);
       const failed = settled.find((x): x is PromiseRejectedResult => x.status === "rejected");
       if (failed) throw failed.reason;
       if (stop) return { reason: stop, turns };

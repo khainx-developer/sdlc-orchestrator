@@ -27,7 +27,7 @@ export function cancelDispatch(requested: string, reason = "cancelled by user"):
   const live = running.get(id);
   waiting.get(id)?.(reason);
   executionEvents.publish({ name: "execution.cancelled", executionId: id, worker: { platform: m.platform, model: m.model }, status: "cancelled", metadata: { ...m.request_metadata, plugin_id: m.plugin_id ?? PLUGIN_ID, project_root: m.project_root, task_id: m.task_id, kind: m.kind } });
-  if (live) { live.meta.error = reason; live.runtime.kill(live.pid); return getDispatch(m.dispatch_id); } // the close handler finishes the record
+  if (live) { live.meta.error = reason; live.runtime.kill(live.pid); return getDispatch(m.dispatch_id); }
   const who = m.pid ? checkProcess(m.pid, m.pid_started_at) : "dead";
   if (who === "alive") killTree(m.pid);
   m.status = "failed"; m.error = reason; m.finished_at = new Date().toISOString(); save(m);
@@ -46,9 +46,9 @@ export function getDispatch(requested: string): DispatchMeta {
   if (m.queued && m.status === "in-flight" && !waiting.has(id)) {
     m.status = "failed"; m.error = "lost while queued: the dispatch server restarted before a place came free"; m.finished_at = new Date().toISOString(); save(m);
   }
-  if (isRunning(m.status) && m.pid && !running.has(id)) { // sessions this process started finish via their own close handler
+  if (isRunning(m.status) && m.pid && !running.has(id)) {
     const who = checkProcess(m.pid, m.pid_started_at);
-    if (who !== "alive") { // owning process is gone and never wrote a result (e.g. the server restarted mid-run), or its pid now belongs to another process
+    if (who !== "alive") {
       m.status = "failed";
       m.error = who === "reused" ? `process lost: pid ${m.pid} now belongs to a different process (the pid was reused), so the session is gone` : "process lost: dispatch server restarted or child died before reporting";
       m.finished_at = new Date().toISOString(); save(m);
@@ -64,7 +64,7 @@ export function getDispatch(requested: string): DispatchMeta {
     const now = Date.now();
     const quietFor = Math.round((now - Date.parse(m.last_activity_at ?? m.started_at)) / 1000);
     (m as any).elapsed_seconds = Math.round((now - Date.parse(m.started_at)) / 1000);
-    (m as any).quiet_seconds = quietFor; // 0 output is normal for some CLIs (they print once at the end), so this is a hint, not proof of a hang
+    (m as any).quiet_seconds = quietFor;
   }
   return m;
 }

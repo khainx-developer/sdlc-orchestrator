@@ -31,7 +31,7 @@ export function migrateArtifactsToFiles(db: DatabaseSync): void {
   for (const r of legacy) {
     const rel = artifactRel(r.task_id, r.stage, r.version);
     mkdirSync(dirname(artifactAbs(rel)), { recursive: true });
-    writeFileSync(artifactAbs(rel), r.content); // file first: a crash here leaves the row intact and the next start retries
+    writeFileSync(artifactAbs(rel), r.content);
     db.prepare("UPDATE stage_artifacts SET file=?, content='' WHERE id=?").run(rel, r.id);
   }
 }

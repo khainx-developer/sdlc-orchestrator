@@ -39,9 +39,9 @@ test("no budget configured: nothing is checked or reported", async () => {
 
 test("warn: a dispatch that takes the task over its budget carries a warning, and later dispatches still run", async () => {
   writeCfg({ budget: { task_tokens: 500 } });
-  const first = await wait((await go("T-warn", 800)).dispatch_id); // ~200 tokens
+  const first = await wait((await go("T-warn", 800)).dispatch_id);
   assert.equal(first.budget_warning, undefined, "still within budget");
-  const second = await wait((await go("T-warn", 1600)).dispatch_id); // ~400 more
+  const second = await wait((await go("T-warn", 1600)).dispatch_id);
   assert.match(second.budget_warning ?? "", /over its budget \(warning only\)/);
   assert.match(second.budget_warning ?? "", /estimated, a lower bound/);
   const third = await wait((await go("T-warn", 40)).dispatch_id);
@@ -51,7 +51,7 @@ test("warn: a dispatch that takes the task over its budget carries a warning, an
 
 test("block: once over, new dispatches for that task are refused with a way forward; other tasks are unaffected", async () => {
   writeCfg({ budget: { task_tokens: 300, action: "block" } });
-  const first = await wait((await go("T-block", 2000)).dispatch_id); // ~500 tokens: crosses the limit, but the running dispatch is not killed
+  const first = await wait((await go("T-block", 2000)).dispatch_id);
   assert.equal(first.status, "completed");
   assert.ok(first.budget_warning);
   await assert.rejects(go("T-block", 40), /over its budget[\s\S]*override_budget=true/);
@@ -86,7 +86,7 @@ test("a cost limit counts only costs the CLI reported", () => {
   assert.equal(s.exceeded, false);
   assert.equal(s.estimated_only, false);
   seed("d_c0000002", 0.5);
-  seed("d_c0000003"); // an estimate adds tokens but no cost
+  seed("d_c0000003");
   s = budgetStatus("T-cost", repo)!;
   assert.equal(s.exceeded, true);
   assert.ok(Math.abs(s.used_cost_usd - 1.1) < 1e-9);

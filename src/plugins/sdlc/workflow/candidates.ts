@@ -57,7 +57,7 @@ function applyWith(r: Pick<CandidateRow, "action" | "target" | "source_layer">):
 
 export class Candidates {
   constructor(private readonly wf: Workflow, migrate = true) {
-    if (!migrate) return; // a read-only connection cannot alter the table
+    if (!migrate) return;
     const cols = (this.db.prepare("PRAGMA table_info(memory_candidates)").all() as { name: string }[]).map((c) => c.name);
     for (const [col, ddl] of [["action", "TEXT NOT NULL DEFAULT 'add'"], ["source_layer", "TEXT"], ["source_ref", "TEXT"]] as const)
       if (!cols.includes(col)) this.db.exec(`ALTER TABLE memory_candidates ADD COLUMN ${col} ${ddl}`);
@@ -77,7 +77,7 @@ export class Candidates {
     } else {
       if (!sourceRef) throw new WorkflowError(`${action} needs source_ref: the learning note's text, or the page or file path with a line (knowledge/orders.md:12, CLAUDE.md:30)`);
       if (action === "remove") {
-        sourceLayer = target; // `target` is the layer the item is removed from
+        sourceLayer = target;
         if (input.source_layer && input.source_layer !== target) throw new WorkflowError("for remove, target is the layer the item lives in; omit source_layer");
       } else {
         if (!(CANDIDATE_TARGETS as readonly string[]).includes(input.source_layer ?? "")) throw new WorkflowError(`migrate needs source_layer (${CANDIDATE_TARGETS.join(", ")}): where the content lives now`);

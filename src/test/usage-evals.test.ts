@@ -162,7 +162,7 @@ test("a case file path that escapes the throwaway repo is refused", async () => 
 
 test("runEvals with repeat reports a case that passes only sometimes as flaky, not as a regression", async () => {
   writeFileSync(answerFile, good);
-  await runEvals([REQ], { platform: "fake", pollMs: 50 }); // a previous passing run
+  await runEvals([REQ], { platform: "fake", pollMs: 50 });
   let n = 0;
   const flip = join(dir, "flip.mjs");
   writeFileSync(flip, `

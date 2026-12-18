@@ -18,11 +18,11 @@ export function extractAcceptanceCriteria(context: string): string[] {
         if (lab) found.push({ label: lab[1].replace(/\s/g, "").toUpperCase(), text: lab[2].trim() });
         else if (item) found.push({ text: item[1].trim() });
         else if (line.trim() && /^\s+\S/.test(line) && found.length) found[found.length - 1].text += ` ${line.trim()}`;
-        else if (line.trim() && !/^\s*\*\*.+\*\*:?\s*$/.test(line)) inSection = false; // prose ends the list
+        else if (line.trim() && !/^\s*\*\*.+\*\*:?\s*$/.test(line)) inSection = false;
         continue;
       }
     }
-    const lab = LABELLED.exec(line); // criteria written outside a heading, e.g. "AC1: ..."
+    const lab = LABELLED.exec(line);
     if (lab) found.push({ label: lab[1].replace(/\s/g, "").toUpperCase(), text: lab[2].trim() });
   }
   const seen = new Set<string>();

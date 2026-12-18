@@ -206,7 +206,7 @@ function merge(base: any, patch: any): any {
 }
 
 export function updatePolicy(patch: unknown): Policy {
-  loadPolicy(); // make sure the file exists before locking it
+  loadPolicy();
   return withFileLock(policyPath(), () => {
     const next = PolicySchema.parse(merge(loadPolicy(), patch));
     writeFileAtomic(policyPath(), JSON.stringify(next, null, 2));

@@ -63,7 +63,7 @@ export class Artifacts {
     writeFileSync(artifactAbs(rel), content);
     this.wf.db
       .prepare(
-        "INSERT INTO stage_artifacts (task_id,stage,version,content,file,input_refs_json,skill_version,platform,created_at) VALUES (?,?,?,'',?,?,?,?,?)" // content stays '': databases created before artifacts were files still declare it NOT NULL
+        "INSERT INTO stage_artifacts (task_id,stage,version,content,file,input_refs_json,skill_version,platform,created_at) VALUES (?,?,?,'',?,?,?,?,?)"
       )
       .run(task_id, stage, v, rel, j(input_refs), skill_version ?? null, platform ?? null, now());
     this.wf.db.prepare("INSERT INTO search_fts (kind,task_id,project_root,stage,text) VALUES ('artifact',?,?,?,?)").run(task_id, t.project_root, stage, content);

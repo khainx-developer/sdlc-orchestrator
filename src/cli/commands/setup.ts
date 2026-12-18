@@ -90,7 +90,7 @@ export async function setup(argv: string[], deps: SetupDeps): Promise<{ applied:
   const sc = await p.choose("What if a coding session changes files outside the plan?", [
     { value: "off", label: "off", help: "no check" }, { value: "warn", label: "warn", help: "report it (default)" }, { value: "fail", label: "fail", help: "refuse the result" },
   ], own()?.scope_check ?? cfg.scope_check ?? "warn");
-  if (sc !== (own()?.scope_check ?? cfg.scope_check ?? "warn")) set("scope_check", "scope_check", own()?.scope_check ?? cfg.scope_check ?? "warn (default)", sc); // the default answered "yes, keep it" is no change
+  if (sc !== (own()?.scope_check ?? cfg.scope_check ?? "warn")) set("scope_check", "scope_check", own()?.scope_check ?? cfg.scope_check ?? "warn (default)", sc);
   const wt = await p.confirm("Give each task its own git worktree, so several stories can run in parallel?", own()?.worktree ?? false);
   set("worktree", "worktree", own()?.worktree ?? false, wt);
   if (wt) {

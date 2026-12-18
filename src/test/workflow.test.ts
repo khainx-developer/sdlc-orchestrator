@@ -10,7 +10,7 @@ const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
 const { updatePolicy } = await import("../plugins/sdlc/workflow/policy.js");
 
 const light = { files_affected: 1, reversible: true, breaking: false, has_precedent: true, requirement_clarity: "high" as const };
-const REQ = "# Requirement: x\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n\n## Open Questions\nNone.\n"; // passes the requirement quality gate
+const REQ = "# Requirement: x\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n\n## Open Questions\nNone.\n";
 const risky = { ...light, breaking: true };
 
 test("light task skips to implementation; heavy starts at requirement", () => {
@@ -151,7 +151,7 @@ test("branch name: default story/{key}; per-repo and global branch_pattern; bad 
     assert.equal(mk("/b2", "P-9").branch, "feature/P-9");
     assert.equal(mk("/b3", "P-9").branch, "dev/P-9");
     const adhoc = mk("/b2");
-    assert.equal(adhoc.branch, `feature/${adhoc.task_id}`); // no Jira key: falls back to the task id
+    assert.equal(adhoc.branch, `feature/${adhoc.task_id}`);
 
     for (const bad of ["feature/{nope}", "fixed-name", "main", "{key}..x", "{key}/"]) {
       writeFileSync(cfg, JSON.stringify({ default_platform: "x", branch_pattern: bad }));
@@ -316,7 +316,7 @@ test("review signal: counts edge cases and exhausted retries per repo, honours t
 test("base branch: defaults to what the repo has checked out, never to another story's branch; explicit wins; overlaps say whether the bases match", async () => {
   const { execFileSync } = await import("node:child_process");
   const { mkdirSync, writeFileSync } = await import("node:fs");
-  writeFileSync(join(process.env.SDLC_DATA_DIR!, "config.json"), "{}"); // an earlier test leaves a bad branch_pattern behind
+  writeFileSync(join(process.env.SDLC_DATA_DIR!, "config.json"), "{}");
   const repo = join(tmpdir(), `sdlc-base-${Date.now()}`);
   mkdirSync(repo);
   const git = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: repo, encoding: "utf8" }).trim();
@@ -328,7 +328,7 @@ test("base branch: defaults to what the repo has checked out, never to another s
   const a = mk("story A");
   assert.equal(a.base_branch, "dev", "on dev, so story A is based on dev");
 
-  git("checkout", "-q", "-b", a.branch!); // the human leaves the checkout on story A's branch
+  git("checkout", "-q", "-b", a.branch!);
   assert.equal(mk("story C").base_branch, "dev", "not based on story A's branch");
 
   git("checkout", "-q", "-b", "release", "dev");

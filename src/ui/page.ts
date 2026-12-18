@@ -59,7 +59,6 @@ async function renderInbox(m) {
       ...q.questions.map((x) => el("div", { class: "muted" }, x.id + ". " + x.question + (x.suggested ? "  (suggested: " + x.suggested + ")" : ""))))), "No open questions."),
     group("Needs attention", d.attention.map((t) => taskRow(t, tag("retries: " + t.retry_count, "bad"))), "Nothing flagged."),
     group("Parked by an unattended run", d.parked.map((t) => taskRow(t, el("div", { class: "muted" }, t.reason))), "Nothing parked."));
-  // the rest of the unfinished work, so an empty inbox still shows what is going on
   const waiting = new Set([...d.approvals, ...d.questions, ...d.attention, ...d.parked].map((t) => t.task_id));
   const rest = (await api("/api/tasks" + qs())).filter((t) => !waiting.has(t.task_id));
   const clear = !waiting.size;
@@ -75,7 +74,6 @@ async function renderTasks(m) {
     rows.length ? el("table", {}, el("tr", {}, ["Title", "Stage", "Flags", "Repo", "Updated"].map((h) => el("th", {}, h))), body) : el("div", { class: "empty" }, "No tasks.")));
 }
 
-// Markdown to DOM, text only: headings, lists, fenced code, tables as preformatted text, **bold** and inline code.
 const BT = String.fromCharCode(96), FENCE = new RegExp("^" + BT + BT + BT);
 const SPLIT = new RegExp("(" + BT + "[^" + BT + "]+" + BT + "|[*][*][^*]+[*][*])");
 function inline(parent, text) {
@@ -120,7 +118,6 @@ async function renderDoc(m, id, d) {
     el("div", { class: "doc" }, markdown(x.content))));
 }
 
-// Actions: only when the page was opened with the token from the printed URL and the server allows them.
 let token = null, canAct = false, editing = false;
 async function post(path, body) {
   const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json", "x-ui-token": token }, body: JSON.stringify(body) });

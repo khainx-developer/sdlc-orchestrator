@@ -132,7 +132,7 @@ export function loadConfig(): OrchestratorConfig {
 
 type ProjectEntry = NonNullable<OrchestratorConfig["projects"]>[string];
 
-const sameRoot = (a: string, b: string) => normRoot(a) === normRoot(b); // normRoot already folds slashes and drive-letter case
+const sameRoot = (a: string, b: string) => normRoot(a) === normRoot(b);
 const absChildren = (root: string, e?: ProjectEntry) => (e?.child_repos ?? []).map((c) => normRoot(isAbsolute(c) ? c : resolve(root, c)));
 
 export function projectConfig(root: string): ProjectEntry | undefined {

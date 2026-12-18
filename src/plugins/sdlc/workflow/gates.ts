@@ -28,7 +28,7 @@ export class Gates {
       .get(task_id, stage) as any;
     if (!a) return false;
     const art = this.wf.db.prepare("SELECT MAX(created_at) AS c FROM stage_artifacts WHERE task_id=? AND stage=?").get(task_id, stage) as any;
-    return !art?.c || a.created_at >= art.c; // a revised artifact invalidates an older approval
+    return !art?.c || a.created_at >= art.c;
   }
 
   validTransitions(task_id: string) {

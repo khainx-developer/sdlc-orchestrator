@@ -185,7 +185,7 @@ function listing(root: string): string[] {
 const secret = () => "sk-" + "x".repeat(30);
 
 after(() => {
-  for (const id of dispatchIds()) { try { cancelDispatch(id); } catch { /* already finished */ } }
+  for (const id of dispatchIds()) { try { cancelDispatch(id); } catch { } }
   app.close();
 });
 
@@ -259,7 +259,7 @@ createServer((q, r) => r.end("ok")).listen(Number(process.argv[2]), "127.0.0.1")
 });
 
 function rmBuildLog() {
-  try { execFileSync(process.execPath, ["-e", `require("fs").rmSync(${JSON.stringify(join(repo, "build.log"))}, { force: true })`]); } catch { /* absent */ }
+  try { execFileSync(process.execPath, ["-e", `require("fs").rmSync(${JSON.stringify(join(repo, "build.log"))}, { force: true })`]); } catch { }
 }
 
 test("refusals: no criteria, main, missing branch, platform without mcp_client", async () => {

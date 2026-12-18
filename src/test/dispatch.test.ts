@@ -236,7 +236,7 @@ test("completedArtifact hands a finished analysis document to the workflow serve
   const bad = await wait((await startAgentDispatch({ kind: "coding", task_id: "t9", platformId: "fake", branch: "b", req: { projectRoot: repo, extraReadRoots: [], prompt: "implement" } })).dispatch_id);
   assert.throws(() => completedArtifact("t9", bad.dispatch_id, "plan"), /only analysis dispatches/);
   writeCfg("sneaky");
-  (await import("node:fs")).rmSync(join(repo, "oops.txt"), { force: true }); // left by the earlier read-only test; only NEW dirty files count
+  (await import("node:fs")).rmSync(join(repo, "oops.txt"), { force: true });
   const viol = await wait((await startAgentDispatch({ kind: "analysis", task_id: "t9", platformId: "fake", req: { projectRoot: repo, extraReadRoots: [], prompt: "READ-ONLY please" } })).dispatch_id);
   assert.throws(() => completedArtifact("t9", viol.dispatch_id, "plan"), /is failed/);
 });
@@ -276,7 +276,7 @@ test("scope: files outside the plan's scope are reported as a warning by default
 });
 
 test("scope: files that were already dirty before the session are not blamed on it", async () => {
-  writeGuardCfg("scope:one"); // rewrites the same content to the same files: nothing changes
+  writeGuardCfg("scope:one");
   const r = await wait((await coding({ targetFiles: ["src/"] })).dispatch_id);
   assert.deepEqual(r.files_touched, []);
   assert.equal(r.scope_violation, undefined);
@@ -315,7 +315,7 @@ test("frozen tests: editing one fails the coding dispatch and the original is ba
   const backup = join(bad.frozen_backup!, "tests", "a.test.js");
   assert.ok(existsSync(backup));
   assert.equal(readFileSync(backup, "utf8"), "t1", "the backup holds the file as it was before the session");
-  writeFileSync(join(repo, "tests", "a.test.js"), "t1"); // put it back by hand, as the human would
+  writeFileSync(join(repo, "tests", "a.test.js"), "t1");
 
   writeGuardCfg("scope:six");
   const ok = await wait((await coding({ frozenFiles: ["tests/a.test.js"], targetFiles: ["src/"] })).dispatch_id);
@@ -376,7 +376,7 @@ test("cancel_dispatch kills a hung session, records why, and the stage can be re
   const r = await wait(m.dispatch_id);
   assert.equal(r.status, "failed");
   assert.equal(r.error, "cancelled by test");
-  assert.doesNotThrow(() => process.kill(process.pid, 0)); // the server itself is untouched
+  assert.doesNotThrow(() => process.kill(process.pid, 0));
   assert.equal(cancelDispatch(m.dispatch_id).status, "failed", "cancelling a finished dispatch changes nothing");
 
   writeCfg("none");
@@ -437,7 +437,7 @@ test("a dispatch whose pid was reused by another process is reported lost, and c
   const stranger = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { stdio: "ignore" });
   try {
     const started = processStartTime(stranger.pid!);
-    if (started === null) return; // this platform cannot read a start time: the old pid-only check applies
+    if (started === null) return;
     assert.equal(processStartTime(stranger.pid!), started, "the fingerprint is stable");
     assert.equal(checkProcess(stranger.pid!, started), "alive");
     assert.equal(checkProcess(stranger.pid!, "not-the-start-time"), "reused");

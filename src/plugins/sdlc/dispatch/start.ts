@@ -133,12 +133,12 @@ async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: ()
   const exe = runtime.isolated ? (override.command ?? platform.command) : resolveExe(override.command ?? platform.command);
   const isShim = !runtime.isolated && process.platform === "win32" && /\.(cmd|bat)$/i.test(exe);
   let via = override.prompt_via ?? platform.promptVia;
-  if (via === "arg" && isShim) via = "file"; // shims go through cmd.exe, where multi-line args cannot be quoted safely
+  if (via === "arg" && isShim) via = "file";
   if (via === "arg" && a.req.prompt.length > 8000) via = "file";
   const promptArg = via === "file" ? `Read the file ${promptFile} and follow the instructions in it exactly.` : a.req.prompt;
 
-  const cfgRoot = a.req.projectRoot; // identifies the repo in config.json, budgets and dispatch records
-  const root = a.workDir ?? cfgRoot;  // where the session runs and where its changes are judged
+  const cfgRoot = a.req.projectRoot;
+  const root = a.workDir ?? cfgRoot;
   const verifying = a.kind === "verify";
   const generic = a.kind === "generic";
   const writes = a.kind !== "analysis" && !verifying && !generic;

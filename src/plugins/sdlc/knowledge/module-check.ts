@@ -51,10 +51,10 @@ export function checkModule(repoRoot: string, md: string): ModuleReport {
     if (!/^\s*[-*]\s/.test(line) || !FACT_SECTIONS.has(section)) continue;
     const label = line.replace(/^\s*[-*]\s+/, "").slice(0, 90);
     const hasPathCite = [...line.matchAll(/`([^`\s]+[\\/][^`\s]*|[^`\s]+\.(?:csproj|json|yml|yaml|md|config))`/g)].length > 0;
-    if (!cites.length && !hasPathCite) { if (!/not (?:established|found)/i.test(line)) uncited.push(label); continue; } // a statement that something was not found has nothing to cite
+    if (!cites.length && !hasPathCite) { if (!/not (?:established|found)/i.test(line)) uncited.push(label); continue; }
     const bodies = cites.map((c) => read(slash(c[1]))).filter((t): t is string => t !== null);
     if (!bodies.length) continue;
-    const all = bodies.join("\n") + "\n" + cites.map((c) => slash(c[1])).join("\n"); // a cited file's own path names it too
+    const all = bodies.join("\n") + "\n" + cites.map((c) => slash(c[1])).join("\n");
     const cited = new Set(cites.map((c) => c[0]));
     for (const m of line.matchAll(/`([^`]+)`/g)) {
       if (cited.has(m[0])) continue;
@@ -66,7 +66,7 @@ export function checkModule(repoRoot: string, md: string): ModuleReport {
   }
 
   const headings = new Set([...md.matchAll(/^##\s+(.+?)\s*$/gm)].map((m) => m[1]));
-  const type = md.match(/^Type:\s*(\S+)/m)?.[1]; // only module pages follow the module template; other page types have their own headings
+  const type = md.match(/^Type:\s*(\S+)/m)?.[1];
   const missingSections = type && type !== "module" ? [] : SECTIONS.filter((s) => !headings.has(s));
 
   return {

@@ -46,7 +46,7 @@ export async function prepareWorkDir(root: string, branch: string, taskId: strin
   if (existsSync(join(dir, ".git"))) {
     const current = await git(dir, "rev-parse", "--abbrev-ref", "HEAD");
     if (current !== branch) throw new Error(`worktree ${dir} is on '${current}', not '${branch}'. Remove it with remove_worktree or switch it back by hand.`);
-    if (ws.sparse && await isSparse(dir)) await widenSparse(dir, wanted); // a later session of the task may target other folders
+    if (ws.sparse && await isSparse(dir)) await widenSparse(dir, wanted);
     return dir;
   }
   mkdirSync(join(dir, ".."), { recursive: true });
@@ -62,7 +62,7 @@ export async function prepareWorkDir(root: string, branch: string, taskId: strin
   if (ws.sparse) {
     try {
       await git(dir, "sparse-checkout", "set", "--cone", ...wanted);
-      await git(dir, "read-tree", "-mu", "HEAD"); // populate the (still empty) index and working copy, honouring the sparse set
+      await git(dir, "read-tree", "-mu", "HEAD");
     } catch (e: any) {
       throw new Error(`could not set up the sparse checkout in ${dir}: ${e.stderr?.toString().trim() || e.message}. The worktree exists; remove_worktree to start over.`);
     }
@@ -80,8 +80,8 @@ export function sparseDirs(paths: string[]): string[] {
   for (const raw of paths) {
     let p = raw.trim().replace(/\\/g, "/").replace(/^\.?\//, "");
     const star = p.search(/[*?[{]/);
-    if (star >= 0) p = p.slice(0, star).replace(/[^/]*$/, ""); // keep whole folders only
-    else if (!p.endsWith("/") && /\.[^/]+$/.test(p.split("/").pop() ?? "")) p = p.replace(/[^/]*$/, ""); // looks like a file: use its folder
+    if (star >= 0) p = p.slice(0, star).replace(/[^/]*$/, "");
+    else if (!p.endsWith("/") && /\.[^/]+$/.test(p.split("/").pop() ?? "")) p = p.replace(/[^/]*$/, "");
     p = p.replace(/\/+$/, "");
     if (p && p !== "." && !p.split("/").includes("..")) out.add(p);
   }

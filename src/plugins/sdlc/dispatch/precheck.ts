@@ -119,7 +119,7 @@ export async function runPrecheck(a: { projectRoot: string; workDir?: string; br
     const r = await runCommand(command, dir, timeoutMs);
     const duration_ms = Date.now() - t0;
     const tail = r.output.slice(-OUTPUT_TAIL);
-    const safe = redactForRepo(a.projectRoot, tail)?.text ?? tail; // a tool's output can quote a token it found: never pass it on raw
+    const safe = redactForRepo(a.projectRoot, tail)?.text ?? tail;
     if (r.code === 0 && !(security(name) && foundDespiteExitZero(command, r.output))) { checks.push({ name, command, status: "passed", exit_code: 0, duration_ms }); continue; }
     const why = security(name) && !r.timedOut && r.code !== 0 ? cannotRun(r.code, r.output) : null;
     if (why) { checks.push({ name, command, status: "skipped", note: `could not run: ${why}` }); continue; }

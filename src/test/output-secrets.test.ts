@@ -40,7 +40,7 @@ async function code(files: object, text: string, kind: "coding" | "analysis" = "
   return getDispatch(m.dispatch_id);
 }
 
-const AWS = "AKIA" + "ABCDEFGHIJKLMNOP"; // assembled so this file holds no complete key
+const AWS = "AKIA" + "ABCDEFGHIJKLMNOP";
 const ASSIGNED = 'const apiToken = "' + "Zx9" + 'qLm2Pv8RtYw4Hs";';
 
 test("a secret in what the session printed is flagged by kind and count, the value is never stored as a count", async () => {

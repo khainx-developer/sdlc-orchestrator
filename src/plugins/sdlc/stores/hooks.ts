@@ -50,7 +50,7 @@ const payload = (event: HookEvent, ctx: HookContext) => JSON.stringify({ event, 
 function finish(h: HookDef, event: HookEvent, ctx: HookContext, started: number, code: number | null, raw: string, startError?: string): HookResult {
   let output: string;
   try { output = redactSecrets((startError ?? raw).replace(/\[[0-9;]*[A-Za-z]/g, "").trim().slice(-MAX_OUTPUT), loadConfig().redact_extra ?? []).text; }
-  catch { output = "[output withheld: redaction failed, check redact_extra in config.json]"; } // a bad pattern must not crash the server or leak the text
+  catch { output = "[output withheld: redaction failed, check redact_extra in config.json]"; }
   const r: HookResult = { name: h.name, event, ok: code === 0 && !startError, exit_code: code, ms: Date.now() - started, output };
   attempt(() => appendFileSync(logFile(), JSON.stringify({ at: new Date().toISOString(), task_id: ctx.task_id ?? null, stage: ctx.stage ?? null, project_root: ctx.project_root, ...r }) + "\n"));
   return r;

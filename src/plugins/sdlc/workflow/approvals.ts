@@ -28,7 +28,7 @@ export class Approvals {
       const g = this.wf.gates.requiredGate(t, t.stage, pol);
       if (!g || this.wf.gates.isApproved(t.task_id, t.stage)) continue;
       const hasArtifact = this.wf.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=? AND stage=?").get(t.task_id, t.stage);
-      if (!hasArtifact) continue; // nothing to approve yet
+      if (!hasArtifact) continue;
       out.push({ t, g, hours: (Date.now() - Date.parse(t.stage_entered_at)) / 3.6e6 });
     }
     return out;

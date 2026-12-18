@@ -43,16 +43,16 @@ test("a full run asks plain questions, shows the plan, and writes everything onl
   resetConfig();
   const r = repo();
   const s = scripted([
-    "n",                               // default model groups: not now
-    "github",                          // ticket source
-    "y",                               // use the detected test command
-    "y", "fail", "n", "",            // tests first, scope check, worktree, static analysis
-    "y", "y", "y",                     // ci gate, read from GitHub, save the names
-    "y", "alice,bob",                  // pr feedback, authors
-    "n",                               // database structure
-    "n",                               // deploy
-    "y",                               // apply
-    "skip",                            // do not install the agent
+    "n",
+    "github",
+    "y",
+    "y", "fail", "n", "",
+    "y", "y", "y",
+    "y", "alice,bob",
+    "n",
+    "n",
+    "y",
+    "skip",
   ]);
   const l = logs();
   const res = await setup(["--repo", r], { prompt: s.prompt, gh: okGh(["build", "SonarCloud Code Analysis"]), log: l.log });
@@ -138,10 +138,10 @@ test("a new setup offers the small, medium and large model groups for the platfo
   resetConfig();
   const r = repo();
   const s = scripted([
-    "y",                                                   // set up the model tiers
-    "", "", "",                                            // small, medium, large: take the suggestion
-    "",                                                    // ticket source: keep
-    "y", "", "", "", "", "n", "n", "n", "n", "y", "skip",       // test command, checks, ci, pr feedback, db, apply, no install
+    "y",
+    "", "", "",
+    "",
+    "y", "", "", "", "", "n", "n", "n", "n", "y", "skip",
   ]);
   const l = logs();
   await setup(["--repo", r], { prompt: s.prompt, log: l.log, detect: (id) => id === "claude" || id === "cursor" });
@@ -160,9 +160,9 @@ test("default model groups: only the platforms found are suggested, a bad answer
   const r = repo();
   const s = scripted([
     "y",
-    "nope:x", "claude:claude-haiku-5-5",                   // small: unknown platform, then fixed
-    "none", "",                                            // medium skipped; large: the suggestion (claude only)
-    "",                                                    // ticket source: keep
+    "nope:x", "claude:claude-haiku-5-5",
+    "none", "",
+    "",
     "y", "", "", "", "", "n", "n", "n", "n", "y", "skip",
   ]);
   const l = logs();

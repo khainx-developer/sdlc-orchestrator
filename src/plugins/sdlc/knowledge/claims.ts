@@ -32,7 +32,7 @@ export function extractClaims(repoRoot: string, md: string): Claim[] {
   };
   for (const line of md.split(/\r?\n/)) {
     const h = line.match(/^(#{1,3})\s+(.+?)\s*$/);
-    if (h) { flush(); if (h[1].length <= 2) section = h[2]; continue; } // "###" subsections stay in their "##" section
+    if (h) { flush(); if (h[1].length <= 2) section = h[2]; continue; }
     if (!FACT.has(section)) continue;
     if (/^\s*[-*]\s/.test(line)) { flush(); buf = [line.replace(/^\s*[-*]\s+/, "")]; }
     else if (/^\S/.test(line) && !buf.length && section === "Purpose") buf = [line];

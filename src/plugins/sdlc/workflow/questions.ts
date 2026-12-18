@@ -1,14 +1,14 @@
 export interface OpenQuestion {
-  id: string; // Q1, Q2... stable once written into the document
+  id: string;
   question: string;
   why: string | null;
   suggested: string | null;
 }
 
 interface Block {
-  start: number; // [start, end) is replaced when the questions change
+  start: number;
   end: number;
-  legacy: boolean; // old `Open Questions: [ ... ]` template rather than a `## Open Questions` heading
+  legacy: boolean;
   body: string[];
 }
 
@@ -46,7 +46,7 @@ function parseBody(body: string[], legacy: boolean): OpenQuestion[] {
     if ((m = /^[-*]\s+\*\*Q(\d+)\.\*\*\s+(.*)$/.exec(line))) { id = `Q${m[1]}`; text = m[2]; }
     else if (legacy) text = line.trim().replace(/^[-*]\s+/, "");
     else if ((m = /^\d+\.\s+(.*)$/.exec(line)) || (m = /^[-*]\s+(.*)$/.exec(line))) text = m[1];
-    if (text === null) continue; // an unlabelled continuation line: ignore
+    if (text === null) continue;
     cur = { id: id ?? `Q${out.length + 1}`, question: clean(text), why: null, suggested: null };
     out.push(cur);
   }

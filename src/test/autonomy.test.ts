@@ -16,7 +16,7 @@ const { BUILTIN_PLATFORM_IDS } = await import("../config/builtin-platforms.js");
 const { PLATFORMS } = await import("../ai-runtime-adapter/platforms/platforms.js");
 
 const light = { files_affected: 1, reversible: true, breaking: false, has_precedent: true, requirement_clarity: "high" as const };
-const REQ = "# Requirement: x\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n\n## Open Questions\nNone.\n"; // passes the requirement quality gate
+const REQ = "# Requirement: x\n\n## Acceptance Criteria\n1. a failing send is retried 3 times\n2. a permanent failure returns false\n\n## Open Questions\nNone.\n";
 const heavy = { ...light, requirement_clarity: "low" as const };
 const breaking = { ...light, breaking: true };
 const doc = (qs: string) => `# Requirement\n\n## Open Questions\n${qs}\n`;
@@ -409,7 +409,7 @@ test("tasks in a worktree repo take turns concurrently up to the cap; a shared c
       turn: async (t) => {
         active++; peak = Math.max(peak, active);
         await new Promise((r) => setTimeout(r, 20));
-        wf.autonomy.park(t.task_id, "needs a decision", "Which?", "x"); // moves the task, so the idle clock resets
+        wf.autonomy.park(t.task_id, "needs a decision", "Which?", "x");
         active--;
         return { ok: true, output: "ok", exit_code: 0, timed_out: false };
       },

@@ -79,7 +79,7 @@ test("failing e2e tests are a finding: the dispatch completes with e2e_passed fa
 });
 
 test("a session that edits production code fails and the e2e command is never run", async () => {
-  const marker = join(repo, "ran.txt"); // the e2e command runs in the repo folder
+  const marker = join(repo, "ran.txt");
   const m = await wait((await start("bad", node("require('fs').writeFileSync('ran.txt','1')"))).dispatch_id);
   assert.equal(m.status, "failed");
   assert.deepEqual(m.scope_violation, ["prod.txt"]);

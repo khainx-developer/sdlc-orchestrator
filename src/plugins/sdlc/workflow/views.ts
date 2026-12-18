@@ -64,7 +64,7 @@ export class Views {
     const questions: object[] = [];
     for (const t of pending) {
       let q;
-      try { q = parseOpenQuestions(this.wf.getArtifact(t.task_id, t.stage).content); } catch { continue; } // no document yet, or unreadable
+      try { q = parseOpenQuestions(this.wf.getArtifact(t.task_id, t.stage).content); } catch { continue; }
       if (q.length) questions.push({ task_id: t.task_id, title: t.title, stage: t.stage, project_root: t.project_root, count: q.length, questions: q.map((x) => ({ id: x.id, question: x.question, suggested: x.suggested })) });
     }
     const brief = (t: (typeof pending)[number]) => ({ task_id: t.task_id, title: t.title, stage: t.stage, project_root: t.project_root });

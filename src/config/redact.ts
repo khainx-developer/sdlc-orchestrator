@@ -3,7 +3,7 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { redactSettings } from "./config.js";
 
-interface Rule { kind: string; re: RegExp; /** keep this capture group (the key name) and replace the rest */ keep?: number }
+interface Rule { kind: string; re: RegExp; keep?: number }
 
 const RULES: Rule[] = [
   { kind: "private-key", re: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g },
@@ -52,11 +52,11 @@ export function scanFilesForSecrets(root: string, files: string[], extra: string
       const st = statSync(abs);
       if (!st.isFile() || st.size > MAX_SCAN_BYTES) { skipped++; continue; }
       const buf = readFileSync(abs);
-      if (buf.includes(0)) { skipped++; continue; } // binary
+      if (buf.includes(0)) { skipped++; continue; }
       scanned++;
       const { counts } = redactSecrets(buf.toString("utf8"), extra);
       if (Object.keys(counts).length) found[f] = counts;
-    } catch { skipped++; } // deleted or unreadable: nothing to scan
+    } catch { skipped++; }
   }
   return { found, scanned, skipped };
 }

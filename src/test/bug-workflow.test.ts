@@ -127,7 +127,7 @@ test("a hotfix starts light, needs ci_gate on, and cannot be done without an app
   assert.throws(() => wf.transition(id, "done", "x"), /last verdict: changes-requested/);
   cycle("approve");
   assert.equal(wf.transition(id, "done", "reviewed and green").stage, "done");
-  config(); // the gate turned off later must not open a way round it
+  config();
   const id2 = wf.createTask({ project_root: ROOT, title: "plain bug", source: "adhoc", flags: light, kind: "bug" }).task_id;
   assert.equal(wf.bugs.view(id2)?.hotfix, false);
 });

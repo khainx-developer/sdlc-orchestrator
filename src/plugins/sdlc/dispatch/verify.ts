@@ -8,7 +8,7 @@ type RepoSettings = ReturnType<typeof repoSettings>;
 
 export function verifyAnalysis(a: { text: string; changed: string[] }): Partial<DispatchMeta> {
   const out: Partial<DispatchMeta> = { artifact: extractArtifact(a.text) };
-  if (a.changed.length) out.read_only_violation = a.changed; // the platform could not (or did not) keep the session read-only
+  if (a.changed.length) out.read_only_violation = a.changed;
   return out;
 }
 
