@@ -88,7 +88,7 @@ export class Cycles {
     if (ev.state === "no_checks" || ev.state === "no_required_checks") {
       record("not_passed");
       return { action: "not_passed" as const, ...base, message: ev.state === "no_checks"
-        ? "The PR has no checks at all. That is not a pass. Tell the human; they can add CI to the repo, or waive the gate on their say-so (waive_ci_gate)."
+        ? "The PR has no checks at all. That is not a pass. Tell the human; they can add CI to the repo, or waive the gate on their say-so (waive_gate, gate ci)."
         : `The PR has checks, but none is required on the base branch and none is listed in ci_required_checks. That is not a pass. Ask the human to list the checks that count: sdlc-orchestrator config set ci_required_checks "<name>,<name>" --repo <path>. Checks seen (not counted): ${summary.ignored.join(", ") || "none"}.` };
     }
     if (ev.state === "passed") {
@@ -113,7 +113,7 @@ export class Cycles {
   waiveCiGate(task_id: string, reason: string) {
     const t = this.wf.shape(this.wf.row(task_id));
     requireFeature(t.project_root, "ci_gate");
-    if (t.stage !== "review") throw new WorkflowError(`waive_ci_gate applies to a task in 'review'; task is in '${t.stage}'`);
+    if (t.stage !== "review") throw new WorkflowError(`waive_gate with gate "ci" applies to a task in 'review'; task is in '${t.stage}'`);
     if (t.autonomous) throw new WorkflowError("an autonomous run never waives the CI gate: park the task for the human instead");
     if (reason.trim().length < 3) throw new WorkflowError("reason is empty: say why the gate is waived");
     this.wf.db.prepare("INSERT INTO ci_cycles (task_id,pr_number,head_sha,state,failing,action,created_at) VALUES (?,?,?,?,?,?,?)")

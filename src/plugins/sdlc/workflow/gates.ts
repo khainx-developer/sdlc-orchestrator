@@ -73,12 +73,12 @@ export class Gates {
     if (t.stage === "requirement" && forward && to !== "cancelled") {
       const g = this.wf.requirementGate(t.task_id);
       if (g.state === "failed")
-        return `requirement quality gate: ${g.problems.join("; ")}. Answer the open questions or revise the requirement (answer_open_questions, or dispatch the requirement again with the feedback); only if the human says so, waive_requirement_gate${t.autonomous ? ". In an autonomous run park the task instead" : ""}`;
+        return `requirement quality gate: ${g.problems.join("; ")}. Answer the open questions or revise the requirement (answer_open_questions, or dispatch the requirement again with the feedback); only if the human says so, waive_gate with gate "requirement"${t.autonomous ? ". In an autonomous run park the task instead" : ""}`;
     }
     if (t.stage === "plan" && to === "implementation") {
       const g = this.wf.testLevelsGate(t.task_id);
       if (g.state === "failed")
-        return `test levels gate (test_levels is on): ${g.problems.join("; ")}. Revise the plan's Test Plan (dispatch the plan again with this as feedback); only if the human says so, waive_test_levels_gate${t.autonomous ? ". In an autonomous run park the task instead" : ""}`;
+        return `test levels gate (test_levels is on): ${g.problems.join("; ")}. Revise the plan's Test Plan (dispatch the plan again with this as feedback); only if the human says so, waive_gate with gate "test_levels"${t.autonomous ? ". In an autonomous run park the task instead" : ""}`;
     }
     const bug = t.kind === "bug" ? this.wf.bugs.view(t.task_id) : null;
     if (bug && t.stage === "implementation" && to === "test" && bug.reproduction === "missing")
@@ -91,7 +91,7 @@ export class Gates {
     if (t.stage === "review" && to === "done" && featureState(t.project_root, "ci_gate").on) {
       const ci = this.wf.ciStatus(t.task_id);
       if (ci.gate !== "passed" && ci.gate !== "waived")
-        return `ci_gate is on: the PR's required checks have not passed (${ci.gate === "none" ? "no CI result reported yet for this review" : `last result: ${ci.gate}`}). Read the PR's checks and call handle_ci_result; or, only if the human says so, waive_ci_gate`;
+        return `ci_gate is on: the PR's required checks have not passed (${ci.gate === "none" ? "no CI result reported yet for this review" : `last result: ${ci.gate}`}). Read the PR's checks and call handle_ci_result; or, only if the human says so, waive_gate with gate "ci"`;
     }
     if (t.stage === "review" && to === "done" && featureState(t.project_root, "pr_feedback").on) {
       const b = this.wf.prFeedback.blocker(t.task_id);

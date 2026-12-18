@@ -89,7 +89,7 @@ For heavy tasks, each stage runs as a **read-only dispatch**:
 | **Design** | The chosen approach and the alternatives rejected | Confirm or revise |
 | **Plan** | Ordered steps ("touch file X to do Y"), the files touched, a **test plan** | Review; approve if the gate applies |
 
-**Requirement quality gate.** A requirement cannot move on while it has no acceptance criteria, a criterion that cannot be tested as written (too short, or only a vague word such as "fast" or "user-friendly" with no number, quoted text or named outcome), or an unanswered open question. The server checks the document itself when the task tries to leave the requirement stage, so it holds in chat, in the dashboard and in an autonomous run (which answers questions that have a suggested default and parks the rest). `check_requirement` shows the problems before that. Only you can overrule it (`waive_requirement_gate`, with a reason; it covers that version of the document and a revision needs it again). It cannot tell a wise criterion from a foolish one: the review and you still judge that.
+**Requirement quality gate.** A requirement cannot move on while it has no acceptance criteria, a criterion that cannot be tested as written (too short, or only a vague word such as "fast" or "user-friendly" with no number, quoted text or named outcome), or an unanswered open question. The server checks the document itself when the task tries to leave the requirement stage, so it holds in chat, in the dashboard and in an autonomous run (which answers questions that have a suggested default and parks the rest). `check_requirement` shows the problems before that. Only you can overrule it (`waive_gate` (gate `requirement`), with a reason; it covers that version of the document and a revision needs it again). It cannot tell a wise criterion from a foolish one: the review and you still judge that.
 
 Each document is a Markdown file you can read in any editor (`artifacts/<task>/<stage>.v<N>.md`). **Revising makes a new version** rather than overwriting, and the next stage reads the latest, including your edits. Documents are stamped with the skill version and platform that produced them.
 
@@ -139,7 +139,7 @@ Off by default. When it is on for a repo, the plan's Test Plan must label every 
 - [none] AC3 the delay is an internal constant, covered by the timing in AC1
 ```
 
-`unit` is a fast test of one piece of logic, `api` calls the real API or integrated components (owed when a contract or an integration changes), `e2e` is one of a few critical journeys (never owed for every story), and `none` says a criterion is deliberately not tested and why. The criterion ids come right after the label. Before the task may start implementation the server checks the stored plan: every test has a label, names a criterion that exists in the requirement, and every criterion is covered by a test or a `[none]` with a reason. `check_test_levels` shows the problems first; only you can overrule it (`waive_test_levels_gate`, with a reason, for that version of the plan). The check is about the shape. Whether the level is enough for the risk is the AI review's job: it is handed the level of each criterion and reports "no API test covers AC2" as a finding.
+`unit` is a fast test of one piece of logic, `api` calls the real API or integrated components (owed when a contract or an integration changes), `e2e` is one of a few critical journeys (never owed for every story), and `none` says a criterion is deliberately not tested and why. The criterion ids come right after the label. Before the task may start implementation the server checks the stored plan: every test has a label, names a criterion that exists in the requirement, and every criterion is covered by a test or a `[none]` with a reason. `check_test_levels` shows the problems first; only you can overrule it (`waive_gate` (gate `test_levels`), with a reason, for that version of the plan). The check is about the shape. Whether the level is enough for the risk is the AI review's job: it is handed the level of each criterion and reports "no API test covers AC2" as a finding.
 
 ### Database structure (option `db_schema`)
 
@@ -204,7 +204,7 @@ Off by default. With it on, the review step has one more rule: the task cannot b
 - **Result.** `pending` (nothing stored, check again when you ask, no polling loop), `failed`, `passed`, or `no_checks` / `no_required_checks`, which are shown as such and are never a pass.
 - **Failed.** The redacted failure output goes back to implementation as the next coding instructions, up to `ci_retry_limit` (policy, default 1). This is its own limit, not a test retry. After it the task is flagged `needs_attention` (parked, in an autonomous run) and you see every report.
 - **Passed** lets the task leave review. A result belongs to the review it was made in: a task sent back and returned needs a new one.
-- **Waive.** `waive_ci_gate` needs your say-so and a reason, is logged, and is refused in an autonomous run.
+- **Waive.** `waive_gate` (gate `ci`) needs your say-so and a reason, is logged, and is refused in an autonomous run.
 - CI text is untrusted and may hold secrets: it is redacted before it is stored or shown. The orchestrator never merges.
 
 ### PR feedback (option `pr_feedback`)

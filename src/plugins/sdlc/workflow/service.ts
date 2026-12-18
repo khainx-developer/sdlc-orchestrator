@@ -228,6 +228,12 @@ export class Workflow {
   handleCiResult(task_id: string, a: { pr_number: number; head_sha?: string; checks: CiCheckInput[] }) { return this.cycles.handleCiResult(task_id, a); }
 
   waiveCiGate(task_id: string, reason: string) { return this.cycles.waiveCiGate(task_id, reason); }
+  waiveGate(task_id: string, gate: "requirement" | "test_levels" | "ci", reason: string) {
+    if (gate === "requirement") return this.waiveRequirementGate(task_id, reason);
+    if (gate === "test_levels") return this.waiveTestLevelsGate(task_id, reason);
+    if (gate === "ci") return this.waiveCiGate(task_id, reason);
+    throw new WorkflowError(`unknown gate '${gate}': use requirement, test_levels or ci`);
+  }
 
   ciHistory(task_id: string) { return this.cycles.ciHistory(task_id); }
 

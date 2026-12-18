@@ -50,12 +50,6 @@ export function registerTaskTools(server: McpServer): void {
       checks: z.array(z.object({ name: z.string(), state: z.string(), required: z.boolean().optional(), url: z.string().optional(), output: z.string().optional() })) },
     (a) => run(() => wf.handleCiResult(a.task_id, a))
   );
-  server.tool(
-    "waive_ci_gate",
-    "Only when ci_gate is on, and only when the human says so in this chat (a flaky check, a repo with no CI). Needs their reason; it is logged. Lets a task in 'review' go to done without a passing CI result. Refused in an autonomous run.",
-    { task_id: tid, reason: z.string() },
-    (a) => run(() => wf.waiveCiGate(a.task_id, a.reason))
-  );
   server.tool("update_linked_refs", "Merge external refs (jira_key, github_issue, pr_number, ...).", { task_id: tid, linked_refs_patch: z.record(z.string(), z.any()) }, (a) => run(() => wf.updateLinkedRefs(a.task_id, a.linked_refs_patch)));
   server.tool(
     "delete_task", "PERMANENTLY remove a task and all its artifacts/history (use transition_stage -> cancelled to keep history instead). Only after the user explicitly confirms. Does not delete git branches.",

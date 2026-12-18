@@ -22,22 +22,16 @@ export function registerDocumentTools(server: McpServer): void {
     (a) => run(() => wf.requirementGate(a.task_id)),
   );
   server.tool(
-    "waive_requirement_gate",
-    "Only when the human says so in this chat: let a task leave the requirement stage although its requirement fails the quality gate (no testable criteria, or open questions left). Needs their reason; it is logged and covers this version of the document only. Refused in an autonomous run. Try answering the questions or revising the requirement first.",
-    { task_id: tid, reason: z.string() },
-    (a) => run(() => wf.waiveRequirementGate(a.task_id, a.reason)),
-  );
-  server.tool(
     "check_test_levels",
     "Only when the repo's option test_levels is on. The test levels gate for a task's latest plan, read only: state passed | waived | failed, which levels cover each acceptance criterion, and the problems (a test with no level label, a test naming no criterion, a criterion no test covers). The server applies the same check when the task tries to start implementation.",
     { task_id: tid },
     (a) => run(() => wf.testLevelsReport(a.task_id)),
   );
   server.tool(
-    "waive_test_levels_gate",
-    "Only when test_levels is on and the human says so in this chat: let a task start implementation although its plan's Test Plan fails the test levels gate. Needs their reason; it is logged and covers this version of the plan only. Refused in an autonomous run. Try revising the plan first.",
-    { task_id: tid, reason: z.string() },
-    (a) => run(() => wf.waiveTestLevelsGate(a.task_id, a.reason)),
+    "waive_gate",
+    "Only when the human says so in this chat: overrule one failed gate on a task, with their reason. It is logged and refused in an autonomous run (park the task instead). gate=requirement lets a task leave the requirement stage although its requirement fails the quality gate; it covers this version of the document only, so try answering the questions or revising the requirement first. gate=test_levels (only when test_levels is on) lets a task start implementation although its plan's Test Plan fails the test levels gate; it covers this version of the plan only, so try revising the plan first. gate=ci (only when ci_gate is on; a flaky check, a repo with no CI) lets a task in 'review' go to done without a passing CI result.",
+    { task_id: tid, gate: z.enum(["requirement", "test_levels", "ci"]), reason: z.string() },
+    (a) => run(() => wf.waiveGate(a.task_id, a.gate, a.reason)),
   );
   server.tool("get_stage_artifact", "Latest version unless one is given.", { task_id: tid, stage: z.string(), version: z.number().optional() }, (a) => run(() => wf.getArtifact(a.task_id, a.stage, a.version)));
   server.tool(
