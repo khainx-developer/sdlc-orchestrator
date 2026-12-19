@@ -354,10 +354,12 @@ A provider is an AI CLI that runs as a worker, or as the chat host. Three are bu
 
 | Platform id | Chat host (`install --target`) | Worker sessions | Notes |
 |---|---|---|---|
-| `claude` (Claude Code) | `claude` | Yes | Run against the real CLI on Windows only; Linux and macOS sandbox behaviour is not verified ([docs/security.md](docs/security.md)) |
-| `copilot` (GitHub Copilot CLI) | `copilot-cli` | Yes | Reports no token usage, so cost figures are lower bounds |
-| `cursor` (Cursor agent) | `cursor` | Yes | Browser verification is refused on Cursor ([docs/configuration.md](docs/configuration.md)) |
+| `claude` (Claude Code) | `claude` | Yes | Dispatch and restriction rules run against the real CLI on Windows only; Linux and macOS are not verified ([docs/security.md](docs/security.md)) |
+| `copilot` (GitHub Copilot CLI) | `copilot-cli` | Yes | Restriction rules and verify checked against the real CLI on Windows. Reports no token usage, so cost figures are lower bounds |
+| `cursor` (Cursor agent) | `cursor` | Yes | Not verified against a real dispatch; its deny rules are not applied by this tool. Browser verification is refused on Cursor ([docs/configuration.md](docs/configuration.md)) |
 | Custom command | No | Yes | Declared under `platforms` in `config.json`; example in `config/config.example.json` |
+
+No platform is preferred by the design. The chat host and each worker are chosen separately, and a model group (`small`, `medium` or `large`) can list members on several platforms: when one hits a usage or rate limit the next takes over, and `groups add <name> ... --rotate` spreads new dispatches across the members ([docs/configuration.md](docs/configuration.md#model-groups-the-small-medium-and-large-tiers)). The example config uses `claude` because the built-in default suggestions do, not because the tool needs it.
 
 Each CLI must be installed and signed in on your machine. This project adds no AI service of its own: prompts and the files a worker reads go to that vendor under your account ([docs/security.md](docs/security.md#data-handling-and-secrets)). To add a built-in platform, see the `add-platform` recipe in [AGENTS.md](AGENTS.md).
 
@@ -367,7 +369,7 @@ Version 0.1.0, `private: true` in `package.json`, no tagged release and no publi
 
 **Works today (covered by `npm test`, run on Linux and Windows in CI):** the workflow stages, gates, retry limits, scope check, review, the CLI and the dashboard, against fake worker CLIs.
 
-**Tried against real CLIs:** the three built-in adapters, in limited runs described under [Development](#development). There is no evidence yet of use at team scale, so it is not claimed to be production-ready. Start on a repo where a wrong branch costs you nothing.
+**Tried against real CLIs:** Claude Code and Copilot CLI in limited manual runs, Cursor Agent only partly, all on Windows ([Development](#development), [docs/security.md](docs/security.md)). There is no evidence yet of use at team scale, so it is not claimed to be production-ready. Start on a repo where a wrong branch costs you nothing.
 
 **Known limitations:**
 - Not built: Confluence pull and push, creating Jira stories, release notes, deploy ([docs/lifecycle-workflow.md](docs/lifecycle-workflow.md)).
@@ -420,4 +422,4 @@ State lives under `~/.ai-sdlc-orchestrator/` (override with `SDLC_DATA_DIR`): co
 
 ## Development
 
-`npm run build` compiles to `dist/`; `npm test` builds, runs every test and `evals check`. GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci` and `npm test` on every pull request and push to `main`, on Linux and Windows; it never runs `evals run` and uses no secrets. The source is layered (interfaces, domains, stores and settings, shared; a module imports only from its own layer or below): [architecture.md](docs/architecture.md#code-layers). The product is also being split into a plugin, a general-purpose core and a runtime adapter: [ai-factory-architecture.md](ai-factory-architecture.md). The Copilot CLI, Cursor and Claude Code adapters have been run against the real CLIs. For Claude Code 2.1.337 on Windows, one read-only analysis dispatch, one coding dispatch and one read-only write attempt behaved as the adapter assumes (model selection, usage and output capture, the per-dispatch `--settings` file, read-only enforcement). The installed `sdlc-orchestrator` agent (`install --target claude`) was opened in a new chat and answers.
+`npm run build` compiles to `dist/`; `npm test` builds, runs every test and `evals check`. GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci` and `npm test` on every pull request and push to `main`, on Linux and Windows; it never runs `evals run` and uses no secrets. The source is layered (interfaces, domains, stores and settings, shared; a module imports only from its own layer or below): [architecture.md](docs/architecture.md#code-layers). The product is also being split into a plugin, a general-purpose core and a runtime adapter: [ai-factory-architecture.md](ai-factory-architecture.md). Real-CLI evidence, all on Windows and from manual runs: Claude Code 2.1.337 and Copilot CLI 1.0.114 to 1.0.125 were exercised (restriction rules, verify, dispatch), and Cursor Agent was only checked for the verify limits; its deny rules and sandbox are unverified ([docs/security.md](docs/security.md)). For Claude Code 2.1.337, one read-only analysis dispatch, one coding dispatch and one read-only write attempt behaved as the adapter assumes (model selection, usage and output capture, the per-dispatch `--settings` file, read-only enforcement). The installed `sdlc-orchestrator` agent (`install --target claude`) was opened in a new chat and answers.

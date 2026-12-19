@@ -8,7 +8,7 @@ Open a [GitHub issue](https://github.com/khainx-developer/sdlc-orchestrator/issu
 
 ## Set up a development copy
 
-You need Node 22.5 or newer and Git.
+You need Node 22.5 or newer (the CI uses 22), npm and Git. To try the tool for real you also need one AI CLI (Claude Code, Copilot CLI or Cursor) signed in; tests do not.
 
 ```
 npm ci
@@ -18,6 +18,21 @@ npm test
 `npm test` builds into `dist/`, runs every test in `src/test/` with Node's built-in runner, and runs `sdlc-orchestrator evals check`. No test calls a real AI, the network or your real data folder. `npm run build` alone only compiles.
 
 Never run `sdlc-orchestrator evals run`, a real dispatch or `autopilot start` for a contribution: they spend tokens ([docs/cost-and-evals.md](docs/cost-and-evals.md)).
+
+## Project structure
+
+| Folder | What it holds |
+|---|---|
+| `src/mcp/` | The two MCP servers (`workflow`, `dispatch`): tool schemas only |
+| `src/cli/` | The `sdlc-orchestrator` command |
+| `src/plugins/sdlc/` | The SDLC rules: workflow, dispatch, knowledge, engine, autopilot, evals, stores |
+| `src/ai-factory-core/`, `src/ai-runtime-adapter/` | The general core and the AI CLI adapters |
+| `src/config/`, `src/shared/`, `src/ui/` | Settings and redaction, shared helpers, the dashboard |
+| `src/test/` | All tests |
+| `orchestrator-agent/` | The agent's system prompt, playbooks and skills |
+| `docs/`, `evals/`, `config/` | Docs and ADRs, skill evals, example config |
+
+Layer rules: [docs/architecture.md](docs/architecture.md#code-layers).
 
 ## Send a pull request
 
@@ -40,6 +55,16 @@ The full rules are in [AGENTS.md](AGENTS.md). The ones people trip on:
 - A design decision gets an ADR in [docs/decisions/](docs/decisions/README.md).
 
 Task recipes (add a tool, a CLI command, a platform, or edit the agent) are in `.claude/skills/`.
+
+## AI-assisted contributions
+
+Using an AI tool to write code or text is fine. You remain responsible for every line you submit.
+
+- Say in the PR description that AI helped, and which tool, in one line. A PR with no mention is treated as written by you.
+- Read, run and understand the change before you open the PR. Do not submit output you could not explain in review.
+- Check it against [AGENTS.md](AGENTS.md); the same rules apply to AI agents and to people.
+- Do not paste secrets, private code or real project names into an AI tool or into the PR.
+- Do not add AI attribution trailers to commits unless the maintainer asks for them.
 
 ## License
 
