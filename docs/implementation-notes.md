@@ -36,6 +36,7 @@ Why some code does what it does. The source has no comments (`no-comments.test.t
 - **Split parents.** In an autonomous run a split parent is an overview: its children are worked, not the parent. A task whose dispatch is still running is left for the runner's next check (`workflow/autonomy.ts`).
 - **Autopilot turns.** A turn is never left running behind the loop: the round waits for every turn to settle. A task parked by an earlier turn of the same round is skipped. Consecutive turns where the agent CLI could not even start are counted, and the run stops after 2 in a row with the reason `agent_unavailable` (`autopilot/loop.ts`).
 - **Evals run one case at a time** so cost and CLI load stay predictable (`evals/run.ts`).
+- **An approval covers an artifact version, not a moment.** `approvals.artifact_version` holds the newest version of the stage document when the approval was given, and `isApproved` (`workflow/gates.ts`) compares versions. A comparison of timestamps let a revision written in the same millisecond as the approval leave it valid. Approvals from before the column existed have no version and still use the timestamp rule.
 
 ## Knowledge
 

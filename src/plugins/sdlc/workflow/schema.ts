@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS change_requests (
 CREATE TABLE IF NOT EXISTS approvals (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   task_id TEXT NOT NULL REFERENCES tasks(task_id),
-  stage TEXT NOT NULL, approved_by TEXT, created_at TEXT NOT NULL
+  stage TEXT NOT NULL, approved_by TEXT, created_at TEXT NOT NULL, artifact_version INTEGER
 );
 CREATE TABLE IF NOT EXISTS search_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

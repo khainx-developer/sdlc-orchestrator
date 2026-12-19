@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,6 +39,26 @@ test("artifact revision invalidates earlier approval; versions increment", () =>
   wf.approve(t.task_id, "plan", "me");
   assert.equal(wf.recordArtifact(t.task_id, "plan", "revised").version, 2);
   assert.throws(() => wf.transition(t.task_id, "implementation", "x"), /requires human approval/);
+});
+
+test("a revision recorded in the same millisecond as the approval still invalidates it", () => {
+  mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+  try {
+    const wf = new Workflow();
+    const t = wf.createTask({ project_root: "/r", title: "tie", source: "adhoc", flags: risky });
+    for (const s of ["requirement", "design", "plan"]) wf.recordArtifact(t.task_id, s, s === "requirement" ? REQ : s);
+    wf.transition(t.task_id, "plan", "x");
+    wf.approve(t.task_id, "plan", "approver-a");
+    assert.equal(wf.transition(t.task_id, "implementation", "go").stage, "implementation");
+    const u = wf.createTask({ project_root: "/r", title: "tie2", source: "adhoc", flags: risky });
+    for (const s of ["requirement", "design", "plan"]) wf.recordArtifact(u.task_id, s, s === "requirement" ? REQ : s);
+    wf.transition(u.task_id, "plan", "x");
+    wf.approve(u.task_id, "plan", "approver-a");
+    wf.recordArtifact(u.task_id, "plan", "revised");
+    assert.throws(() => wf.transition(u.task_id, "implementation", "x"), /requires human approval/);
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test("auto-approve timeout fires and is recorded as auto-timeout", () => {

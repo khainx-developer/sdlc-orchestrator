@@ -24,11 +24,13 @@ export class Gates {
   }
   isApproved(task_id: string, stage: string) {
     const a = this.wf.db
-      .prepare("SELECT created_at FROM approvals WHERE task_id=? AND stage=? ORDER BY id DESC LIMIT 1")
+      .prepare("SELECT created_at, artifact_version FROM approvals WHERE task_id=? AND stage=? ORDER BY id DESC LIMIT 1")
       .get(task_id, stage) as any;
     if (!a) return false;
-    const art = this.wf.db.prepare("SELECT MAX(created_at) AS c FROM stage_artifacts WHERE task_id=? AND stage=?").get(task_id, stage) as any;
-    return !art?.c || a.created_at >= art.c;
+    const art = this.wf.db.prepare("SELECT MAX(version) AS v, MAX(created_at) AS c FROM stage_artifacts WHERE task_id=? AND stage=?").get(task_id, stage) as any;
+    if (!art?.v) return true;
+    if (a.artifact_version === null || a.artifact_version === undefined) return a.created_at >= art.c;
+    return a.artifact_version >= art.v;
   }
 
   validTransitions(task_id: string) {

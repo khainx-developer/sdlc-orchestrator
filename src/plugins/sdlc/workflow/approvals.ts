@@ -13,7 +13,8 @@ export class Approvals {
     const task = this.wf.shape(this.wf.row(task_id));
     if (stage === "verification" && via !== "ui") throw new WorkflowError("the verification stage is approved by the developer in the local UI, not from chat or by a run: ask the developer to open the UI and approve it there");
     if (approved_by.startsWith(AUTONOMOUS_PREFIX)) this.wf.autonomy.guardApproval(task_id, stage);
-    this.wf.db.prepare("INSERT INTO approvals (task_id,stage,approved_by,created_at) VALUES (?,?,?,?)").run(task_id, stage, approved_by, now());
+    const covered = (this.wf.db.prepare("SELECT MAX(version) AS v FROM stage_artifacts WHERE task_id=? AND stage=?").get(task_id, stage) as { v: number | null }).v ?? 0;
+    this.wf.db.prepare("INSERT INTO approvals (task_id,stage,approved_by,created_at,artifact_version) VALUES (?,?,?,?,?)").run(task_id, stage, approved_by, now(), covered);
     void fireHooks("stage_approved", { project_root: task.project_root, task_id, stage });
     return { ok: true, task_id, stage, approved_by };
   }
