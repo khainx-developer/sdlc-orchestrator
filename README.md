@@ -186,7 +186,7 @@ Only three things. Everything else is optional.
 
 | You want | Command (add `--repo D:/work/ProjectA` for one repo) |
 |---|---|
-| A different default AI | `config set default_platform copilot` (`claude`, `copilot`, `cursor` or a custom id) |
+| A different default AI | `config set default_platform copilot` (`claude`, `copilot`, `cursor`, `codex` or a custom id) |
 | A model for a platform | `config set platforms.claude.model <model>` |
 | Stronger or cheaper models per tier | `groups add large claude:<strong-model>`, `groups add small claude:<cheap-model>`. The assessment picks the tier for each session |
 | A different reviewer than the coder | Name a platform or model on the review call; the review says whether it was really independent ([docs/configuration.md](docs/configuration.md)) |
@@ -359,6 +359,7 @@ A provider is an AI CLI that runs as a worker, or as the chat host. Three are bu
 | `claude` (Claude Code) | `claude` | Yes | Dispatch and restriction rules run against the real CLI on Windows only; Linux and macOS are not verified ([docs/security.md](docs/security.md)) |
 | `copilot` (GitHub Copilot CLI) | `copilot-cli` | Yes | Restriction rules and verify checked against the real CLI on Windows. Reports no token usage, so cost figures are lower bounds |
 | `cursor` (Cursor agent) | `cursor` | Yes | Not verified against a real dispatch; its deny rules are not applied by this tool. Browser verification is refused on Cursor ([docs/configuration.md](docs/configuration.md)) |
+| `codex` (OpenAI Codex CLI) | No | Yes | New and **not run against the real CLI**: built from OpenAI's published `codex exec` documentation and tested only against sample output. Read-only analysis uses `--sandbox read-only`; the git check afterwards still applies. Per-file deny rules and MCP servers are not passed to it. The `--model` flag is assumed, not confirmed in the documentation pages checked |
 | Custom command | No | Yes | Declared under `platforms` in `config.json`; example in `config/config.example.json` |
 
 No platform is preferred by the design. The chat host and each worker are chosen separately, and a model group (`small`, `medium` or `large`) can list members on several platforms: when one hits a usage or rate limit the next takes over, and `groups add <name> ... --rotate` spreads new dispatches across the members ([docs/configuration.md](docs/configuration.md#model-groups-the-small-medium-and-large-tiers)). The example config uses `claude` because the built-in default suggestions do, not because the tool needs it.

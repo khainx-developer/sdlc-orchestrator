@@ -29,7 +29,7 @@ sdlc-orchestrator hooks add lint-first --event pre_transition --stage test --com
 # what is configured now
 sdlc-orchestrator config show --repo D:/work/ProjectA
 
-# which AI does the work (claude | copilot | cursor | a custom id) and with what model
+# which AI does the work (claude | copilot | cursor | codex | a custom id) and with what model
 sdlc-orchestrator config set default_platform copilot                 # used when no group applies
 sdlc-orchestrator model set gpt-6-luna --repo D:/work/ProjectA        # model for this repo when no group applies; the repo must be registered (reset: model reset)
 sdlc-orchestrator model show --repo D:/work/ProjectA                  # the repo model and the three tier groups

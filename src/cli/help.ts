@@ -10,7 +10,7 @@ sdlc-orchestrator install [options]
                       repo: for claude only, also put the agent file inside each --repo
                       (copilot-cli, cursor: always user-global; --repo only updates config.json)
   --repo <path>       repository; repeat for several. Registered in ~/.ai-sdlc-orchestrator/config.json
-  --platform <p>      default AI platform for dispatched work: claude | copilot | cursor | <custom id>
+  --platform <p>      default AI platform for dispatched work: claude | copilot | cursor | codex | <custom id>
   --no-integrations   do not register/allow the Jira (Atlassian) and GitHub MCP servers
   --jira-server <name>    MCP server key for Jira (default com.atlassian/atlassian-mcp-server)
   --github-token-env <VAR>  environment variable holding a GitHub token for the GitHub MCP server (Claude Code and Cursor; default: gh auth token; Copilot signs in on its own)

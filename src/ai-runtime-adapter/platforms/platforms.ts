@@ -201,6 +201,43 @@ const cursor: Platform = {
   parseOutput: (o) => o,
 };
 
+function codexEvents(out: string): any[] {
+  return out.split(/\r?\n/).flatMap((line) => {
+    const t = line.trim();
+    return t.startsWith("{") ? (attempt(() => [JSON.parse(t)]) ?? []) : [];
+  });
+}
+
+const codex: Platform = {
+  id: "codex", label: "OpenAI Codex CLI", command: "codex", enforcesReadOnly: false, promptVia: "stdin", supportsAddDir: false, loadsRepoInstructions: false,
+  noMcpReason: "this adapter does not configure MCP servers or an allow list of tools for it",
+  build(req, ov) {
+    const args = ["exec", "--json", "--sandbox", req.permission === "read-write" ? "workspace-write" : "read-only"];
+    if (req.model ?? ov.model) args.push("--model", (req.model ?? ov.model)!);
+    const x = req.restrictions;
+    const report: RestrictionsReport = { applied: [], not_enforced: [] };
+    if (x?.enabled) {
+      if (req.permission === "read-write" && x.sandbox) report.applied.push("sandbox (--sandbox workspace-write)");
+      if (x.deny_read.length) report.not_enforced.push("deny_read: no per-file deny rules are passed to Codex; its sandbox does not hide files inside the work folder");
+      if (req.permission === "read-write" && x.deny_commands.length) report.not_enforced.push("deny_commands: no command deny rules are passed to Codex");
+    }
+    unsupportedHooksReport(req.sessionHooks, report, "this adapter does not pass hooks to Codex");
+    return { command: ov.command ?? "codex", args: [...args, ...(ov.extra_args ?? []), "-"], stdin: req.prompt, restrictions: report };
+  },
+  parseOutput(out) {
+    const messages = codexEvents(out).filter((e) => e?.type === "item.completed" && e.item?.type === "agent_message" && typeof e.item.text === "string");
+    return messages.length ? messages[messages.length - 1].item.text : out;
+  },
+  parseUsage(out) {
+    const done = codexEvents(out).filter((e) => e?.type === "turn.completed" && e.usage && typeof e.usage.output_tokens === "number");
+    if (!done.length) return null;
+    return {
+      input_tokens: done.reduce((n, e) => n + (e.usage.input_tokens ?? 0), 0),
+      output_tokens: done.reduce((n, e) => n + e.usage.output_tokens + (e.usage.reasoning_output_tokens ?? 0), 0),
+    };
+  },
+};
+
 const generic: Platform = {
   id: "generic", label: "Custom CLI", command: "", enforcesReadOnly: false, promptVia: "stdin", supportsAddDir: false, loadsRepoInstructions: false,
   build(req, ov, promptArg) {
@@ -217,7 +254,7 @@ const generic: Platform = {
   parseOutput: (o) => o,
 };
 
-export const PLATFORMS: Record<string, Platform> = { claude, copilot, cursor, generic };
+export const PLATFORMS: Record<string, Platform> = { claude, copilot, cursor, codex, generic };
 
 export function promptAccessRequest(req: DispatchRequest, platform: Platform, promptVia: "stdin" | "arg" | "file"): DispatchRequest {
   if (promptVia !== "file" || !platform.supportsAddDir) return req;

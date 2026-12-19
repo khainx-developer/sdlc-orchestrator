@@ -20,6 +20,6 @@ Server entries (same for every client):
 
 The orchestrator host and the AI platforms used for dispatched work are independent. You can drive from Copilot CLI while analysis runs on Claude and coding on Cursor: define the `small`, `medium` and `large` model groups, each a list of `platform` and `model` pairs, in `~/.ai-sdlc-orchestrator/config.json` (see `config/config.example.json`). The assessment picks the tier for each session.
 
-Each dispatch platform's CLI must be installed and authenticated on the machine: `claude`, `copilot`, `cursor-agent`, or your own command declared under `platforms` in config.json. Run `list_platforms` from the orchestrator to see what is configured.
+Each dispatch platform's CLI must be installed and authenticated on the machine: `claude`, `copilot`, `cursor-agent`, `codex`, or your own command declared under `platforms` in config.json. Run `list_platforms` from the orchestrator to see what is configured.
 
 Environment: `SDLC_DATA_DIR` (default `~/.ai-sdlc-orchestrator`) holds `workflow.db`, `policy.json`, `config.json`, `learnings/`, `dispatches/` and `backups/`. `SDLC_CONFIG` points at a different config file.
