@@ -1,8 +1,43 @@
 # AI-Assisted SDLC Orchestrator
 
-Turn a Jira ticket or a plain description into reviewed, tested code. An AI **manages the process**, separate AI sessions **do the work**, and servers **enforce the rules**. You chat with an orchestrator agent in GitHub Copilot CLI, Claude Code or Cursor, and decide only the risky parts.
+An open-source orchestration platform for structured AI-assisted software development workflows.
 
-New here? Read [The idea](#the-idea), do [Set up](#set-up-once), then follow [Your first story](#your-first-story). The rest is reference.
+Turn a Jira ticket, a GitHub issue or a plain description into reviewed, tested code on a branch. An AI **manages the process**, separate AI sessions **do the work**, and servers **enforce the rules**. You chat with an orchestrator agent in GitHub Copilot CLI, Claude Code or Cursor, and decide only the risky parts.
+
+New here? Read [What it is](#what-it-is-and-what-it-is-not), then [The idea](#the-idea), do [Set up](#set-up-once), then follow [Your first story](#your-first-story). The rest is reference. Status: early (version 0.1.0, no tagged release yet). See [Project status](#project-status).
+
+## What it is, and what it is not
+
+| Kind of tool | What it does | How this project differs |
+|---|---|---|
+| A standalone AI coding assistant | Reads and edits code in one session you steer | This project does not write code itself. It starts assistants (Copilot CLI, Claude Code, Cursor, or your own command) as workers and controls when and with what input |
+| An AI agent framework | A library for building agents and tool loops | This is not a library to build agents with. It is a ready control plane for one process, software delivery, with the stages and rules already defined |
+| An SDLC orchestration platform (this project) | Tracks a task through assess, requirement, design, plan, implementation, test and review; stores the state; enforces gates | It sits above the assistants. Which assistant you use, and which one is best, is your choice |
+
+This is a difference in role, not a claim that one is better. You can use this project with the same assistants you use on their own.
+
+### Problems it addresses
+
+- **Several AI sessions across one task.** Each stage runs in its own fresh session, so no one chat has to hold everything.
+- **State between stages.** Task state is kept in a local SQLite database and each stage writes a versioned Markdown document the next stage reads ([ADR 0001](docs/decisions/0001-sqlite-state.md), [ADR 0002](docs/decisions/0002-markdown-stage-documents.md)).
+- **Requirements, design, plan, code and review kept apart.** Each has its own skill, document and session.
+- **Human approval at the risky points.** Open questions, risky plans and CI waivers need your decision. The server refuses the next step until you give it.
+- **More than one AI CLI.** Chat host and worker platform are chosen separately, with model groups that fall back when a platform hits a usage limit.
+- **Predictability and audit.** Retries and review loops have limits, the scope of a change is checked against the plan, review runs read-only, and task history, documents and dispatch records are kept on disk.
+
+### What the source confirms
+
+| Capability | Where |
+|---|---|
+| Two MCP servers, `workflow-state` (stages, gates, documents) and `dispatch` (starts and checks worker sessions) | `src/mcp/`, [docs/mcp-servers.md](docs/mcp-servers.md) |
+| Approval gates, requirement gate, test-level gate, retry and review-loop limits | `src/plugins/sdlc/workflow`, [docs/workflow.md](docs/workflow.md) |
+| Read-only analysis sessions, enforced by the platform CLI where possible and by a git check afterwards | `src/plugins/sdlc/dispatch`, [docs/security.md](docs/security.md) |
+| Scope check against the plan, optional frozen tests first, secret scan of output | [docs/workflow.md](docs/workflow.md#5-implementation) |
+| Independent AI review, with a lint, typecheck and security pass first, and graded findings | [docs/workflow.md](docs/workflow.md#6-test-retry-and-review), [ADR 0008](docs/decisions/0008-read-only-ai-review.md) |
+| CI gate and PR feedback handling (both opt-in) | [docs/workflow.md](docs/workflow.md#7-ci-gate-option-ci_gate) |
+| Adapters for Copilot CLI, Claude Code and Cursor, plus custom commands, and an optional Docker runtime | `src/ai-runtime-adapter`, [docs/configuration.md](docs/configuration.md) |
+| Secret redaction of prompts, an untrusted-content warning, and hooks that can only refuse a step | `src/config/redact.ts`, [docs/hooks.md](docs/hooks.md) |
+| CLI (`sdlc-orchestrator`), local dashboard, unattended autopilot, cost and usage reports | [docs/cli.md](docs/cli.md), [docs/dashboard.md](docs/dashboard.md), [docs/autonomous-mode.md](docs/autonomous-mode.md) |
 
 ## The idea
 
@@ -74,7 +109,7 @@ More: [docs/workflow.md](docs/workflow.md), [docs/architecture.md](docs/architec
 
 Built: triage, requirement, design, plan, approval gate, implementation, tests, security checks, independent review, the CI gate and PR feedback (both opt-in), bug fixes with a proved failing test, GitHub issues or Jira as the ticket source, and unattended runs.
 
-Not built yet: pulling and pushing Confluence pages, creating Jira stories, release notes, and deploy (staging, verify and production). The browser verification step is built but optional. The Claude Code worker adapter has not been tried against the real CLI. The full list with status is in [docs/lifecycle-workflow.md](docs/lifecycle-workflow.md).
+Not built yet: pulling and pushing Confluence pages, creating Jira stories, release notes, and deploy (staging, verify and production). The browser verification step is built but optional. The Claude Code worker adapter has been run against the real CLI on Windows only (see [Development](#development)). The full list with status is in [docs/lifecycle-workflow.md](docs/lifecycle-workflow.md).
 
 ## Set up once
 
@@ -151,8 +186,8 @@ Only three things. Everything else is optional.
 |---|---|
 | A different default AI | `config set default_platform copilot` (`claude`, `copilot`, `cursor` or a custom id) |
 | A model for a platform | `config set platforms.claude.model <model>` |
-| A strong model to analyse and a cheaper one to code | `config set analysis.platform claude`, `config set analysis.model <strong-model>`, `config set coding.model <cheaper-model>` |
-| A different reviewer than the coder | `config set review.platform claude` (the review says whether it was really independent) |
+| Stronger or cheaper models per tier | `groups add large claude:<strong-model>`, `groups add small claude:<cheap-model>`. The assessment picks the tier for each session |
+| A different reviewer than the coder | Name a platform or model on the review call; the review says whether it was really independent ([docs/configuration.md](docs/configuration.md)) |
 | Failing tests written first for features and bugs | `config set tests_first true` |
 | Stricter scope: fail when a session touches files outside the plan | `config set scope_check fail` (`off`, `warn` is the default) and `config set scope_allow "package-lock.json,docs/**"` |
 | Branch names | `branch set "feature/{key}"` (the default is `story/{key}`) |
@@ -204,7 +239,7 @@ This is the shape the wizard writes on a first run. The three **model groups** `
 }
 ```
 
-Model names are placeholders. Use names your AI CLI accepts. Here `ProjectA` runs stories in parallel with a CI gate and PR feedback. `ProjectB` reads tickets from GitHub issues. To build the same groups from the CLI: `groups add analysis cursor:claude-sonnet-5-5 claude:claude-sonnet-5-5`, then `config set analysis.model_group analysis`.
+Model names are placeholders. Use names your AI CLI accepts. Here `ProjectA` runs stories in parallel with a CI gate and PR feedback. `ProjectB` reads tickets from GitHub issues. To build the same groups from the CLI: `groups add medium claude:claude-sonnet-5-5 cursor:composer-2.5`.
 
 ### More than one repo
 
@@ -313,6 +348,43 @@ Pick the lightest change that does the job:
 
 Step by step, including where a new rule, tool or option goes: [docs/workflow.md](docs/workflow.md#changing-the-workflow).
 
+## Supported AI providers
+
+A provider is an AI CLI that runs as a worker, or as the chat host. Three are built in, and any other command can be added as a custom platform.
+
+| Platform id | Chat host (`install --target`) | Worker sessions | Notes |
+|---|---|---|---|
+| `claude` (Claude Code) | `claude` | Yes | Run against the real CLI on Windows only; Linux and macOS sandbox behaviour is not verified ([docs/security.md](docs/security.md)) |
+| `copilot` (GitHub Copilot CLI) | `copilot-cli` | Yes | Reports no token usage, so cost figures are lower bounds |
+| `cursor` (Cursor agent) | `cursor` | Yes | Browser verification is refused on Cursor ([docs/configuration.md](docs/configuration.md)) |
+| Custom command | No | Yes | Declared under `platforms` in `config.json`; example in `config/config.example.json` |
+
+Each CLI must be installed and signed in on your machine. This project adds no AI service of its own: prompts and the files a worker reads go to that vendor under your account ([docs/security.md](docs/security.md#data-handling-and-secrets)). To add a built-in platform, see the `add-platform` recipe in [AGENTS.md](AGENTS.md).
+
+## Project status
+
+Version 0.1.0, `private: true` in `package.json`, no tagged release and no published package. Development is active and independent. Install it from a clone.
+
+**Works today (covered by `npm test`, run on Linux and Windows in CI):** the workflow stages, gates, retry limits, scope check, review, the CLI and the dashboard, against fake worker CLIs.
+
+**Tried against real CLIs:** the three built-in adapters, in limited runs described under [Development](#development). There is no evidence yet of use at team scale, so it is not claimed to be production-ready. Start on a repo where a wrong branch costs you nothing.
+
+**Known limitations:**
+- Not built: Confluence pull and push, creating Jira stories, release notes, deploy ([docs/lifecycle-workflow.md](docs/lifecycle-workflow.md)).
+- Containers for worker CLIs are off by default and untried with the real CLIs ([docs/configuration.md](docs/configuration.md)).
+- One user and one machine: state is a local SQLite file. Shared state, audit log and permissions are an open proposal (issue #16).
+- Worker cost scales with the number of stages ([What it costs](#what-it-costs)).
+
+**Planned or proposed work** is tracked in the [GitHub issues](https://github.com/khainx-developer/sdlc-orchestrator/issues). Open items there include real-world testing of PR feedback and the CI gate (#2), the Confluence and Jira write options (#8, #9, #11, #12), error-tracker bug intake (#17) and a code index (#13, which would reverse [ADR 0005](docs/decisions/0005-no-code-index.md)). Several are marked `blocked` or `needs-design`, so treat them as proposals, not promises.
+
+## Contributing
+
+Bug reports and feature requests go in [GitHub issues](https://github.com/khainx-developer/sdlc-orchestrator/issues) (templates are provided). Pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the steps, [AGENTS.md](AGENTS.md) has the layering and code rules, and `npm test` must pass. Report security problems as described in [SECURITY.md](SECURITY.md). A walkthrough you can record to show the tool: [docs/demo.md](docs/demo.md).
+
+## License
+
+[MIT](LICENSE).
+
 ## Documentation
 
 | Read this | When |
@@ -341,7 +413,8 @@ Step by step, including where a new rule, tool or option goes: [docs/workflow.md
 | [docs/architecture.md](docs/architecture.md) | How it fits together, and the decisions behind it |
 | [ai-factory-architecture.md](ai-factory-architecture.md), [docs/ai-factory-migration-plan.md](docs/ai-factory-migration-plan.md) | The target split into a plugin, a general-purpose core and a runtime adapter, and the plan to get there |
 | [docs/lifecycle-design.md](docs/lifecycle-design.md), [docs/dashboard-design.md](docs/dashboard-design.md), [docs/knowledge-base-design.md](docs/knowledge-base-design.md) | Design notes for the lifecycle, the dashboard and the knowledge base |
-| [AGENTS.md](AGENTS.md) | Rules for AI assistants and contributors (open work is in the GitHub issues) |
+| [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md) | How to contribute; rules for AI assistants and contributors (open work is in the GitHub issues) |
+| [SECURITY.md](SECURITY.md), [docs/demo.md](docs/demo.md) | How to report a vulnerability; a demo script |
 
 State lives under `~/.ai-sdlc-orchestrator/` (override with `SDLC_DATA_DIR`): config, policy, the task database, stage documents, learnings and dispatch records.
 

@@ -18,7 +18,7 @@ Server entries (same for every client):
 | Cursor | `~/.cursor/mcp.json`, under `"mcpServers"` | `~/.cursor/agents/sdlc-orchestrator.md` (`@sdlc-orchestrator`). Prefer `node dist/cli/index.js install --target cursor --repo <path>` (registers the repo in orchestrator config; does not write into the project) |
 | Claude Desktop | `claude_desktop_config.json`, under `"mcpServers"` | paste into a Project's instructions |
 
-The orchestrator host and the AI platforms used for dispatched work are independent. You can drive from Copilot CLI while analysis runs on Claude and coding on Cursor: set `analysis_platform` / `coding_platform` in `~/.ai-sdlc-orchestrator/config.json` (see `config/config.example.json`).
+The orchestrator host and the AI platforms used for dispatched work are independent. You can drive from Copilot CLI while analysis runs on Claude and coding on Cursor: define the `small`, `medium` and `large` model groups, each a list of `platform` and `model` pairs, in `~/.ai-sdlc-orchestrator/config.json` (see `config/config.example.json`). The assessment picks the tier for each session.
 
 Each dispatch platform's CLI must be installed and authenticated on the machine: `claude`, `copilot`, `cursor-agent`, or your own command declared under `platforms` in config.json. Run `list_platforms` from the orchestrator to see what is configured.
 
