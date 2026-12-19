@@ -231,15 +231,20 @@ export class Autonomy {
   }
 
 
+  private lastMoveId(task_id: string): number {
+    return ((this.db.prepare("SELECT MAX(id) AS n FROM transitions WHERE task_id=?").get(task_id) as any).n as number | null) ?? 0;
+  }
+
   logTick(run_id: string, task_id: string, stage: string) {
-    this.log(run_id, task_id, "tick", `agent turn at stage ${stage}`, { stage });
+    this.log(run_id, task_id, "tick", `agent turn at stage ${stage}`, { stage, after_move: this.lastMoveId(task_id) });
   }
 
   private ticksWithoutProgress(task_id: string): number {
     const lastMove = (this.db.prepare("SELECT MAX(created_at) AS t FROM transitions WHERE task_id=?").get(task_id) as any).t as string | null;
-    const lastUnpark = (this.db.prepare("SELECT MAX(created_at) AS t FROM autonomy_log WHERE task_id=? AND kind IN ('unpark','enrolled')").get(task_id) as any).t as string | null;
-    const since = [lastMove, lastUnpark].filter(Boolean).sort().pop() ?? "";
-    return (this.db.prepare("SELECT COUNT(*) AS n FROM autonomy_log WHERE task_id=? AND kind='tick' AND created_at>?").get(task_id, since) as any).n as number;
+    const lastUnpark = (this.db.prepare("SELECT MAX(id) AS n FROM autonomy_log WHERE task_id=? AND kind IN ('unpark','enrolled')").get(task_id) as any).n as number | null;
+    return (this.db.prepare(
+      "SELECT COUNT(*) AS n FROM autonomy_log WHERE task_id=? AND kind='tick' AND id>? AND COALESCE(json_extract(detail,'$.after_move')=?, created_at>?)"
+    ).get(task_id, lastUnpark ?? 0, this.lastMoveId(task_id), lastMove ?? "") as any).n as number;
   }
 
   runnable(run_id: string) {

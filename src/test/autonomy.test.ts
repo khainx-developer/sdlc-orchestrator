@@ -247,6 +247,21 @@ test("a task with no stage change after max_attempts_per_task turns is parked, a
   updatePolicy({ autonomy: { max_attempts_per_task: 4 } });
 });
 
+test("a turn after a stage change counts even when the change shares its timestamp with the turn", () => {
+  updatePolicy({ autonomy: { enabled: true, max_attempts_per_task: 2 } });
+  const wf = new Workflow();
+  const t = wf.createTask({ project_root: root("same"), title: "same ms", source: "adhoc", flags: light });
+  const { run } = wf.autonomy.startRun({ project_root: root("same") });
+  wf.autonomy.logTick(run.run_id, t.task_id, "implementation");
+  wf.transition(t.task_id, "test", "coded");
+  wf.db.prepare("UPDATE transitions SET created_at=? WHERE task_id=?").run("9999-01-01T00:00:00.000Z", t.task_id);
+  wf.autonomy.logTick(run.run_id, t.task_id, "test");
+  assert.equal(wf.autonomy.runnable(run.run_id).tasks.length, 1);
+  wf.autonomy.logTick(run.run_id, t.task_id, "test");
+  assert.equal(wf.autonomy.runnable(run.run_id).tasks.length, 0);
+  updatePolicy({ autonomy: { max_attempts_per_task: 4 } });
+});
+
 test("a task whose session is still running is not given a turn; a finished one is", () => {
   on();
   const wf = new Workflow();
