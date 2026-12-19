@@ -148,7 +148,7 @@ The wizard needs a terminal. It asks plain questions in five steps and **writes 
 | 4. Pull requests | CI gate, PR feedback, database structure | Leave them off for now. Turn them on later with `features set` |
 | 5. Review and install | Shows every change, then offers to install the agent for your chat tool | Confirm, and say yes to the install |
 
-The install adds the **sdlc-orchestrator** agent and the two MCP servers to your chat tool. Later you can install again or for another tool: `sdlc-orchestrator install --target copilot-cli|claude|cursor`.
+The install adds the **sdlc-orchestrator** agent and the two MCP servers to your chat tool. Unless you pass `--no-integrations`, it also registers the Atlassian (Jira) and GitHub MCP servers in that tool; existing entries are kept. Add `--dry-run` to see every file and command first without changing anything. Later you can install again or for another tool: `sdlc-orchestrator install --target copilot-cli|claude|cursor`.
 
 ### 4. Open a new chat and say hi
 
