@@ -6,7 +6,7 @@ An open-source orchestration platform for structured AI-assisted software develo
 
 Turn a Jira ticket, a GitHub issue or a plain description into reviewed, tested code on a branch. An AI **manages the process**, separate AI sessions **do the work**, and servers **enforce the rules**. You chat with an orchestrator agent in GitHub Copilot CLI, Claude Code or Cursor, and decide only the risky parts.
 
-New here? Read [What it is](#what-it-is-and-what-it-is-not), then [The idea](#the-idea), do [Set up](#set-up-once), then follow [Your first story](#your-first-story). The rest is reference. Status: early (version 0.1.0, no tagged release yet). See [Project status](#project-status).
+New here? Read [What it is](#what-it-is-and-what-it-is-not), then [The idea](#the-idea), do [Set up](#set-up-once), then follow [Your first story](#your-first-story). The rest is reference. Status: early (version 0.1.0, a pre-release). See [Project status](#project-status).
 
 ## What it is, and what it is not
 
@@ -368,7 +368,7 @@ Each CLI must be installed and signed in on your machine. This project adds no A
 
 ## Project status
 
-Version 0.1.0, `private: true` in `package.json`, no tagged release and no published package. Development is active and independent. Install it from a clone.
+Version 0.1.0, tagged as a pre-release on GitHub. `private: true` in `package.json`, and no published package. Development is active and independent. Install it from a clone.
 
 **Works today (covered by `npm test`, run on Linux and Windows in CI):** the workflow stages, gates, retry limits, scope check, review, the CLI and the dashboard, against fake worker CLIs.
 

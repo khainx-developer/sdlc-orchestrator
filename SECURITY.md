@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-The project is at version 0.1.0 with no tagged release. Fixes are made on `main` only.
+The project is at version 0.1.0, a pre-release. Fixes are made on `main` only.
 
 ## Reporting a vulnerability
 
