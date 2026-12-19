@@ -4,7 +4,7 @@ What leaves your machine, what is removed from prompts, and what worker sessions
 
 ## Data handling and secrets
 
-What leaves your machine: each dispatched session is a separate AI CLI (Copilot, Claude Code, Cursor or your custom command) that sends its prompt, and **everything it reads from your repo**, to that vendor's service under your own account and plan. This tool adds nothing on top, and it has no server of its own. Check your vendor's data terms before pointing it at a sensitive repo.
+What leaves your machine: each dispatched session is a separate AI CLI (Copilot, Claude Code, Cursor, Codex CLI or your custom command) that sends its prompt, and **everything it reads from your repo**, to that vendor's service under your own account and plan. This tool adds nothing on top, and it has no server of its own. Check your vendor's data terms before pointing it at a sensitive repo.
 
 Three protections apply to every dispatch:
 

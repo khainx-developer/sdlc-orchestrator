@@ -12,7 +12,7 @@ New here? Read [What it is](#what-it-is-and-what-it-is-not), then [The idea](#th
 
 | Kind of tool | What it does | How this project differs |
 |---|---|---|
-| A standalone AI coding assistant | Reads and edits code in one session you steer | This project does not write code itself. It starts assistants (Copilot CLI, Claude Code, Cursor, or your own command) as workers and controls when and with what input |
+| A standalone AI coding assistant | Reads and edits code in one session you steer | This project does not write code itself. It starts assistants (Copilot CLI, Claude Code, Cursor, Codex CLI, or your own command) as workers and controls when and with what input |
 | An AI agent framework | A library for building agents and tool loops | This is not a library to build agents with. It is a ready control plane for one process, software delivery, with the stages and rules already defined |
 | An SDLC orchestration platform (this project) | Tracks a task through assess, requirement, design, plan, implementation, test and review; stores the state; enforces gates | It sits above the assistants. Which assistant you use, and which one is best, is your choice |
 
@@ -37,7 +37,7 @@ This is a difference in role, not a claim that one is better. You can use this p
 | Scope check against the plan, optional frozen tests first, secret scan of output | [docs/workflow.md](docs/workflow.md#5-implementation) |
 | Independent AI review, with a lint, typecheck and security pass first, and graded findings | [docs/workflow.md](docs/workflow.md#6-test-retry-and-review), [ADR 0008](docs/decisions/0008-read-only-ai-review.md) |
 | CI gate and PR feedback handling (both opt-in) | [docs/workflow.md](docs/workflow.md#7-ci-gate-option-ci_gate) |
-| Adapters for Copilot CLI, Claude Code and Cursor, plus custom commands, and an optional Docker runtime | `src/ai-runtime-adapter`, [docs/configuration.md](docs/configuration.md) |
+| Adapters for Copilot CLI, Claude Code, Cursor and Codex CLI (worker only, unverified), plus custom commands, and an optional Docker runtime | `src/ai-runtime-adapter`, [docs/configuration.md](docs/configuration.md) |
 | Secret redaction of prompts, an untrusted-content warning, and hooks that can only refuse a step | `src/config/redact.ts`, [docs/hooks.md](docs/hooks.md) |
 | CLI (`sdlc-orchestrator`), local dashboard, unattended autopilot, cost and usage reports | [docs/cli.md](docs/cli.md), [docs/dashboard.md](docs/dashboard.md), [docs/autonomous-mode.md](docs/autonomous-mode.md) |
 
@@ -119,7 +119,7 @@ Not built yet: pulling and pushing Confluence pages, creating Jira stories, rele
 
 - **Node 22.5 or newer** and **Git**.
 - **A chat tool with MCP support:** GitHub Copilot CLI, Claude Code or Cursor. This is where you talk to the orchestrator.
-- **The CLI of the AI that does the dispatched work**, installed and signed in (Copilot CLI, Claude Code or Cursor's agent). It can be the same tool as your chat or another one.
+- **The CLI of the AI that does the dispatched work**, installed and signed in (Copilot CLI, Claude Code, Cursor's agent or Codex CLI, which has not been run against the real CLI). It can be the same tool as your chat or another one.
 - **A local clone of the repo you want to work on**, with a test command that runs.
 
 ### 2. Install the tool
@@ -352,7 +352,7 @@ Step by step, including where a new rule, tool or option goes: [docs/workflow.md
 
 ## Supported AI providers
 
-A provider is an AI CLI that runs as a worker, or as the chat host. Three are built in, and any other command can be added as a custom platform.
+A provider is an AI CLI that runs as a worker, or as the chat host. Four are built in, and any other command can be added as a custom platform.
 
 | Platform id | Chat host (`install --target`) | Worker sessions | Notes |
 |---|---|---|---|

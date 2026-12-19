@@ -31,7 +31,7 @@ flowchart LR
 | **`workflow-state` server** | The single source of truth: tasks, stages, approvals, stage documents, learnings. Enforces the rules (a gate cannot be skipped). | rules in [src/plugins/sdlc/workflow/](../src/plugins/sdlc/workflow/), tools in [src/mcp/workflow/](../src/mcp/workflow/) |
 | **`dispatch` server** | Starts the worker AI CLI, watches it, checks what it did, returns the result. | engine in [src/plugins/sdlc/dispatch/](../src/plugins/sdlc/dispatch/), tools in [src/mcp/dispatch/](../src/mcp/dispatch/) |
 | **Autopilot** | Optional runner for unattended work: gives the orchestrator agent one turn per task, one task at a time, within the rules of [autonomous mode](autonomous-mode.md). | [src/plugins/sdlc/autopilot/](../src/plugins/sdlc/autopilot/) |
-| **Worker sessions** | Separate AI CLI processes (Copilot, Claude, Cursor or custom), one per stage. They do the reading, the writing and the coding. | the CLI you installed |
+| **Worker sessions** | Separate AI CLI processes (Copilot, Claude, Cursor, Codex or custom), one per stage. They do the reading, the writing and the coding. | the CLI you installed |
 | **Jira and GitHub servers** | Existing MCP servers, reused: read tickets, find PRs. Optional. | not built here |
 
 The chat tool you host the orchestrator in and the AI that does the dispatched work are **independent choices**: you can talk to it in Copilot CLI while analysis runs on Claude and coding on Cursor.

@@ -37,7 +37,7 @@ Eight parts make up the workflow. Knowing which one owns what tells you where to
 | **Policy** | Stages, which transitions are allowed, which plans need approval, retry limits, size rules for triage, what an unattended run may decide. | `policy.json` in the data folder | `update_policy` through the agent, or edit the file; invalid edits are refused |
 | **Settings and options** | Per repo: which AI and model, test command, coding checks, and the opt-in options (`ci_gate`, `pr_feedback`, `test_levels`, `db_schema`...). | `config.json` in the data folder | `sdlc-orchestrator setup`, `config set`, `features set` |
 | **Hooks** | Your own command at a stage change, an approval or a dispatch. It can refuse a step, never approve one. | `config.json` | `sdlc-orchestrator hooks add` |
-| **Worker sessions** | Separate AI CLI processes (Copilot, Claude, Cursor or custom), one per stage. They read, write and code. | the CLI you installed | `config set default_platform`, the `small`/`medium`/`large` model groups |
+| **Worker sessions** | Separate AI CLI processes (Copilot, Claude, Cursor, Codex or custom), one per stage. They read, write and code. | the CLI you installed | `config set default_platform`, the `small`/`medium`/`large` model groups |
 
 Two more pieces sit beside them: the **autopilot** (an unattended runner, [autonomous-mode.md](autonomous-mode.md)) and the **dashboard** (`sdlc-orchestrator ui`, [dashboard.md](dashboard.md)). Neither adds a rule of its own.
 
