@@ -3,7 +3,23 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Platform-agnostic SDLC control plane (workflow-state + dispatch MCP servers)",
+  "description": "Open-source orchestration platform for structured AI-assisted software development workflows (workflow-state and dispatch MCP servers, CLI and orchestrator agent)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/khainx-developer/sdlc-orchestrator.git"
+  },
+  "bugs": {
+    "url": "https://github.com/khainx-developer/sdlc-orchestrator/issues"
+  },
+  "homepage": "https://github.com/khainx-developer/sdlc-orchestrator#readme",
+  "keywords": [
+    "ai-agents",
+    "mcp",
+    "sdlc",
+    "workflow",
+    "orchestration"
+  ],
   "engines": {
     "node": ">=22.5"
   },

@@ -5,7 +5,7 @@
 **Purpose:** Define the direction, boundaries, core concepts, and
 evolution path for a domain-agnostic AI agent execution platform.
 
-**Companion document:** [ai-factory-migration-plan.md](docs/ai-factory-migration-plan.md)
+**Companion document:** [ai-factory-migration-plan.md](ai-factory-migration-plan.md)
 holds the step-by-step plan to reach this target from the current code.
 
 ### Changes in 0.2

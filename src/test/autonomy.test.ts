@@ -122,7 +122,7 @@ test("with breaking changes allowed, a gated plan is approved, logged and moves 
   const rows = wf.db.prepare("SELECT kind FROM autonomy_log WHERE task_id=? AND kind='approval'").all(id);
   assert.equal(rows.length, 1);
   const human = gated(wf, "appr3");
-  wf.approve(human, "plan", "khai");
+  wf.approve(human, "plan", "approver-a");
   updatePolicy({ autonomy: { never_autonomous: { breaking: true } } });
 });
 

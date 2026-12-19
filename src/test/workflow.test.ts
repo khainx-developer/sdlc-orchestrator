@@ -27,7 +27,7 @@ test("heavy task cannot reach implementation without artifacts; plan gate needs 
   for (const s of ["requirement", "design", "plan"]) wf.recordArtifact(t.task_id, s, s === "requirement" ? REQ : `${s} body about webhook retry`);
   wf.transition(t.task_id, "plan", "skip to plan");
   assert.throws(() => wf.transition(t.task_id, "implementation", "x"), /requires human approval/);
-  wf.approve(t.task_id, "plan", "khai");
+  wf.approve(t.task_id, "plan", "approver-a");
   assert.equal(wf.transition(t.task_id, "implementation", "go").stage, "implementation");
 });
 
@@ -275,7 +275,7 @@ test("children of a task with a breakdown need the breakdown approved first; rev
   const child = () => wf.createTask({ project_root: "/bd", title: "c", source: "adhoc", flags: light, parent_task_id: p.task_id });
   wf.recordArtifact(p.task_id, "breakdown", ["# Breakdown", "## Children", "- **a**"].join("\n"));
   assert.throws(child, /breakdown .* not been approved/);
-  wf.approve(p.task_id, "breakdown", "khai");
+  wf.approve(p.task_id, "breakdown", "approver-a");
   assert.equal(child().parent_task_id, p.task_id);
   wf.recordArtifact(p.task_id, "breakdown", ["# Breakdown v2", "## Children", "- **a**", "- **b**"].join("\n"));
   assert.throws(child, /not been approved/);
