@@ -4,6 +4,11 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Changed
+
+- A risky requirement now needs the human's approval before design, like a risky plan. A `policy.json` created earlier keeps its old gates; see [docs/configuration.md](docs/configuration.md).
+- On a task that is not risky, `advance_task` takes the suggested answers to open questions, logs each one and goes on. Set `interactive_answers` to `ask` in `policy.json` to keep asking ([ADR 0023](docs/decisions/0023-ask-only-on-risky-requirements-and-plans.md)).
+
 ## [0.1.0] - 2026-12-19
 
 First pre-release. Install it from a clone; `package.json` is `private: true` and nothing is published to npm.

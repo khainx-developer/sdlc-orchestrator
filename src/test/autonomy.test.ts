@@ -98,6 +98,7 @@ test("children of an enrolled parent are capped by max_children", () => {
 function gated(wf: InstanceType<typeof Workflow>, name: string, flags = breaking, planText = "plan body") {
   const t = wf.createTask({ project_root: root(name), title: `task ${name}`, description: "add retries", source: "adhoc", flags });
   for (const s of ["requirement", "design", "plan"]) wf.recordArtifact(t.task_id, s, s === "plan" ? planText : s === "requirement" ? REQ : `${s} body`);
+  wf.approve(t.task_id, "requirement", "me");
   wf.transition(t.task_id, "plan", "x");
   return t.task_id;
 }

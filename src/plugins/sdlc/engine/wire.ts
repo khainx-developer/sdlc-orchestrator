@@ -49,6 +49,7 @@ function workflowPort(wf: Workflow): WorkflowPort {
       const a = wf.getArtifact(task_id, stage);
       return { stage, version: a.version, created_at: a.created_at, content: a.content, path: a.path, open_questions: parseOpenQuestions(a.content).map((q) => ({ id: q.id, question: q.question })) };
     },
+    acceptSuggestedAnswers: (task_id, stage) => wf.acceptSuggestedAnswers(task_id, stage),
     gates(task_id): GateInfo {
       const t = wf.shape(wf.row(task_id));
       const req = wf.requirementGate(task_id);

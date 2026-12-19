@@ -160,7 +160,7 @@ export class Engine {
       case "wait_dispatch": return this.settler.settle(o, action.dispatch_id, opts.wait_seconds ?? 0);
       case "transition": return this.actions.moveOn(o, action.target, action.reason, !!action.needs_attention);
       case "await_human_approval": return { outcome: "none", detail: `the ${action.stage} needs the human's approval (approve_stage); advance never approves a gate` };
-      case "await_human_answer": return { outcome: "none", detail: `${action.questions.length} open question(s) in the ${action.stage} wait for an answer` };
+      case "await_human_answer": return this.answerFromSuggestions(o, action.stage, action.questions.length);
       case "run_tests": return this.actions.runTests(o, !!action.expect_fail);
       case "record_reproduction": return this.actions.recordReproduction(o, action);
       case "start_review": return this.actions.startReview(o);
@@ -181,6 +181,13 @@ export class Engine {
 
 
 
+
+  private answerFromSuggestions(o: Observation, stage: string, open: number): { outcome: Outcome; detail: string } {
+    const ids = this.wf.acceptSuggestedAnswers(o.info.task_id, stage);
+    if (!ids.length) return { outcome: "none", detail: `${open} open question(s) in the ${stage} wait for an answer` };
+    const left = open - ids.length;
+    return { outcome: "recorded", detail: `accepted the suggested answer for ${ids.join(", ")} in the ${stage} and logged each as an edge case; the human can revise the ${stage} to change them${left ? `. ${left} question(s) have no suggestion and wait for an answer` : ""}` };
+  }
 
   private text(info: TaskInfo, s: string): string {
     return redactForRepo(info.project_root, s)?.text ?? s;

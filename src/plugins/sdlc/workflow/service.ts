@@ -29,6 +29,7 @@ import { Changes } from "./changes.js";
 import { ARTIFACTS_DIR } from "./artifact-paths.js";
 import { type ComputedTriage, type TriageRules } from "./triage.js";
 import type { Answer } from "./questions.js";
+import { acceptSuggestedAnswers } from "./default-answers.js";
 import { attempt } from "../../../shared/attempt.js";
 
 export interface Flags {
@@ -266,6 +267,7 @@ export class Workflow {
 
   foldChanges(task_id: string, folded_into: string, ids?: number[]) { return this.changes.fold(task_id, folded_into, ids); }
 
+  acceptSuggestedAnswers(task_id: string, stage: string) { return acceptSuggestedAnswers(this, task_id, stage); }
   recordEdgeCase(task_id: string, description: string, decision: string, reasoning: string) { return this.changes.recordEdgeCase(task_id, description, decision, reasoning); }
 
   updateLinkedRefs(task_id: string, patch: Record<string, unknown>) { return this.changes.updateLinkedRefs(task_id, patch); }

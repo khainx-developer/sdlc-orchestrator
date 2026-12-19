@@ -70,6 +70,7 @@ function newRepo(): string {
 }
 
 const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
+const { updatePolicy } = await import("../plugins/sdlc/workflow/policy.js");
 (await import("./auto-assess.js")).autoAssessAll(Workflow);
 const { createEngine, createDriver } = await import("../plugins/sdlc/engine/wire.js");
 const { autopilotLoop } = await import("../plugins/sdlc/autopilot/loop.js");
@@ -118,7 +119,10 @@ test("advance walks a heavy task through requirement, design and plan and stops 
   assert.equal(r1.platform, "fake");
   assert.deepEqual(r1.input_refs, []);
   assert.equal(wf.getTask(t.task_id).dispatch_status, "completed");
-  assert.equal(req.recorded.next?.kind, "transition");
+  assert.deepEqual(req.recorded.next, { kind: "await_human_approval", stage: "requirement" });
+  assert.equal((await engine.step(t.task_id)).outcome, "none");
+  wf.approve(t.task_id, "requirement", "a human");
+  assert.equal((await engine.next(t.task_id)).kind, "transition");
 
   const toDesign = await engine.step(t.task_id);
   assert.equal(toDesign.outcome, "transitioned");
@@ -150,9 +154,11 @@ test("advance walks a heavy task through requirement, design and plan and stops 
   assert.equal(wf.getTask(t.task_id).stage, "implementation");
 });
 
+const heavyNotRisky = { ...risky, breaking: false, requirement_clarity: "low" } as unknown as typeof risky;
+
 test("advance on a task with an in-flight dispatch waits and starts nothing", async () => {
   writeCfg("hang");
-  const t = heavyTask();
+  const t = heavyTask(newRepo(), heavyNotRisky);
   const first = await engine.step(t.task_id);
   assert.equal(first.outcome, "dispatched");
   assert.equal(wf.getTask(t.task_id).dispatch_status, "in-flight");
@@ -194,14 +200,49 @@ test("open questions stop the pipeline until they are answered", async () => {
   assert.equal(wf.getTask(t.task_id).stage, "requirement");
 
   wf.answerQuestions(t.task_id, "requirement", [], ["Q1"]);
+  wf.approve(t.task_id, "requirement", "a human");
   const moved = await engine.step(t.task_id);
   assert.equal(moved.outcome, "transitioned");
   assert.equal(moved.stage_after, "design");
 });
 
+test("a task that is not risky takes the suggested answers and goes on; a risky one asks", async () => {
+  writeCfg("questions");
+  const t = heavyTask(newRepo(), heavyNotRisky);
+  await runStage(t.task_id);
+  const before = dispatchCount(t.task_id);
+  const taken = await engine.step(t.task_id);
+  assert.equal(taken.outcome, "recorded");
+  assert.match(taken.detail, /accepted the suggested answer for Q1/);
+  assert.equal(wf.openQuestions(t.task_id, "requirement").questions.length, 0);
+  assert.equal(taken.next?.kind, "transition");
+  assert.equal(dispatchCount(t.task_id), before);
+  assert.equal((await engine.step(t.task_id)).outcome, "transitioned");
+
+  const sensitive = wf.createTask({ project_root: newRepo(), title: "Rotate the payment keys", description: "Retry a failed send 3 times", source: "adhoc", flags: heavyNotRisky });
+  await runStage(sensitive.task_id);
+  const asked = await engine.step(sensitive.task_id);
+  assert.equal(asked.outcome, "none");
+  assert.equal(asked.next?.kind, "await_human_answer");
+});
+
+test("interactive_answers 'ask' keeps every open question for the human", async () => {
+  writeCfg("questions");
+  updatePolicy({ interactive_answers: "ask" });
+  try {
+    const t = heavyTask(newRepo(), heavyNotRisky);
+    await runStage(t.task_id);
+    const asked = await engine.step(t.task_id);
+    assert.equal(asked.outcome, "none");
+    assert.equal(wf.openQuestions(t.task_id, "requirement").questions.length, 1);
+  } finally {
+    updatePolicy({ interactive_answers: "accept_suggested" });
+  }
+});
+
 test("a requirement that fails its gate is revised with the problems and the previous version", async () => {
   writeCfg("weak-then-good");
-  const t = heavyTask();
+  const t = heavyTask(newRepo(), heavyNotRisky);
   const { recorded } = await runStage(t.task_id);
   assert.equal(recorded.next?.kind, "dispatch");
   assert.match(JSON.stringify(recorded.next), /cannot be tested as written/);
@@ -279,6 +320,7 @@ test("an autonomous task still waits for the plan approval and never reaches ver
   wf.autonomy.startRun({ project_root: t.project_root, task_ids: [t.task_id] });
   for (const stage of ["requirement", "design", "plan"]) {
     await runStage(t.task_id);
+    if (stage === "requirement") wf.approve(t.task_id, "requirement", "a human");
     if (stage !== "plan") assert.equal((await engine.step(t.task_id)).outcome, "transitioned");
   }
   const gate = await engine.step(t.task_id);
@@ -337,6 +379,7 @@ function atImplementation(command = PASS, options: { testsFirst?: boolean; descr
   setTests(repo, command);
   const t = options.kind ? wf.createTask({ project_root: repo, title: "Retry loses a send", description: "A failed send is dropped", source: "adhoc", flags: risky, kind: options.kind }) : options.description ? wf.createTask({ project_root: repo, title: "Split the sender", description: options.description, source: "adhoc", flags: risky }) : heavyTask(repo);
   wf.recordArtifact(t.task_id, "requirement", REQ);
+  wf.approve(t.task_id, "requirement", "a human");
   wf.recordArtifact(t.task_id, "design", "# Design: retry\n");
   wf.recordArtifact(t.task_id, "plan", PLAN);
   wf.transition(t.task_id, "plan", "x");
@@ -559,13 +602,13 @@ test("drive: an autonomous heavy task goes from requirement to ready for review 
   assert.equal(dispatchCount(t.task_id), 5);
 });
 
-test("drive: a risky plan is not approved by the run: the task is parked with the server's reason", async () => {
+test("drive: a risky requirement is not approved by the run: the task is parked with the server's reason", async () => {
   writeCfg("none");
   const { t } = autonomousTask(risky);
   await drain(t.task_id);
   const now = wf.getTask(t.task_id);
-  assert.equal(now.stage, "plan");
-  assert.match(now.parked_reason ?? "", /may not approve the plan/);
+  assert.equal(now.stage, "requirement");
+  assert.match(now.parked_reason ?? "", /may not approve the requirement/);
   assert.equal(wf.pendingGates().some((g) => g.task_id === t.task_id), true);
 });
 

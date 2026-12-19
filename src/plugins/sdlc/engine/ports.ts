@@ -59,6 +59,7 @@ export interface WorkflowPort {
   routeTask(task_id: string, a: { status: AssessmentState; assessment: Assessment | null }): { route: string; tier: "small" | "medium" | "large"; reasons: string[] } | null;
   artifact(task_id: string, stage: string): ArtifactInfo | null;
   gates(task_id: string): GateInfo;
+  acceptSuggestedAnswers(task_id: string, stage: string): string[];
   changes(task_id: string): Change[];
   testLevelsOn(project_root: string): boolean;
   testsFirst(project_root: string): boolean;

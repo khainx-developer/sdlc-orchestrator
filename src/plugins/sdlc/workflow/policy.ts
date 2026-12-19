@@ -59,6 +59,7 @@ export const PolicySchema = z
     light_start_stage: z.string(),
     heavy_start_stage: z.string(),
     requires_human_approval: z.array(Gate),
+    interactive_answers: z.enum(["ask", "accept_suggested"]).default("accept_suggested"),
     max_test_retries: z.number().int().min(0),
     max_dispatch_retries: z.number().int().min(0),
     pr_feedback_retry_limit: z.number().int().min(0).default(2),

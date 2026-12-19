@@ -103,9 +103,9 @@ The orchestrator never copies a document through the chat. It tells the server "
 | A dispatch is running | `wait_dispatch`; when it finishes the document is recorded with `input_refs`, skill version and platform |
 | The dispatch failed | `dispatch` again, until `max_dispatch_retries + 1` attempts for the stage, then `needs_judgment` |
 | The session changed files although read-only | `needs_judgment`: the output is untrusted and nothing is recorded |
-| The document has open questions | `await_human_answer` |
+| The document has open questions | The suggested answers are taken and logged as edge cases (`interactive_answers`, [ADR 0023](decisions/0023-ask-only-on-risky-requirements-and-plans.md)); a risky task, or a question with no suggestion, gives `await_human_answer` |
 | The requirement fails its quality gate, or the plan fails the test levels gate | `dispatch` a revision with the previous document and the gate's problems |
-| The plan needs approval and has none | `await_human_approval` (the engine never approves) |
+| The requirement or plan needs approval and has none | `await_human_approval` (the engine never approves) |
 | Nothing is open | `transition` to the next stage, only if `Gates.blockReason` allows it |
 | The task is parked, in a later stage, or an investigation | `needs_judgment` |
 
@@ -154,7 +154,7 @@ The design, plan and review skills read the page. The plan names the tables a te
 
 ## 4. The approval gate
 
-A risky plan stops here. Implementation is refused until you say "approve the plan" and the server records it. If you revise the plan afterwards, the approval is void and you approve again. A gate can also be given an auto-approve timeout in `policy.json`; the orchestrator notifies you when it fires.
+A risky requirement and a risky plan stop here. The next stage is refused until you say "approve the requirement" or "approve the plan" and the server records it. A task that is not risky never stops for an approval. If you revise the plan afterwards, the approval is void and you approve again. A gate can also be given an auto-approve timeout in `policy.json`; the orchestrator notifies you when it fires.
 
 ## 5. Implementation
 

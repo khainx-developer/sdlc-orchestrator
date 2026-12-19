@@ -24,9 +24,11 @@
   "light_start_stage": "implementation",
   "heavy_start_stage": "requirement",
   "requires_human_approval": [
+    { "stage": "requirement", "when": "risky", "auto_approve_after_hours": null },
     { "stage": "plan", "when": "risky", "auto_approve_after_hours": null },
     { "stage": "verification", "when": "always", "auto_approve_after_hours": null }
   ],
+  "interactive_answers": "accept_suggested",
   "max_test_retries": 3,
   "max_dispatch_retries": 2,
   "review_retry_limit": 2,

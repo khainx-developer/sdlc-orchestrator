@@ -23,8 +23,10 @@ test("heavy task cannot reach implementation without artifacts; plan gate needs 
   const wf = new Workflow();
   const t = wf.createTask({ project_root: "/r", title: "h", source: "jira", flags: risky, linked_refs: { jira_key: "P-1" } });
   assert.equal(t.branch, "story/P-1");
-  assert.throws(() => wf.transition(t.task_id, "implementation", "x"), /artifact missing/);
+  assert.throws(() => wf.transition(t.task_id, "implementation", "x"), /artifact missing|requires human approval/);
   for (const s of ["requirement", "design", "plan"]) wf.recordArtifact(t.task_id, s, s === "requirement" ? REQ : `${s} body about webhook retry`);
+  assert.throws(() => wf.transition(t.task_id, "plan", "skip to plan"), /requirement.*requires human approval/);
+  wf.approve(t.task_id, "requirement", "approver-a");
   wf.transition(t.task_id, "plan", "skip to plan");
   assert.throws(() => wf.transition(t.task_id, "implementation", "x"), /requires human approval/);
   wf.approve(t.task_id, "plan", "approver-a");
@@ -35,6 +37,7 @@ test("artifact revision invalidates earlier approval; versions increment", () =>
   const wf = new Workflow();
   const t = wf.createTask({ project_root: "/r", title: "v", source: "adhoc", flags: risky });
   for (const s of ["requirement", "design", "plan"]) wf.recordArtifact(t.task_id, s, s === "requirement" ? REQ : s);
+  wf.approve(t.task_id, "requirement", "me");
   wf.transition(t.task_id, "plan", "x");
   wf.approve(t.task_id, "plan", "me");
   assert.equal(wf.recordArtifact(t.task_id, "plan", "revised").version, 2);
@@ -47,11 +50,13 @@ test("a revision recorded in the same millisecond as the approval still invalida
     const wf = new Workflow();
     const t = wf.createTask({ project_root: "/r", title: "tie", source: "adhoc", flags: risky });
     for (const s of ["requirement", "design", "plan"]) wf.recordArtifact(t.task_id, s, s === "requirement" ? REQ : s);
+    wf.approve(t.task_id, "requirement", "approver-a");
     wf.transition(t.task_id, "plan", "x");
     wf.approve(t.task_id, "plan", "approver-a");
     assert.equal(wf.transition(t.task_id, "implementation", "go").stage, "implementation");
     const u = wf.createTask({ project_root: "/r", title: "tie2", source: "adhoc", flags: risky });
     for (const s of ["requirement", "design", "plan"]) wf.recordArtifact(u.task_id, s, s === "requirement" ? REQ : s);
+    wf.approve(u.task_id, "requirement", "approver-a");
     wf.transition(u.task_id, "plan", "x");
     wf.approve(u.task_id, "plan", "approver-a");
     wf.recordArtifact(u.task_id, "plan", "revised");
