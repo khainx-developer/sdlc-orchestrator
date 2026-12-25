@@ -4,6 +4,10 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- `install --target claude` also writes a `/sdlc-orchestrator <task>` command that hands the request to the agent. Its description now tells Claude to pick the agent on its own for tickets and task ids. Rerun `install` to get both.
+
 ### Changed
 
 - A risky requirement now needs the human's approval before design, like a risky plan. A `policy.json` created earlier keeps its old gates; see [docs/configuration.md](docs/configuration.md).

@@ -5,7 +5,7 @@ import { DEFAULT_BRANCH_PATTERN } from "../../../config/config.js";
 import { BUILTIN_PLATFORM_IDS } from "../../../config/builtin-platforms.js";
 import * as ce from "../../../config/config-edit.js";
 import { trustCopilotFolder } from "../../../ai-factory-core/client.js";
-import { agentFile, agentPrompt } from "./agent.js";
+import { agentFile, agentPrompt, claudeCommandFile, CLAUDE_COMMAND_NAME } from "./agent.js";
 import { mergeMcp } from "./mcp-config.js";
 import { registerClaudeUserServers } from "./claude-user.js";
 import { InstallError, type InstallContext, type InstallDeps, type InstallOptions, type InstallTarget } from "./types.js";
@@ -58,10 +58,12 @@ function installClaude(c: InstallContext, prompt: string, repo: string | undefin
   const agent = agentFile("claude", prompt);
   if (c.o.scope === "repo") {
     c.write(join(repo!, ".claude", "agents", "sdlc-orchestrator.md"), agent);
+    c.write(join(repo!, ".claude", "commands", `${CLAUDE_COMMAND_NAME}.md`), claudeCommandFile());
     mergeMcp(c, join(repo!, ".mcp.json"), false, false, c.o.githubTokenEnv ? `\${${c.o.githubTokenEnv}}` : undefined);
     return;
   }
   c.write(join(homedir(), ".claude", "agents", "sdlc-orchestrator.md"), agent);
+  c.write(join(homedir(), ".claude", "commands", `${CLAUDE_COMMAND_NAME}.md`), claudeCommandFile());
   registerClaudeUserServers(c);
 }
 

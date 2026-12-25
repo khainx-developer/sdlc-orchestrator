@@ -16,8 +16,15 @@ export function agentPrompt(packageRoot: string): string {
 
 const FRONT_MATTER: Record<InstallTarget, string> = {
   "copilot-cli": "---\ndescription: SDLC orchestrator. Triages tasks and drives requirement, design, plan, implementation, test and review across AI platforms.\n---\n",
-  claude: "---\nname: sdlc-orchestrator\ndescription: SDLC orchestrator. Use to start, resume or inspect tasks that move through requirement, design, plan, implementation, test and review.\ndisallowedTools: Edit, Write, NotebookEdit\n---\n",
+  claude: "---\nname: sdlc-orchestrator\ndescription: SDLC orchestrator. Use proactively for any ticket, story, bug, feature request or task that should move through requirement, design, plan, implementation, test and review, and whenever the user mentions a task id, a Jira key or the sdlc workflow. Also use to resume or inspect tasks.\ndisallowedTools: Edit, Write, NotebookEdit\n---\n",
   cursor: "---\nname: sdlc-orchestrator\ndescription: SDLC orchestrator. Use proactively, and always, for any ticket, story, bug, feature request or task that should move through requirement, design, plan, implementation, test and review, and whenever the user mentions a task id, a Jira key or the sdlc workflow. Triages tasks and drives the stages across AI platforms.\n---\n",
 };
 
 export const agentFile = (target: InstallTarget, prompt: string): string => FRONT_MATTER[target] + prompt;
+
+export const CLAUDE_COMMAND_NAME = "sdlc-orchestrator";
+
+export const claudeCommandFile = (): string =>
+  "---\ndescription: Hand a task to the sdlc-orchestrator agent\nargument-hint: <task, ticket key or task id>\n---\n" +
+  "Use the sdlc-orchestrator agent for this request. Pass it on unchanged.\n\n$ARGUMENTS\n\n" +
+  "If the request above is empty, ask the agent to list the pending tasks and the next step of each.\n";

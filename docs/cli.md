@@ -109,8 +109,10 @@ What `install` writes (copilot-cli and cursor never modify the repo; `--repo` on
 | Target | Agent file | MCP servers |
 |---|---|---|
 | `copilot-cli` | `~/.copilot/agents/sdlc-orchestrator.agent.md` | `~/.copilot/mcp-config.json` |
-| `claude` | `~/.claude/agents/sdlc-orchestrator.md` | runs `claude mcp add --scope user` for both servers, plus the Atlassian and GitHub servers unless `--no-integrations` (existing ones are kept, except `github`, which is replaced so it carries your token; sign in to Jira once with `/mcp`) (needs the `claude` command on PATH; otherwise prints the commands) |
+| `claude` | `~/.claude/agents/sdlc-orchestrator.md` and the `/sdlc-orchestrator` command, `~/.claude/commands/sdlc-orchestrator.md` (with `--scope repo`, both go under the repo's `.claude/`) | runs `claude mcp add --scope user` for both servers, plus the Atlassian and GitHub servers unless `--no-integrations` (existing ones are kept, except `github`, which is replaced so it carries your token; sign in to Jira once with `/mcp`) (needs the `claude` command on PATH; otherwise prints the commands) |
 | `cursor` | `~/.cursor/agents/sdlc-orchestrator.md` | `~/.cursor/mcp.json` |
+
+In Claude Code, type `/sdlc-orchestrator <task, ticket key or task id>` to hand a request to the agent without having to ask for it by name. With no text it lists the pending tasks. The agent's description also asks Claude to pick it on its own for tickets and task ids.
 
 The Claude agent file also sets `disallowedTools: Edit, Write, NotebookEdit`, so the chat agent cannot edit repo files itself and must use `dispatch_coding_task`. Copilot CLI and Cursor have no such setting here; the system prompt alone tells them. A shell command can still write a file, so this is a guard, not a sandbox.
 

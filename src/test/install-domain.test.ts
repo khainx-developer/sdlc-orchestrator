@@ -112,3 +112,32 @@ test("a missing repo and an unbuilt package are refused", () => {
   assert.throws(() => run(base({ repos: [join(home, "missing")] })), /repo path does not exist/);
   assert.throws(() => run(base({ packageRoot: mkdtempSync(join(tmpdir(), "sdlc-unbuilt-")) })), (e: any) => e instanceof Error);
 });
+
+test("a claude install writes the /sdlc-orchestrator command that hands the request to the agent", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sdlc-install-cmd-"));
+  process.env.USERPROFILE = dir;
+  process.env.HOME = dir;
+  run(base({ targets: ["claude"] }));
+  process.env.USERPROFILE = home;
+  process.env.HOME = home;
+  const command = readFileSync(join(dir, ".claude", "commands", "sdlc-orchestrator.md"), "utf8");
+  assert.match(command, /^---\ndescription: .+\nargument-hint: /);
+  assert.match(command, /sdlc-orchestrator agent/);
+  assert.match(command, /\$ARGUMENTS/);
+  assert.match(readFileSync(join(dir, ".claude", "agents", "sdlc-orchestrator.md"), "utf8"), /Use proactively/);
+});
+
+test("a claude repo install puts the command in the repo's .claude folder", () => {
+  run(base({ targets: ["claude"], scope: "repo", repos: [repo] }));
+  assert.equal(existsSync(join(repo, ".claude", "commands", "sdlc-orchestrator.md")), true);
+});
+
+test("a dry run writes no command file", () => {
+  const dry = mkdtempSync(join(tmpdir(), "sdlc-install-cmd-dry-"));
+  process.env.USERPROFILE = dry;
+  process.env.HOME = dry;
+  run(base({ targets: ["claude"], dryRun: true }));
+  process.env.USERPROFILE = home;
+  process.env.HOME = home;
+  assert.equal(existsSync(join(dry, ".claude", "commands")), false);
+});
