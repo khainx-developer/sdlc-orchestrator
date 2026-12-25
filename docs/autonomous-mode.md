@@ -115,7 +115,7 @@ To start from the terminal instead, create the tasks in chat (step 2 without the
 | Where the flow would stop for you | In a run |
 |---|---|
 | Open questions in a requirement or design | Takes the document's own **suggested answer** and logs each as an edge case. A question with no suggestion parks the task. (`answer_questions: "park"` parks instead.) |
-| Plan gate (risky tasks) | Approves as `autonomous:<run_id>`, unless the task is on the never-autonomous list, the plan still has open questions, or `plan_gate` is `park`. |
+| Approval gates (requirement, design, risky plan) | Approves as `autonomous:<run_id>`, unless the task is on the never-autonomous list, the document still has open questions, or `plan_gate` is `park` (the one setting covers all three stages). |
 | Breakdown of a big story | Approves up to `max_children` parts; more parks the parent. A split parent is only an overview; its children are worked. |
 | Coding session needs clarification | Parks, with its question. |
 | Spec proven wrong | The usual send-back (capped by `max_spec_wrong_returns`), then the new open question is handled as above or parks. |

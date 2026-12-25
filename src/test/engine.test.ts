@@ -131,6 +131,9 @@ test("advance walks a heavy task through requirement, design and plan and stops 
   const design = await runStage(t.task_id);
   assert.match(promptOf(design.started.dispatch_id!), /=== REQUIREMENT \(v1\) ===[\s\S]*a failing send is retried 3 times/);
   assert.deepEqual(wf.getArtifact(t.task_id, "design").input_refs, [{ stage: "requirement", version: 1 }]);
+  assert.deepEqual(design.recorded.next, { kind: "await_human_approval", stage: "design" });
+  assert.throws(() => wf.transition(t.task_id, "plan", "x"), /requires human approval/);
+  wf.approve(t.task_id, "design", "a human");
   assert.equal((await engine.step(t.task_id)).stage_after, "plan");
 
   const plan = await runStage(t.task_id);
@@ -156,6 +159,25 @@ test("advance walks a heavy task through requirement, design and plan and stops 
 
 const heavyNotRisky = { ...risky, breaking: false, requirement_clarity: "low" } as unknown as typeof risky;
 
+test("a task that is not risky still waits for the human at requirement and at design, but not at plan", async () => {
+  writeCfg("none");
+  const t = heavyTask(newRepo(), heavyNotRisky);
+  const req = await runStage(t.task_id);
+  assert.deepEqual(req.recorded.next, { kind: "await_human_approval", stage: "requirement" });
+  assert.throws(() => wf.transition(t.task_id, "design", "x"), /requires human approval/);
+  wf.approve(t.task_id, "requirement", "a human");
+  assert.equal((await engine.step(t.task_id)).stage_after, "design");
+
+  const design = await runStage(t.task_id);
+  assert.deepEqual(design.recorded.next, { kind: "await_human_approval", stage: "design" });
+  assert.equal((await engine.step(t.task_id)).outcome, "none");
+  wf.approve(t.task_id, "design", "a human");
+  assert.equal((await engine.step(t.task_id)).stage_after, "plan");
+
+  const plan = await runStage(t.task_id);
+  assert.equal(plan.recorded.next?.kind, "transition");
+});
+
 test("advance on a task with an in-flight dispatch waits and starts nothing", async () => {
   writeCfg("hang");
   const t = heavyTask(newRepo(), heavyNotRisky);
@@ -167,6 +189,7 @@ test("advance on a task with an in-flight dispatch waits and starts nothing", as
   assert.equal(again.action.kind, "wait_dispatch");
   assert.equal(again.outcome, "waiting");
   assert.equal(dispatchCount(t.task_id), 1);
+  wf.approve(t.task_id, "requirement", "a human");
   assert.throws(() => wf.transition(t.task_id, "design", "x"), /still in-flight/);
   assert.equal(wf.getTask(t.task_id).stage, "requirement");
 
@@ -215,8 +238,9 @@ test("a task that is not risky takes the suggested answers and goes on; a risky 
   assert.equal(taken.outcome, "recorded");
   assert.match(taken.detail, /accepted the suggested answer for Q1/);
   assert.equal(wf.openQuestions(t.task_id, "requirement").questions.length, 0);
-  assert.equal(taken.next?.kind, "transition");
+  assert.equal(taken.next?.kind, "await_human_approval");
   assert.equal(dispatchCount(t.task_id), before);
+  wf.approve(t.task_id, "requirement", "a human");
   assert.equal((await engine.step(t.task_id)).outcome, "transitioned");
 
   const sensitive = wf.createTask({ project_root: newRepo(), title: "Rotate the payment keys", description: "Retry a failed send 3 times", source: "adhoc", flags: heavyNotRisky });
@@ -246,6 +270,7 @@ test("a requirement that fails its gate is revised with the problems and the pre
   const { recorded } = await runStage(t.task_id);
   assert.equal(recorded.next?.kind, "dispatch");
   assert.match(JSON.stringify(recorded.next), /cannot be tested as written/);
+  wf.approve(t.task_id, "requirement", "a human");
   assert.throws(() => wf.transition(t.task_id, "design", "x"), /requirement quality gate/);
 
   const revise = await engine.step(t.task_id);
@@ -258,6 +283,7 @@ test("a requirement that fails its gate is revised with the problems and the pre
   assert.equal(second.outcome, "recorded");
   assert.equal(second.artifact?.version, 2);
   assert.deepEqual(wf.getArtifact(t.task_id, "requirement", 2).input_refs, [{ stage: "requirement", version: 1 }]);
+  wf.approve(t.task_id, "requirement", "a human");
   assert.equal((await engine.step(t.task_id)).outcome, "transitioned");
 });
 
@@ -314,13 +340,22 @@ test("a parked task is left alone", async () => {
   wf.autonomy.stopRun(run.run.run_id);
 });
 
-test("an autonomous task still waits for the plan approval and never reaches verification", async () => {
+test("an autonomous run may approve requirement and design for the human; the plan still waits and verification is never reached", async () => {
   writeCfg("none");
   const t = heavyTask();
+  const calm = heavyTask(newRepo(), heavyNotRisky);
+  const { run } = wf.autonomy.startRun({ project_root: calm.project_root, task_ids: [calm.task_id] });
+  for (const stage of ["requirement", "design"]) {
+    await runStage(calm.task_id);
+    wf.approve(calm.task_id, stage, `autonomous:${run.run_id}`);
+    assert.equal((await engine.step(calm.task_id)).outcome, "transitioned");
+  }
+  wf.autonomy.stopRun(run.run_id);
+
   wf.autonomy.startRun({ project_root: t.project_root, task_ids: [t.task_id] });
   for (const stage of ["requirement", "design", "plan"]) {
     await runStage(t.task_id);
-    if (stage === "requirement") wf.approve(t.task_id, "requirement", "a human");
+    if (stage !== "plan") wf.approve(t.task_id, stage, "a human");
     if (stage !== "plan") assert.equal((await engine.step(t.task_id)).outcome, "transitioned");
   }
   const gate = await engine.step(t.task_id);

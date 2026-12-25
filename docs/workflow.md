@@ -22,7 +22,7 @@ flowchart TD
     I -.->|"spec proven wrong"| P
 ```
 
-You are asked at three kinds of moments: to **answer open questions** in a requirement, to **confirm or revise** a stage document, and to **approve** a risky plan. Every reply from the orchestrator ends with numbered options, so there is nothing to memorise.
+You are asked at three kinds of moments: to **answer open questions** in a requirement, to **confirm or revise** a stage document, and to **approve** the requirement, the design and a risky plan. Every reply from the orchestrator ends with numbered options, so there is nothing to memorise.
 
 ## The components
 
@@ -154,7 +154,7 @@ The design, plan and review skills read the page. The plan names the tables a te
 
 ## 4. The approval gate
 
-A risky requirement and a risky plan stop here. The next stage is refused until you say "approve the requirement" or "approve the plan" and the server records it. A task that is not risky never stops for an approval. If you revise the plan afterwards, the approval is void and you approve again. A gate can also be given an auto-approve timeout in `policy.json`; the orchestrator notifies you when it fires.
+The requirement and the design stop here on every task that has them, and so does a risky plan. The next stage is refused until you say "approve the requirement", "approve the design" or "approve the plan" and the server records it. A task that goes straight to coding has no documents to approve. If you revise a document afterwards, its approval is void and you approve again. You can override this by telling the agent to auto approve, or by running the task unattended. A gate can also be given an auto-approve timeout in `policy.json`; the orchestrator notifies you when it fires.
 
 ## 5. Implementation
 

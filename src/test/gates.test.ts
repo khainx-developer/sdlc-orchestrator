@@ -61,18 +61,22 @@ test("the requirement quality gate blocks leaving requirement while it fails", (
   assert.match(blockOf(wf, t.task_id, "design")!, /requirement quality gate/);
 });
 
-test("a risky requirement needs approval, a revision voids it, and one that is not risky needs none", () => {
+test("every task needs the human's approval to leave the requirement and the design; a revision voids it", () => {
   const wf = new Workflow();
-  const t = wf.createTask({ project_root: "/r", title: "h", source: "adhoc", flags: risky });
-  wf.recordArtifact(t.task_id, "requirement", REQ);
-  assert.ok(wf.gates.requiredGate(wf.shape(wf.row(t.task_id)), "requirement", wf.policy()));
-  assert.equal(wf.gates.isApproved(t.task_id, "requirement"), false);
-  wf.approve(t.task_id, "requirement", "me");
-  assert.equal(wf.gates.isApproved(t.task_id, "requirement"), true);
-  wf.recordArtifact(t.task_id, "requirement", REQ);
-  assert.equal(wf.gates.isApproved(t.task_id, "requirement"), false);
-  const calm = wf.createTask({ project_root: "/r", title: "c", source: "adhoc", flags: { ...risky, breaking: false } });
-  assert.equal(wf.gates.requiredGate(wf.shape(wf.row(calm.task_id)), "requirement", wf.policy()), null);
+  for (const flags of [light, risky]) {
+    const t = wf.createTask({ project_root: "/r", title: "h", source: "adhoc", flags });
+    const shape = () => wf.shape(wf.row(t.task_id));
+    assert.ok(wf.gates.requiredGate(shape(), "requirement", wf.policy()));
+    assert.ok(wf.gates.requiredGate(shape(), "design", wf.policy()));
+    wf.recordArtifact(t.task_id, "requirement", REQ);
+    assert.equal(wf.gates.isApproved(t.task_id, "requirement"), false);
+    wf.approve(t.task_id, "requirement", "me");
+    assert.equal(wf.gates.isApproved(t.task_id, "requirement"), true);
+    wf.recordArtifact(t.task_id, "requirement", REQ);
+    assert.equal(wf.gates.isApproved(t.task_id, "requirement"), false);
+  }
+  const calm = wf.createTask({ project_root: "/r", title: "c", source: "adhoc", flags: light });
+  assert.equal(wf.gates.requiredGate(wf.shape(wf.row(calm.task_id)), "plan", wf.policy()), null);
 });
 
 test("heavy and risky are decided from the flags", () => {

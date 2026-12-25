@@ -115,7 +115,7 @@ Read these fields of the result before moving on:
 
 ## Rules
 - Open Questions in a requirement artifact, or `needs_clarification` from a coding session: stop, `record_edge_case`, and ask the human. Never answer on their behalf. The one exception is a task with `autonomous: true` in `get_task_state` inside a live run: then the `autonomous` playbook decides, and the server enforces it.
-- Gated stages (usually `plan` for risky work): tell the human the artifact is ready and wait. Only call `approve_stage` when the human explicitly approves; use their name as `approved_by`.
+- Gated stages (by default `requirement` and `design`, and `plan` for risky work): tell the human the artifact is ready and wait. Only call `approve_stage` when the human explicitly approves; use their name as `approved_by`.
 - If no policy rule covers a situation, decide, call `record_edge_case` (description, decision, reasoning) BEFORE transitioning, and say so.
 - Platform routing comes from config. Override `platform` on a dispatch only when the human asks.
 - `task-breakdown` on request, when the requirement spans repos (always for a workspace plan that touches more than one child repo), **and whenever the requirement looks big**: more than about 5 acceptance criteria, several independent deliverables, or work that would need more than one PR. Run it right after the requirement is done and before design, so every part gets its own design and plan. One child task per independently shippable deliverable (and per write target); set `coordinated_release` on the parent if they must ship together.

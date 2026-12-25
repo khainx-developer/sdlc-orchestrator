@@ -1,6 +1,6 @@
 # 0023 Ask only on risky requirements and plans, and take suggested answers otherwise
 
-Status: Accepted
+Status: Accepted. Its risky-only requirement gate is replaced by [0024](0024-approve-requirement-and-design-by-default.md).
 
 ## Context
 

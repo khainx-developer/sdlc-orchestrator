@@ -23,7 +23,7 @@ This is a difference in role, not a claim that one is better. You can use this p
 - **Several AI sessions across one task.** Each stage runs in its own fresh session, so no one chat has to hold everything.
 - **State between stages.** Task state is kept in a local SQLite database and each stage writes a versioned Markdown document the next stage reads ([ADR 0001](docs/decisions/0001-sqlite-state.md), [ADR 0002](docs/decisions/0002-markdown-stage-documents.md)).
 - **Requirements, design, plan, code and review kept apart.** Each has its own skill, document and session.
-- **Human approval at the risky points.** Open questions, risky plans and CI waivers need your decision. The server refuses the next step until you give it.
+- **Human approval at the risky points.** Requirements, designs, risky plans, open questions and CI waivers need your decision. The server refuses the next step until you give it.
 - **More than one AI CLI.** Chat host and worker platform are chosen separately, with model groups that fall back when a platform hits a usage limit.
 - **Predictability and audit.** Retries and review loops have limits, the scope of a change is checked against the plan, review runs read-only, and task history, documents and dispatch records are kept on disk.
 
@@ -54,7 +54,7 @@ A single AI chat that plans, codes, tests and reviews in one long conversation d
 Four things to remember:
 
 1. **Stages hand over through documents, not chat history.** Each stage writes a Markdown file you can open and edit. The next stage reads it. That is why you can close the chat and later say `continue 2` or `resume PROJ-123`.
-2. **You decide the risky parts.** You answer open questions, confirm or revise documents, approve risky plans, and merge. Nothing is merged or pushed for you, and nothing is written to `main`.
+2. **You decide the risky parts.** You answer open questions, approve the requirement and design, approve risky plans, and merge. Nothing is merged or pushed for you, and nothing is written to `main`.
 3. **The path depends on the size of the story.** A small, reversible change goes straight to coding. A risky or vague one gets requirement, design and plan first, and an approval gate before any code.
 4. **Every reply ends with numbered options.** Answer with the number or in your own words. There is nothing to memorise.
 

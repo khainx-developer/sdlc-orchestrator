@@ -46,6 +46,10 @@ const { createEngine } = await import("../plugins/sdlc/engine/wire.js");
 const { getDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
 const { dispatchesSince } = await import("../plugins/sdlc/stores/dispatch-store.js");
 
+updatePolicy({ requires_human_approval: [
+  { stage: "plan", when: "risky", auto_approve_after_hours: null },
+  { stage: "verification", when: "always", auto_approve_after_hours: null },
+] });
 const wf = new Workflow();
 const engine = createEngine(wf);
 const calm: { files_affected: number; reversible: boolean; breaking: boolean; has_precedent: boolean; requirement_clarity: "high" | "low" } = { files_affected: 1, reversible: true, breaking: false, has_precedent: true, requirement_clarity: "high" };

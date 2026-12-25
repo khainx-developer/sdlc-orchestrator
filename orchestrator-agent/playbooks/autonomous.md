@@ -5,7 +5,7 @@ Two situations use this playbook: the human asks you to **start or review a run*
 ## A. The human wants work done while they are away
 1. `get_policy`. Autopilot is on by default. If `autonomy.enabled` is false the human turned it off: say so and stop unless they ask you to turn it back on. Before enrolling, tell them in plain words what a run may decide for them and wait for a clear yes:
    - answer open questions by taking the document's own suggested answer (no suggestion: the task is parked);
-   - approve a gated plan or a breakdown, unless the task is breaking, not reversible, or mentions a sensitive keyword (`autonomy.never_autonomous`), or the document still has open questions;
+   - approve a gated stage (requirement, design or plan) or a breakdown, unless the task is breaking, not reversible, or mentions a sensitive keyword (`autonomy.never_autonomous`), or the document still has open questions;
    - keep going after a failed session (retries are capped), and keep small out-of-scope file changes, logged.
    It never merges, pushes, deletes, or moves a task to done. Code lands on the task branch and waits for their review.
 2. Confirm what is in scope: which repo, which tasks (or all unfinished ones), how many hours, the session limit. Never enroll tasks they did not name or agree to.
@@ -24,7 +24,7 @@ Your whole reply is one line. No Options block, no questions, no waiting for an 
 | It would stop for | Do this |
 |---|---|
 | Open Questions in a requirement or design | `autonomous_answer_open_questions(task_id, stage)`. If the result says `parked`, reply `parked: <reason>`. Otherwise carry on; the answers are already recorded and logged. Do not dispatch a revision for this. |
-| A gated stage (plan of a risky task) | `approve_stage(task_id, stage, "autonomous:<run_id>")`. If the server refuses, `park_task(reason = its message, question = "Approve this plan?", suggested_answer = "approve")`. |
+| A gated stage (requirement, design, or the plan of a risky task) | `approve_stage(task_id, stage, "autonomous:<run_id>")`. If the server refuses, `park_task(reason = its message, question = "Approve this <stage>?", suggested_answer = "approve")`. |
 | A breakdown | Record it, then `approve_stage(task_id, "breakdown", "autonomous:<run_id>")`. If refused, park. If approved, create the child tasks (they join the run on their own; the parent is then only an overview). |
 | `needs_clarification` from a coding session | `park_task` with its question as `question`. Never answer it. |
 | `spec_wrong` | `report_spec_wrong` as usual, then `autonomous_answer_open_questions` on the returned document. If the server refuses (cap reached), park. |
