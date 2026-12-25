@@ -1,8 +1,7 @@
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../../../shared/paths.js";
 import { parseDispatchFile, toExecutionRecord } from "./dispatch-record.js";
-import { attempt } from "../../../shared/attempt.js";
 
 export const dispatchDir = (id: string) => join(dataDir(), "dispatches", id);
 export const metaFile = (id: string) => join(dispatchDir(id), "meta.json");
@@ -131,40 +130,55 @@ export function writeDispatchRecord(m: DispatchMeta): void {
   writeFileSync(metaFile(m.dispatch_id), JSON.stringify(toExecutionRecord(m), null, 2));
 }
 
-export function dispatchesSince(since: string, taskIds: string[]): DispatchMeta[] {
+const RECENT_MS = 2000;
+const scanned = new Map<string, { stamp: string; meta: DispatchMeta }>();
+
+function scanOne(id: string): DispatchMeta | null {
+  try {
+    const file = metaFile(id);
+    const st = statSync(file);
+    const stamp = `${st.mtimeMs}:${st.size}`;
+    const hit = scanned.get(id);
+    if (hit && hit.stamp === stamp) return { ...hit.meta };
+    const meta = parseDispatchFile(JSON.parse(readFileSync(file, "utf8")));
+    if (Date.now() - st.mtimeMs > RECENT_MS) scanned.set(id, { stamp, meta });
+    else scanned.delete(id);
+    return { ...meta };
+  } catch {
+    scanned.delete(id);
+    return null;
+  }
+}
+
+function scanAll(): DispatchMeta[] {
   const root = join(dataDir(), "dispatches");
-  if (!existsSync(root) || !taskIds.length) return [];
-  const want = new Set(taskIds);
+  if (!existsSync(root)) return [];
+  const ids = readdirSync(root);
+  const present = new Set(ids);
+  for (const id of scanned.keys()) if (!present.has(id)) scanned.delete(id);
   const out: DispatchMeta[] = [];
-  for (const id of readdirSync(root)) {
-    attempt(() => {
-      const m = readDispatchRecord(id);
-      if (want.has(m.task_id) && m.started_at >= since) out.push(m);
-    });
+  for (const id of ids) {
+    const m = scanOne(id);
+    if (m) out.push(m);
   }
   return out;
+}
+
+export function dispatchesSince(since: string, taskIds: string[]): DispatchMeta[] {
+  if (!taskIds.length) return [];
+  const want = new Set(taskIds);
+  return scanAll().filter((m) => want.has(m.task_id) && m.started_at >= since);
 }
 
 export function allDispatches(): DispatchMeta[] {
-  const root = join(dataDir(), "dispatches");
-  if (!existsSync(root)) return [];
-  const out: DispatchMeta[] = [];
-  for (const id of readdirSync(root)) {
-    try { out.push(readDispatchRecord(id)); } catch { continue; }
-  }
-  return out;
+  return scanAll();
 }
 
 export function latestDispatch(task_id: string, kind: DispatchMeta["kind"]): DispatchMeta | null {
-  const root = join(dataDir(), "dispatches");
-  if (!existsSync(root)) return null;
   let best: DispatchMeta | null = null;
-  for (const id of readdirSync(root)) {
-    attempt(() => {
-      const m = readDispatchRecord(id);
-      if (m.task_id !== task_id || m.kind !== kind || isRunning(m.status)) return;
-      if (!best || (m.finished_at ?? "") > (best.finished_at ?? "")) best = m;
-    });
+  for (const m of scanAll()) {
+    if (m.task_id !== task_id || m.kind !== kind || isRunning(m.status)) continue;
+    if (!best || (m.finished_at ?? "") > (best.finished_at ?? "")) best = m;
   }
   return best;
 }

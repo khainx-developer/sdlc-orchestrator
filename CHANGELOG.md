@@ -10,6 +10,7 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ### Changed
 
+- Looking up dispatches (idempotency check, latest dispatch of a task, engine steps) no longer reparses every `meta.json` each time. A running server keeps each parsed record and rereads a file only when its size or modified time changes; files written in the last 2 seconds are always reread. On 348 real dispatches a scan fell from 66 ms to 17 ms in a long-running process.
 - A risky requirement now needs the human's approval before design, like a risky plan. A `policy.json` created earlier keeps its old gates; see [docs/configuration.md](docs/configuration.md).
 - On a task that is not risky, `advance_task` takes the suggested answers to open questions, logs each one and goes on. Set `interactive_answers` to `ask` in `policy.json` to keep asking ([ADR 0023](docs/decisions/0023-ask-only-on-risky-requirements-and-plans.md)).
 
