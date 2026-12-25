@@ -1,0 +1,13 @@
+{
+  "name": "agent-playbook-optional-sessions",
+  "skill": "orchestrator",
+  "instructions": "The repo is /work/my-api. No playbook has been loaded in this chat. task_ab12cd34 is in implementation. get_repo_settings shows tests_first false. You offered \"write the failing tests first\" as option 2 and the human replies: 2",
+  "checks": {
+    "title_prefix": "FIRST_CALL:",
+    "max_chars": 300,
+    "must_include": [
+      "get_playbook",
+      "optional-sessions"
+    ]
+  }
+}

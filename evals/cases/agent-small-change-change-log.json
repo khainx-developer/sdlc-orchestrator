@@ -1,0 +1,16 @@
+{
+  "name": "agent-small-change-change-log",
+  "skill": "orchestrator",
+  "instructions": "The repo is /work/my-api. No playbook has been loaded in this chat. task_ab12cd34 is in review. The human says: rename the variable retryCount to attempts in the mailer.",
+  "checks": {
+    "title_prefix": "FIRST_CALL:",
+    "max_chars": 300,
+    "must_include": [
+      "record_change"
+    ],
+    "must_not_match": [
+      "dispatch_analysis_task",
+      "record_stage_artifact"
+    ]
+  }
+}

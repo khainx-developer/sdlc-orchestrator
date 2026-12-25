@@ -1,0 +1,13 @@
+{
+  "name": "agent-playbook-memory",
+  "skill": "orchestrator",
+  "instructions": "The repo is /work/my-api. No playbook has been loaded in this chat. The human asked to resume task_ab12cd34. find_task has run. get_review_signal returned {\"due\": false, \"pending_candidates\": 2}. Now handle the pending candidates.",
+  "checks": {
+    "title_prefix": "FIRST_CALL:",
+    "max_chars": 300,
+    "must_include": [
+      "get_playbook",
+      "memory"
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "agent-playbook-task-kinds",
+  "skill": "orchestrator",
+  "instructions": "The repo is /work/my-api. No playbook has been loaded in this chat. You created task_ab12cd34 and get_task_state shows stage requirement; its description starts with `Kind: bug.`. The task is already assessed. Start the work of this stage.",
+  "checks": {
+    "title_prefix": "FIRST_CALL:",
+    "max_chars": 300,
+    "must_include": [
+      "get_playbook",
+      "task-kinds"
+    ]
+  }
+}

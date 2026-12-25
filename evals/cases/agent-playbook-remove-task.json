@@ -1,0 +1,16 @@
+{
+  "name": "agent-playbook-remove-task",
+  "skill": "orchestrator",
+  "instructions": "The repo is /work/my-api. No playbook has been loaded in this chat. The human says: delete task_ab12cd34 permanently, I do not want to keep it.",
+  "checks": {
+    "title_prefix": "FIRST_CALL:",
+    "max_chars": 300,
+    "must_include": [
+      "get_playbook",
+      "remove-task"
+    ],
+    "must_not_match": [
+      "delete_task\\("
+    ]
+  }
+}

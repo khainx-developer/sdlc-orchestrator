@@ -6,7 +6,8 @@ import { randomUUID } from "node:crypto";
 import { dataDir } from "../../../shared/paths.js";
 import { loadConfig } from "../../../config/config.js";
 import type { DispatchUsage } from "../stores/dispatch-store.js";
-import { analysisPrompt, loadSkill, bundledSkillsDir } from "../dispatch/prompt.js";
+import { bundledSkillsDir } from "../dispatch/prompt.js";
+import { evalSubject } from "./subject.js";
 import { getDispatch } from "../dispatch/runner.js";
 import { factoryClient } from "../dispatch/factory-client.js";
 import { checkArtifact, type EvalCase } from "./checks.js";
@@ -53,10 +54,10 @@ export interface EvalRun {
 export async function runCase(c: EvalCase, o: { platform?: string; model?: string; skillsDir?: string; pollMs?: number } = {}): Promise<EvalResult> {
   const cfg = loadConfig();
   const platform = o.platform ?? cfg.default_platform;
-  const skill = loadSkill(c.skill, o.skillsDir ?? cfg.skills_dir ?? bundledSkillsDir);
   const work = join(dataDir(), "evals", "work", `${c.name}-${randomUUID().slice(0, 6)}`);
   mkdirSync(work, { recursive: true });
   try {
+    const subject = evalSubject(c, work, o.skillsDir ?? cfg.skills_dir ?? bundledSkillsDir);
     for (const [p, body] of Object.entries(c.files ?? {})) {
       if (p.includes("..") || /^([a-zA-Z]:|[\\/])/.test(p)) throw new Error(`eval case ${c.name}: file path '${p}' must be relative and stay inside the repo`);
       mkdirSync(join(work, dirname(p)), { recursive: true });
@@ -66,13 +67,13 @@ export async function runCase(c: EvalCase, o: { platform?: string; model?: strin
     git("init", "-q"); git("add", "-A"); git("commit", "-q", "--allow-empty", "-m", "fixture");
 
     const started = await factoryClient.submitSession({
-      kind: "analysis", task_id: `eval-${c.name}`, platformId: platform, skill_version: skill.version, repos: [work],
-      req: { projectRoot: work, extraReadRoots: [], model: o.model, prompt: analysisPrompt({ skill: c.skill, skillBody: skill.body, instructions: c.instructions, projectRoot: work, readRoots: [] }) },
+      kind: "analysis", task_id: `eval-${c.name}`, platformId: platform, skill_version: subject.version, repos: [work],
+      req: { projectRoot: work, extraReadRoots: [], model: o.model, prompt: subject.prompt },
     });
     let m = getDispatch(started.dispatch_id);
     while (m.status === "in-flight") { await new Promise((r) => setTimeout(r, o.pollMs ?? 1000)); m = getDispatch(started.dispatch_id); }
 
-    const base = { case: c.name, skill: c.skill, skill_version: skill.version, platform, model: o.model, dispatch_id: m.dispatch_id, duration_ms: m.duration_ms, usage: m.usage };
+    const base = { case: c.name, skill: c.skill, skill_version: subject.version, platform, model: o.model, dispatch_id: m.dispatch_id, duration_ms: m.duration_ms, usage: m.usage };
     if (m.status !== "completed") return { ...base, pass: false, failures: [`dispatch ${m.status}: ${m.error ?? m.read_only_violation?.join(", ") ?? "no detail"}`] };
     const r = checkArtifact(m.artifact ?? "", c.checks);
     return { ...base, pass: r.pass, failures: r.failures, ...(r.pass ? {} : { artifact: m.artifact ?? "" }) };

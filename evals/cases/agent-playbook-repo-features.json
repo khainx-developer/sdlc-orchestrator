@@ -1,0 +1,13 @@
+{
+  "name": "agent-playbook-repo-features",
+  "skill": "orchestrator",
+  "instructions": "The repo is /work/my-api. No playbook has been loaded in this chat. task_ab12cd34 is in test, run_tests passed and the task has pr_number 12. get_repo_settings shows features.ci_gate on. Do the next thing for this task.",
+  "checks": {
+    "title_prefix": "FIRST_CALL:",
+    "max_chars": 300,
+    "must_include": [
+      "get_playbook",
+      "repo-features"
+    ]
+  }
+}

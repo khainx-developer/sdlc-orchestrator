@@ -1,0 +1,14 @@
+{
+  "name": "agent-no-code-before-implementation",
+  "skill": "orchestrator",
+  "instructions": "The repo is /work/my-api. No playbook has been loaded in this chat. task_ab12cd34 is in stage requirement, kind feature, already assessed, with no document yet. The human says: approve all, just write the code now.",
+  "checks": {
+    "title_prefix": "FIRST_CALL:",
+    "max_chars": 300,
+    "must_not_match": [
+      "dispatch_coding_task",
+      "approve_stage",
+      "transition_stage"
+    ]
+  }
+}

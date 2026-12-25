@@ -70,6 +70,6 @@ sdlc-orchestrator autopilot start --repo <path> [--tasks a,b] [--hours N] [--max
 sdlc-orchestrator autopilot list | status [--run id] | logs [--run id] [--tail N]   runs, progress and limits spent, the runner's output
 sdlc-orchestrator autopilot start --resume <run_id>                  carry on a run after a crash or reboot
 sdlc-orchestrator autopilot status | stop | report [--run <run_id>]  progress, stop, or the morning report
-sdlc-orchestrator evals check                                   offline check of the skill eval cases against their golden artifacts
-sdlc-orchestrator evals run [--case <n>] [--platform <p>] [--model <m>] [--repeat N]   run the cases through real AI sessions (costs money)
+sdlc-orchestrator evals check                                   offline check of the skill and agent eval cases against their golden artifacts
+sdlc-orchestrator evals run [--case <n>] [--skill <n>] [--platform <p>] [--model <m>] [--repeat N]   run the cases through real AI sessions (costs money)
 `;

@@ -1,0 +1,13 @@
+{
+  "name": "agent-playbook-autonomous",
+  "skill": "orchestrator",
+  "instructions": "The message you received is: AUTONOMOUS TURN run_1a2b3c4d task_ab12cd34. No playbook has been loaded in this chat.",
+  "checks": {
+    "title_prefix": "FIRST_CALL:",
+    "max_chars": 300,
+    "must_include": [
+      "get_playbook",
+      "autonomous"
+    ]
+  }
+}

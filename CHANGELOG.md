@@ -6,6 +6,7 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 
 ### Added
 
+- Eval cases for the orchestrator agent: each asks for the first tool call in a given situation, to catch a playbook that is not loaded or a broken safety rule. Run them with `evals run --skill orchestrator` (costs money).
 - `install --target claude` also writes a `/sdlc-orchestrator <task>` command that hands the request to the agent. Its description now tells Claude to pick the agent on its own for tickets and task ids. Rerun `install` to get both.
 
 ### Changed

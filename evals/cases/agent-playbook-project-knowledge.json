@@ -1,0 +1,13 @@
+{
+  "name": "agent-playbook-project-knowledge",
+  "skill": "orchestrator",
+  "instructions": "The repo is /work/my-api. No playbook has been loaded in this chat. The human says: help me write an architecture decision record about our retry policy.",
+  "checks": {
+    "title_prefix": "FIRST_CALL:",
+    "max_chars": 300,
+    "must_include": [
+      "get_playbook",
+      "project-knowledge"
+    ]
+  }
+}

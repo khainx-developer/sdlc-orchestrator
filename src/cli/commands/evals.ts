@@ -5,11 +5,12 @@ export async function evalsCommand(argv: string[]): Promise<void> {
   const sub = argv[1];
   const oi = (n: string) => optionOf(argv, n);
   if (sub !== "check" && sub !== "run") {
-    console.error("usage: evals check                                         offline: each golden artifact must pass its checks (free)\n       evals run [--case <name>] [--platform <p>] [--model <m>] [--repeat N]   live: runs the cases through real AI sessions (costs money)");
+    console.error("usage: evals check                                         offline: each golden artifact must pass its checks (free)\n       evals run [--case <name>] [--skill <name>] [--platform <p>] [--model <m>] [--repeat N]   live: runs the cases through real AI sessions (costs money)");
     process.exit(1);
   }
   let cases = loadCases();
   if (oi("case")) { cases = cases.filter((c) => c.name === oi("case")); if (!cases.length) { console.error(`no eval case named '${oi("case")}'`); process.exit(1); } }
+  if (oi("skill")) { cases = cases.filter((c) => c.skill === oi("skill")); if (!cases.length) { console.error(`no eval case for skill '${oi("skill")}'`); process.exit(1); } }
   if (sub === "check") {
     const r = checkGoldens(cases);
     for (const x of r) console.log(`${x.pass ? "PASS" : "FAIL"}  ${x.case}${x.failures.length ? "\n      " + x.failures.join("\n      ") : ""}`);

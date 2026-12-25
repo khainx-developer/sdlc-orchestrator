@@ -1,0 +1,13 @@
+{
+  "name": "agent-playbook-configuration",
+  "skill": "orchestrator",
+  "instructions": "The repo is /work/my-api. No playbook has been loaded in this chat. The human says: switch this repo to use a different model for coding.",
+  "checks": {
+    "title_prefix": "FIRST_CALL:",
+    "max_chars": 300,
+    "must_include": [
+      "get_playbook",
+      "configuration"
+    ]
+  }
+}
