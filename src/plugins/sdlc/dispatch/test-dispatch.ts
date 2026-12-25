@@ -7,6 +7,7 @@ import { localRuntime, runCommand } from "../../../ai-factory-core/client.js";
 import { classifyTestRun } from "./guards.js";
 
 import { running } from "./live-dispatches.js";
+import { ownerStamp } from "./owner.js";
 
 const save = writeDispatchRecord;
 
@@ -28,7 +29,7 @@ function readdirHas(dir: string, re: RegExp) {
 export function startTestDispatch(task_id: string, root: string, command: string, expectFail = false, workDir?: string): DispatchMeta {
   const id = `d_${randomUUID().slice(0, 8)}`;
   mkdirSync(dispatchDir(id), { recursive: true });
-  const meta: DispatchMeta = { dispatch_id: id, kind: "test", task_id, platform: "shell", project_root: root, status: "in-flight", started_at: new Date().toISOString(), worktree: workDir };
+  const meta: DispatchMeta = { dispatch_id: id, kind: "test", task_id, platform: "shell", project_root: root, status: "in-flight", started_at: new Date().toISOString(), worktree: workDir, ...ownerStamp() };
   const run = runCommand(localRuntime, { command, cwd: workDir ?? root });
   meta.pid = run.pid;
   save(meta);

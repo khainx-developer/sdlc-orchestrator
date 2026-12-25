@@ -15,6 +15,11 @@ All notable changes are listed here, in the [Keep a Changelog](https://keepachan
 - A risky requirement now needs the human's approval before design, like a risky plan. A `policy.json` created earlier keeps its old gates; see [docs/configuration.md](docs/configuration.md).
 - On a task that is not risky, `advance_task` takes the suggested answers to open questions, logs each one and goes on. Set `interactive_answers` to `ask` in `policy.json` to keep asking ([ADR 0023](docs/decisions/0023-ask-only-on-risky-requirements-and-plans.md)).
 
+### Fixed
+
+- A dispatch is no longer reported as "process lost" while the server that started it is still running its checks, or still has it queued. Another server, chat or CLI reading it used to mark it failed, which could lead to a second paid session.
+- Dispatch records and `config.json` are now replaced as a whole file, so another process never reads a half-written one.
+
 ## [0.1.0] - 2026-12-19
 
 First pre-release. Install it from a clone; `package.json` is `private: true` and nothing is published to npm.

@@ -3,6 +3,7 @@ import { requireAssessmentRecord } from "../stores/assessment-store.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { dispatchDir, writeDispatchRecord, type DispatchMeta, type RotationAttempt } from "../stores/dispatch-store.js";
+import { ownerStamp } from "./owner.js";
 import { PLUGIN_ID } from "../stores/dispatch-record.js";
 import { loadConfig, repoSettings, requireModel } from "../../../config/config.js";
 import { budgetStatus } from "../stores/budget.js";
@@ -78,7 +79,7 @@ function enqueueDispatch(a: StartArgs, id: string, workerId: string, claim: { re
   const queuedAt = new Date().toISOString();
   const meta: DispatchMeta = {
     dispatch_id: id, kind: a.kind, task_id: a.task_id ?? "", platform: workerId, project_root: a.req.projectRoot, model: a.req.model,
-    status: "in-flight", started_at: queuedAt, queued: true, queued_at: queuedAt,
+    status: "in-flight", started_at: queuedAt, queued: true, queued_at: queuedAt, ...ownerStamp(),
     ...(a.idempotencyKey ? { idempotency_key: a.idempotencyKey } : {}), ...(a.pluginId ? { plugin_id: a.pluginId } : {}), ...(a.requestMetadata ? { request_metadata: a.requestMetadata } : {}),
   };
   mkdirSync(dispatchDir(id), { recursive: true });
@@ -154,7 +155,7 @@ async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: ()
 
   const meta: DispatchMeta = {
     dispatch_id: id, kind: a.kind, task_id: a.task_id ?? "", platform: platform.id, project_root: cfgRoot,
-    status: "in-flight", started_at: new Date().toISOString(), skill_version: a.skill_version, branch: a.branch,
+    status: "in-flight", started_at: new Date().toISOString(), ...ownerStamp(), skill_version: a.skill_version, branch: a.branch,
     worktree: a.workDir, prompt_chars: a.req.prompt.length, repo_instructions: a.repoInstructions, model: a.req.model ?? override.model, model_source: a.req.model ? (a.modelSource ?? "set") : override.model ? `platforms.${platform.id}.model` : "CLI default",
   };
   if (queuedAt) { meta.queued_at = queuedAt; meta.queue_wait_ms = Date.parse(meta.started_at) - Date.parse(queuedAt); }
@@ -167,6 +168,7 @@ async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: ()
   if (pre.frozenSnapshot) { meta.frozen_files = a.frozenFiles; meta.frozen_backup = join(dispatchDir(id), "frozen"); }
   const persist = () => {
     if (verifying) for (const f of VERIFY_TEXT_FIELDS) if (meta[f]) meta[f] = redactSecrets(meta[f]!).text;
+    Object.assign(meta, ownerStamp());
     save(meta);
   };
   const timeoutMinutes = a.timeoutMs ? a.timeoutMs / 60_000 : cfg.dispatch_timeout_minutes;

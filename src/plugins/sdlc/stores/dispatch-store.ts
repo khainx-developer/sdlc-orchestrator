@@ -1,6 +1,7 @@
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../../../shared/paths.js";
+import { writeFileAtomic } from "../../../shared/fs-safe.js";
 import { parseDispatchFile, toExecutionRecord } from "./dispatch-record.js";
 
 export const dispatchDir = (id: string) => join(dataDir(), "dispatches", id);
@@ -43,6 +44,8 @@ export interface DispatchMeta {
   status: DispatchStatus;
   pid?: number;
   pid_started_at?: string;
+  owner_pid?: number;
+  owner_started_at?: string;
   started_at: string;
   queued?: boolean;
   queued_at?: string;
@@ -127,7 +130,7 @@ export function readDispatchRecord(id: string): DispatchMeta {
 }
 
 export function writeDispatchRecord(m: DispatchMeta): void {
-  writeFileSync(metaFile(m.dispatch_id), JSON.stringify(toExecutionRecord(m), null, 2));
+  writeFileAtomic(metaFile(m.dispatch_id), JSON.stringify(toExecutionRecord(m), null, 2));
 }
 
 const RECENT_MS = 2000;

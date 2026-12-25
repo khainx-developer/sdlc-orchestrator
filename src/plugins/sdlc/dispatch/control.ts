@@ -6,6 +6,7 @@ import { redactSecrets } from "../../../config/redact.js";
 import { localRuntime, killTree, checkProcess, executionEvents } from "../../../ai-factory-core/client.js";
 
 import { running, waiting } from "./live-dispatches.js";
+import { ownedElsewhere } from "./owner.js";
 import { attempt, attemptOr } from "../../../shared/attempt.js";
 
 const save = writeDispatchRecord;
@@ -43,10 +44,10 @@ function staleWithoutProcess(m: DispatchMeta): boolean {
 export function getDispatch(requested: string): DispatchMeta {
   const m = readDispatchMeta(requested);
   const id = m.dispatch_id;
-  if (m.queued && m.status === "in-flight" && !waiting.has(id)) {
+  if (m.queued && m.status === "in-flight" && !waiting.has(id) && !ownedElsewhere(m)) {
     m.status = "failed"; m.error = "lost while queued: the dispatch server restarted before a place came free"; m.finished_at = new Date().toISOString(); save(m);
   }
-  if (isRunning(m.status) && m.pid && !running.has(id)) {
+  if (isRunning(m.status) && m.pid && !running.has(id) && !ownedElsewhere(m)) {
     const who = checkProcess(m.pid, m.pid_started_at);
     if (who !== "alive") {
       m.status = "failed";
@@ -55,7 +56,7 @@ export function getDispatch(requested: string): DispatchMeta {
       if (m.kind === "verify") stopStartCommand(id);
     }
   }
-  if (m.status === "in-flight" && !m.pid && !m.queued && !running.has(id) && !waiting.has(id) && staleWithoutProcess(m)) {
+  if (m.status === "in-flight" && !m.pid && !m.queued && !running.has(id) && !waiting.has(id) && !ownedElsewhere(m) && staleWithoutProcess(m)) {
     m.status = "failed"; m.error = "process lost: the dispatch never started a process (the dispatch server stopped while it was being set up)"; m.finished_at = new Date().toISOString(); save(m);
     if (m.kind === "verify") stopStartCommand(id);
   }
