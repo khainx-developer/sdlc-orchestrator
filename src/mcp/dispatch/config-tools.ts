@@ -2,13 +2,14 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { loadConfig } from "../../config/config.js";
 import { describeConfig } from "../../config/config-edit.js";
+import { withMaskedMcp } from "../../config/project-mcp.js";
 import { listPlatforms } from "../../plugins/sdlc/dispatch/platform-list.js";
 import { run } from "./shared.js";
 
 export function registerConfigTools(server: McpServer): void {
   server.tool(
     "list_projects", "Repos registered in the global config (sdlc-orchestrator repos / install --repo), with per-repo overrides. Use to let the user pick a repo.", {},
-    () => run(() => Object.entries(loadConfig().projects ?? {}).map(([root, o]) => ({ project_root: root, name: root.split(/[\/]/).filter(Boolean).pop(), ...o })))
+    () => run(() => Object.entries(loadConfig().projects ?? {}).map(([root, o]) => ({ project_root: root, name: root.split(/[\/]/).filter(Boolean).pop(), ...withMaskedMcp(o) })))
   );
   
   server.tool(

@@ -27,10 +27,10 @@ export async function startE2eSession(a: E2eSessionArgs) {
   const roots = a.additional_read_roots ?? [];
   const plan = memberPlan(a, () => ({ platform: pickPlatform(a.platform), model: modelFor(a.project_root, a.model), source: modelSource(a.project_root, a.model) }));
   const build = (mem: PlannedMember): StartArgs => {
-    const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots });
+    const ctx = sessionContext({ projectRoot: a.project_root, session: "e2e", extraReadRoots: roots });
     return {
-      workDir: workDir === a.project_root ? undefined : workDir, kind: "e2e", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, branch: a.branch, e2ePaths: e2e.paths, e2eCommand: e2e.command!,
-      req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: e2ePrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, e2ePaths: e2e.paths, e2eCommand: e2e.command!, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
+      workDir: workDir === a.project_root ? undefined : workDir, kind: "e2e", mcpSession: "e2e", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, branch: a.branch, e2ePaths: e2e.paths, e2eCommand: e2e.command!,
+      req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: e2ePrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, e2ePaths: e2e.paths, e2eCommand: e2e.command!, learnings: ctx.learnings, knowledge: ctx.knowledge, mcp: ctx.mcp }) },
     };
   };
   const m = await factoryClient.submitSession({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });

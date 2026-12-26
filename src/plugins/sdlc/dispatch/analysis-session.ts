@@ -25,11 +25,11 @@ export async function startAnalysisSession(a: AnalysisSessionArgs) {
   const roots = a.additional_read_roots ?? [];
   const plan = memberPlan({ ...a, tier: a.tier ?? skillTier(a.skill, taskTierChoice(a.task_id)) }, () => ({ platform: pickPlatform(a.platform), model: modelFor(a.project_root, a.model), source: modelSource(a.project_root, a.model) }));
   const build = (mem: PlannedMember): StartArgs => {
-    const ctx = sessionContext({ projectRoot: a.project_root, platformId: mem.platform, extraReadRoots: roots, withRepoInstructions: true });
+    const ctx = sessionContext({ projectRoot: a.project_root, session: "analysis", platformId: mem.platform, extraReadRoots: roots, withRepoInstructions: true });
     return {
-      kind: "analysis", assessmentSession: a.assessment, overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, skill_version: skill.version, repos: ctx.repos, repoInstructions: ctx.repoInstructionsMode,
+      kind: "analysis", mcpSession: "analysis", assessmentSession: a.assessment, overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, skill_version: skill.version, repos: ctx.repos, repoInstructions: ctx.repoInstructionsMode,
       requestMetadata: a.request_metadata,
-      req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: analysisPrompt({ skill: a.skill, skillBody: skill.body, instructions: a.instructions, projectRoot: a.project_root, readRoots: roots, learnings: ctx.learnings, knowledge: ctx.knowledge, repoInstructions: ctx.repoInstructions }) },
+      req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: analysisPrompt({ skill: a.skill, skillBody: skill.body, instructions: a.instructions, projectRoot: a.project_root, readRoots: roots, learnings: ctx.learnings, knowledge: ctx.knowledge, mcp: ctx.mcp, repoInstructions: ctx.repoInstructions }) },
     };
   };
   const m = await factoryClient.submitSession({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });

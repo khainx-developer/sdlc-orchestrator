@@ -10,6 +10,7 @@ switch (cmd) {
   case "advance": await (await import("./commands/advance.js")).advanceCommand(argv.slice(1)); break;
   case "dispatches": (await import("./commands/dispatches.js")).dispatchesCommand(argv); break;
   case "knowledge": (await import("./commands/knowledge.js")).knowledgeCommand(argv); break;
+  case "mcp": (await import("./commands/mcp.js")).mcpCommand(argv.slice(1)); break;
   case "hooks": (await import("./commands/hooks.js")).hooksCommand(argv.slice(1)); break;
   case "features": (await import("./commands/lifecycle.js")).featuresCommand(argv.slice(1)); break;
   case "atlassian": (await import("./commands/lifecycle.js")).atlassianCommand(argv.slice(1)); break;

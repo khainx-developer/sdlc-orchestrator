@@ -1,4 +1,5 @@
 import { readRawConfig, projectKey } from "./config-store.js";
+import { withMaskedMcp } from "./project-mcp.js";
 import { PROJECT_SETTINGS, GLOBAL_ONLY_SETTINGS, CONTAINER_SETTINGS, AUTOPILOT_SETTINGS } from "./config-settings.js";
 
 export function describeConfig(root?: string) {
@@ -8,7 +9,7 @@ export function describeConfig(root?: string) {
   for (const k of globalKeys) if (cfg[k] !== undefined) global[k] = cfg[k];
   const platforms = Object.fromEntries(Object.entries<any>(cfg.platforms ?? {}).map(([id, p]) => [id, { model: p?.model ?? null, command: p?.command ?? null, runtime: p?.runtime ?? "local" }]));
   const want = root ? projectKey(cfg, root) : undefined;
-  const projects = Object.fromEntries(Object.entries<any>(cfg.projects ?? {}).filter(([k]) => !want || k === want));
+  const projects = Object.fromEntries(Object.entries<any>(cfg.projects ?? {}).filter(([k]) => !want || k === want).map(([k, v]) => [k, withMaskedMcp(v)]));
   if (cfg.autopilot) global.autopilot = cfg.autopilot;
   if (cfg.container) global.container = cfg.container;
   if (cfg.model_groups && Object.keys(cfg.model_groups).length) global.model_groups = cfg.model_groups;

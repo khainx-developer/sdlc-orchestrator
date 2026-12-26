@@ -32,11 +32,11 @@ export async function startCodingSession(a: CodingSessionArgs) {
   const roots = a.additional_read_roots ?? [];
   const plan = memberPlan({ ...a, tier: a.tier }, () => ({ platform: pickPlatform(a.platform), model: modelFor(a.project_root, a.model), source: modelSource(a.project_root, a.model) }));
   const build = (mem: PlannedMember): StartArgs => {
-    const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots, taskFiles: a.target_files });
+    const ctx = sessionContext({ projectRoot: a.project_root, session: "coding", extraReadRoots: roots, taskFiles: a.target_files });
     return {
-      workDir: workDir === a.project_root ? undefined : workDir, kind: "coding", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, branch: a.branch, targetFiles: a.target_files, frozenFiles, scopeCheck: a.scope_check,
+      workDir: workDir === a.project_root ? undefined : workDir, kind: "coding", mcpSession: "coding", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, branch: a.branch, targetFiles: a.target_files, frozenFiles, scopeCheck: a.scope_check,
       requestMetadata: a.request_metadata,
-      req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: codingPrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, targetFiles: a.target_files, frozenFiles, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
+      req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: codingPrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, targetFiles: a.target_files, frozenFiles, learnings: ctx.learnings, knowledge: ctx.knowledge, mcp: ctx.mcp }) },
     };
   };
   const m = await factoryClient.submitSession({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });

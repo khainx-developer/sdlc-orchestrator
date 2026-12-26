@@ -50,6 +50,12 @@ sdlc-orchestrator atlassian show [--repo <path>]
 sdlc-orchestrator docs status [--repo <path>]                       per repo: which document options are on and ready, and the pages pulled so far
 sdlc-orchestrator ci detect --repo <path> [--branch <b>] [--pr <n>] [--dry-run]   read the checks GitHub requires on the base branch (uses your gh login) and save them as ci_required_checks;
                                                                      --pr lists that PR's checks when nothing is required, so you can pick
+sdlc-orchestrator mcp add [--transport http|sse] <name> <url> --project <name|path> [--header "Name: value"]...
+sdlc-orchestrator mcp add --transport stdio <name> --project <name|path> [--env KEY=value]... -- <command> [args...]
+                                                                     give a project's worker sessions (Claude Code, Copilot) your own MCP server.
+                                                                     [--sessions analysis,review,coding,test,e2e] [--tools a,b] [--use "when to use it"]; \${VAR} is read from the environment at dispatch
+sdlc-orchestrator mcp list [--project <name|path>]                   secrets are masked
+sdlc-orchestrator mcp remove <name> --project <name|path>
 sdlc-orchestrator hooks list [--repo <path>]                        commands the server runs at workflow events (global ones, and each repo's)
 sdlc-orchestrator hooks add <name> --event <e> --command "<cmd>" [--repo <path>] [--stage a,b] [--timeout N]
                                                                      events: pre_transition, pre_dispatch (a failing command refuses the step), stage_entered,

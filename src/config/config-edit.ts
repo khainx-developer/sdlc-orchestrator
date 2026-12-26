@@ -6,3 +6,4 @@ export { updateSetting } from "./config-update.js";
 export { setFeatures, setAtlassian, type AtlassianField } from "./config-features.js";
 export { listHooks, addHook, removeHook } from "./config-hooks.js";
 export { describeConfig } from "./config-describe.js";
+export { addMcpServer, removeMcpServer, listMcpServers, MCP_SESSIONS, type McpSession, type McpTransport } from "./project-mcp.js";

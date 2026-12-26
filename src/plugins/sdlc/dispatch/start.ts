@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { requireAssessmentRecord } from "../stores/assessment-store.js";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { dispatchDir, writeDispatchRecord, type DispatchMeta, type RotationAttempt } from "../stores/dispatch-store.js";
 import { ownerStamp } from "./owner.js";
@@ -9,6 +9,7 @@ import { loadConfig, repoSettings, requireModel } from "../../../config/config.j
 import { budgetStatus } from "../stores/budget.js";
 import { redactForRepo, redactSecrets } from "../../../config/redact.js";
 import { sessionHooksFor } from "../stores/hooks.js";
+import { mcpSpecs } from "../../../config/project-mcp.js";
 import { restrictionsFor } from "../../../config/restrictions.js";
 import { dispatchUsage, usageEntries } from "../stores/usage.js";
 import { snapshotBefore, reviewSession } from "./pipeline.js";
@@ -146,9 +147,12 @@ async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: ()
   const grantsWrite = generic ? a.permission === "read-write" : writes;
   const extraReadRoots = verifying && !a.req.extraReadRoots.includes(root) ? [...a.req.extraReadRoots, root] : a.req.extraReadRoots;
   const mcp = verifying ? a.session?.mcp?.() : undefined;
-  const req = promptAccessRequest({ ...a.req, ...(mcp ? { mcp } : {}), extraReadRoots, projectRoot: a.workDir ?? a.req.projectRoot, ...accessFor(verifying ? "verify" : grantsWrite ? "coding" : "analysis"), promptFile, restrictions: restrictionsFor(cfgRoot), sessionHooks: sessionHooksFor(cfgRoot) }, platform, via);
+  const projectMcp = a.mcpSession ? mcpSpecs(cfgRoot, a.mcpSession) : {};
+  const req = promptAccessRequest({ ...a.req, ...(mcp ? { mcp } : {}), ...(platform.passesProjectMcp ? { projectMcp } : {}), extraReadRoots, projectRoot: a.workDir ?? a.req.projectRoot, ...accessFor(verifying ? "verify" : grantsWrite ? "coding" : "analysis"), promptFile, restrictions: restrictionsFor(cfgRoot), sessionHooks: sessionHooksFor(cfgRoot) }, platform, via);
   const inv = platform.build(req, override, promptArg);
-  for (const f of inv.files ?? []) writeFileSync(f.path, f.content);
+  if (!platform.passesProjectMcp && Object.keys(projectMcp).length) inv.restrictions?.not_enforced.push(`project MCP servers not passed to ${platform.label}: ${Object.keys(projectMcp).join(", ")}`);
+  const secretFiles = (inv.files ?? []).filter((f) => f.secret).map((f) => f.path);
+  const dropSecretFiles = () => { for (const f of secretFiles) rmSync(f, { force: true }); };
   const repos = a.repos ?? [root];
   const settings = repoSettings(cfgRoot);
   const pre = await snapshotBefore({ kind: a.kind, root, repos, writes, frozenFiles: a.frozenFiles, frozenDir: join(dispatchDir(id), "frozen") });
@@ -173,6 +177,7 @@ async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: ()
   };
   const timeoutMinutes = a.timeoutMs ? a.timeoutMs / 60_000 : cfg.dispatch_timeout_minutes;
   if (cancelled()) { slot.release(); return meta; }
+  for (const f of inv.files ?? []) writeFileSync(f.path, f.content, f.secret ? { mode: 0o600 } : undefined);
   await startExecution({
     meta, runtime, timeoutMinutes, maxCapture: MAX_CAPTURE,
     prepare: a.session ? (ctl) => a.session!.prepare(meta, ctl) : undefined,
@@ -207,8 +212,9 @@ async function startLaunched(a: StartArgs, id: string, slot: Slot, cancelled: ()
       executionEvents.publish(dispatchEvent(m.status === "completed" ? "execution.completed" : "execution.failed", a, m, { status: m.status, exitCode: m.exit_code }));
       running.delete(id);
       slot.release();
+      dropSecretFiles();
     },
-  });
+  }).catch((e) => { dropSecretFiles(); throw e; });
   return meta;
 }
 

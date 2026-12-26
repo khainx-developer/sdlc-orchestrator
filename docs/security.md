@@ -95,6 +95,10 @@ A verify session ([workflow.md](workflow.md#verification-stage)) drives a real b
 
 A [hook](hooks.md) is a shell command you configured, run by the server with your account's rights at a workflow event. Only the CLI adds one: the chat agent can read hooks but not change them, and a hook is never taken from a repo file, a ticket or worker output. A hook can only refuse a step (`pre_transition`, `pre_dispatch`); it cannot approve a gate or skip a check. It fails closed: a non-zero exit, a timeout or a command that cannot start refuses the step. The payload holds ids, stages and statuses, never ticket or document text, and a hook's output is redacted before it is logged or shown.
 
+## Project MCP servers
+
+A [project MCP server](configuration.md#project-mcp-servers) is one you added with `sdlc-orchestrator mcp add`. Only the CLI adds one. Its tools run with whatever rights the server itself has, so they can write even in a read-only session: allow only the tools you need with `--tools`. Its output is untrusted data. Header and env values are masked wherever the configuration is shown. The session file that holds them is written with owner-only permissions (where the system supports it) and deleted when the session ends; a crash can leave it in the dispatch folder. Prefer `${NAME}` over a literal key. A worker that may run commands can still read that key.
+
 ## The local dashboard
 
 `sdlc-orchestrator ui` serves task data (ticket text, stage documents, code excerpts) on `127.0.0.1` only, and rejects requests whose `Host` is not a loopback name. It has no remote mode. Reads use a read-only database connection. The only two writes, approving a waiting gate and answering open questions, need a per-start random token (carried in the URL fragment, never in the page or an API answer), an `Origin` equal to the server's own address and a JSON content type, so a web page open in your browser cannot trigger them. Both writes are refused if the document changed since the person read it. `--read-only` turns them off. Details: [dashboard.md](dashboard.md).

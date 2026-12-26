@@ -2,6 +2,7 @@ import { resolve, isAbsolute } from "node:path";
 import { dataDir, normRoot } from "../shared/paths.js";
 import { redactSecrets } from "./redact.js";
 import type { PlatformOverride } from "../ai-runtime-adapter/platforms/platforms.js";
+import type { ProjectMcpServers } from "./project-mcp.js";
 import { DEFAULT_CORE_CONFIG, GROUP_STRATEGIES, normalizeGroup, readConfigFile, withCoreDefaults, type CoreConfig, type CoreProjectConfig, type GroupDef, type GroupMember, type GroupStrategy, type ResolvedGroup } from "../ai-factory-core/config/core-config.js";
 
 export type { PlatformOverride, GroupDef, GroupMember, GroupStrategy, ResolvedGroup };
@@ -86,6 +87,7 @@ export interface OrchestratorConfig extends CoreConfig {
     verify_headed?: boolean;
     verify_handover_timeout?: number;
     hooks?: HookDef[];
+    mcp_servers?: ProjectMcpServers;
     features?: FeaturesConfig;
     ci_required_checks?: string[];
     deploy_environments?: string[];

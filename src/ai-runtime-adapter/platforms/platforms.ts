@@ -30,14 +30,19 @@ export interface McpToolRef {
   tool?: string;
 }
 
+export type McpServerSpec =
+  | { command: string; args: string[]; env?: Record<string, string>; tools?: string[] }
+  | { type: "http" | "sse"; url: string; headers?: Record<string, string>; tools?: string[] };
+
 export interface McpAccess {
-  servers: Record<string, { command: string; args: string[] }>;
+  servers: Record<string, McpServerSpec>;
   allow: McpToolRef[];
   deny: McpToolRef[];
 }
 
 export interface DispatchRequest {
   mcp?: McpAccess;
+  projectMcp?: Record<string, McpServerSpec>;
   permission: Permission;
   label?: string;
   readOnlyTools?: ReadOnlyTools;
@@ -55,7 +60,7 @@ export interface Invocation {
   command: string;
   args: string[];
   stdin?: string;
-  files?: { path: string; content: string }[];
+  files?: { path: string; content: string; secret?: boolean }[];
   restrictions?: RestrictionsReport;
 }
 
@@ -68,6 +73,7 @@ export interface Platform {
   loadsRepoInstructions: boolean;
   supportsAddDir: boolean;
   mcp_client?: boolean;
+  passesProjectMcp?: boolean;
   noMcpReason?: string;
   build(req: DispatchRequest, ov: PlatformOverride, promptArg: string): Invocation;
   parseOutput(stdout: string): string;
@@ -104,21 +110,47 @@ function claudeRestrictions(req: DispatchRequest): { settings?: { path: string; 
   return { settings: { path: join(dirname(req.promptFile), "restrictions.settings.json"), content: JSON.stringify(settings, null, 2) }, report };
 }
 
+const onWindowsNpx = (command: string) => process.platform === "win32" && command === "npx";
+
+function launcher(s: { command: string; args: string[]; env?: Record<string, string> }) {
+  const wrap = onWindowsNpx(s.command);
+  return { command: wrap ? "cmd" : s.command, args: wrap ? ["/c", s.command, ...s.args] : s.args, ...(s.env ? { env: s.env } : {}) };
+}
+
+function claudeMcpServer(s: McpServerSpec) {
+  return "url" in s ? { type: s.type, url: s.url, ...(s.headers ? { headers: s.headers } : {}) } : { type: "stdio", ...launcher(s) };
+}
+
+function mcpConfigFile(req: DispatchRequest, name: string, servers: Record<string, unknown>) {
+  return { path: join(dirname(req.promptFile), name), content: JSON.stringify({ mcpServers: servers }, null, 2), secret: true };
+}
+
+function claudeMcp(req: DispatchRequest) {
+  const project = Object.entries(req.projectMcp ?? {});
+  const servers = [...Object.entries(req.mcp?.servers ?? {}), ...project];
+  if (!servers.length) return { args: [] as string[], allow: [] as string[], files: [] };
+  const file = mcpConfigFile(req, "mcp.claude.json", Object.fromEntries(servers.map(([k, v]) => [k, claudeMcpServer(v)])));
+  const allow = project.flatMap(([k, v]) => (v.tools?.length ? v.tools.map((t) => `mcp__${k}__${t}`) : [`mcp__${k}`]));
+  return { args: ["--mcp-config", file.path], allow, files: [file] };
+}
+
 const claude: Platform = {
-  id: "claude", label: "Claude Code", command: "claude", enforcesReadOnly: true, promptVia: "stdin", supportsAddDir: true, loadsRepoInstructions: true, mcp_client: true,
+  id: "claude", label: "Claude Code", command: "claude", enforcesReadOnly: true, promptVia: "stdin", supportsAddDir: true, loadsRepoInstructions: true, mcp_client: true, passesProjectMcp: true,
   build(req, ov) {
     const args = ["-p", "--output-format", "json"];
     if (req.model ?? ov.model) args.push("--model", (req.model ?? ov.model)!);
     for (const d of req.extraReadRoots) args.push("--add-dir", d);
+    const mcp = claudeMcp(req);
     if (req.permission === "read-only") {
       const tools = req.readOnlyTools ?? DEFAULT_READ_ONLY_TOOLS;
-      args.push("--allowedTools", tools.allow.join(","), "--disallowedTools", tools.deny.join(","));
+      args.push("--allowedTools", [...tools.allow, ...mcp.allow].join(","), "--disallowedTools", tools.deny.join(","));
     } else {
-      args.push("--permission-mode", "acceptEdits", "--allowedTools", "Bash,Read,Grep,Glob,Edit,Write");
+      args.push("--permission-mode", "acceptEdits", "--allowedTools", ["Bash", "Read", "Grep", "Glob", "Edit", "Write", ...mcp.allow].join(","));
     }
+    args.push(...mcp.args);
     const r = claudeRestrictions(req);
     if (r.settings) args.push("--settings", r.settings.path);
-    return { command: ov.command ?? "claude", args: [...args, ...(ov.extra_args ?? [])], stdin: req.prompt, files: r.settings ? [r.settings] : undefined, restrictions: r.report };
+    return { command: ov.command ?? "claude", args: [...args, ...(ov.extra_args ?? [])], stdin: req.prompt, files: r.settings || mcp.files.length ? [...(r.settings ? [r.settings] : []), ...mcp.files] : undefined, restrictions: r.report };
   },
   parseOutput(out) {
     const text = attempt(() => { const j = JSON.parse(out); return typeof j.result === "string" ? j.result : undefined; });
@@ -135,22 +167,22 @@ const claude: Platform = {
   },
 };
 
-function copilotMcpServer(s: { command: string; args: string[] }) {
-  const wrap = process.platform === "win32" && s.command === "npx";
-  return { type: "local", command: wrap ? "cmd" : s.command, args: wrap ? ["/c", s.command, ...s.args] : s.args, tools: ["*"] };
+function copilotMcpServer(s: McpServerSpec) {
+  const tools = s.tools?.length ? s.tools : ["*"];
+  return "url" in s ? { type: s.type, url: s.url, ...(s.headers ? { headers: s.headers } : {}), tools } : { type: "local", ...launcher(s), tools };
 }
 
 const copilotToolRef = (r: McpToolRef) => (r.tool ? `${r.server}(${r.tool})` : r.server);
 
 const copilot: Platform = {
-  id: "copilot", label: "GitHub Copilot CLI", command: "copilot", enforcesReadOnly: true, promptVia: "arg", supportsAddDir: true, loadsRepoInstructions: true, mcp_client: true,
+  id: "copilot", label: "GitHub Copilot CLI", command: "copilot", enforcesReadOnly: true, promptVia: "arg", supportsAddDir: true, loadsRepoInstructions: true, mcp_client: true, passesProjectMcp: true,
   build(req, ov, promptArg) {
     const args = ["-p", promptArg, "--silent", "--no-color", "--no-ask-user"];
     if (req.model ?? ov.model) args.push("--model", (req.model ?? ov.model)!);
     for (const d of req.extraReadRoots) args.push("--add-dir", d);
     if (req.permission !== "read-write") args.push("--deny-tool", "write", "--deny-tool", "shell");
     else args.push("--allow-all-tools");
-    const files: { path: string; content: string }[] = [];
+    const files: { path: string; content: string; secret?: boolean }[] = [];
     if (req.mcp) {
       for (const r of req.mcp.allow) args.push("--allow-tool", copilotToolRef(r));
       for (const r of req.mcp.deny) args.push("--deny-tool", copilotToolRef(r));
@@ -160,6 +192,13 @@ const copilot: Platform = {
         files.push({ path: file, content: JSON.stringify({ mcpServers }, null, 2) });
         args.push("--additional-mcp-config", `@${file}`);
       }
+    }
+    const project = Object.entries(req.projectMcp ?? {});
+    if (project.length) {
+      for (const [name, s] of project) for (const tool of s.tools?.length ? s.tools : [undefined]) args.push("--allow-tool", copilotToolRef({ server: name, tool }));
+      const file = mcpConfigFile(req, "mcp.project.json", Object.fromEntries(project.map(([k, v]) => [k, copilotMcpServer(v)])));
+      files.push(file);
+      args.push("--additional-mcp-config", `@${file.path}`);
     }
     const x = req.restrictions;
     const report: RestrictionsReport = { applied: [], not_enforced: [] };

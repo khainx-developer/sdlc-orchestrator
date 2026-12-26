@@ -1,7 +1,8 @@
-import { rotatedOrder } from "../../../ai-factory-core/client.js";
+import { rotatedOrder, resolvePlatform } from "../../../ai-factory-core/client.js";
 import { lastTier, lastTierChoice } from "../stores/assessment-store.js";
 import type { TierChoice } from "../../../shared/tier.js";
 import { loadConfig, knowledgeInPrompts, repoInstructionsMax, projectConfig, tierGroup, type ModelTier, type GroupMember, type ResolvedGroup } from "../../../config/config.js";
+import { mcpNotes, type McpSession } from "../../../config/project-mcp.js";
 import { knowledgeIndex } from "../stores/knowledge-index.js";
 import { learningsText } from "../stores/learnings.js";
 import { repoInstructionsText, loadsItself } from "./repo-instructions.js";
@@ -49,12 +50,14 @@ export interface SessionContext {
   readRoots: string[];
   repoInstructions: string | null;
   repos: string[];
+  mcp: string | null;
   repoInstructionsMode?: "native" | "injected" | "none";
 }
 
-export function sessionContext(a: { projectRoot: string; platformId?: string; extraReadRoots?: string[]; taskFiles?: string[]; withRepoInstructions?: boolean }): SessionContext {
+export function sessionContext(a: { projectRoot: string; session?: McpSession; platformId?: string; extraReadRoots?: string[]; taskFiles?: string[]; withRepoInstructions?: boolean }): SessionContext {
   const kn = knowledgeFor(a.projectRoot, a.taskFiles ?? []);
   const repos = projectRepos(a.projectRoot);
+  const notes = a.session ? mcpNotes(a.projectRoot, a.session) : null;
   const repoInstructions = a.withRepoInstructions ? repoInstructionsText(a.projectRoot, repoInstructionsMax(a.projectRoot), repos, a.platformId) : null;
   return {
     learnings: learningsText(a.projectRoot),
@@ -62,6 +65,7 @@ export function sessionContext(a: { projectRoot: string; platformId?: string; ex
     readRoots: [...(a.extraReadRoots ?? []), ...kn.roots],
     repoInstructions,
     repos,
+    mcp: notes && resolvePlatform(a.platformId ?? loadConfig().default_platform, loadConfig().platforms ?? {}).platform.passesProjectMcp ? notes : null,
     repoInstructionsMode: !a.withRepoInstructions ? undefined : repoInstructions ? "injected" : repos.length === 1 && repos[0] === a.projectRoot && loadsItself(a.platformId) ? "native" : "none",
   };
 }

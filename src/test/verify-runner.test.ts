@@ -288,6 +288,10 @@ test("platforms: verify mode is restricted on claude and copilot; mcp_client is 
   assert.match(args, /--add-dir .*wt/);
   assert.doesNotMatch(args, /acceptEdits/);
   const mcp = { servers: { playwright: { command: "npx", args: ["-y", "@playwright/mcp@latest", "--user-data-dir", join(dir, "profile"), "--headless"] } }, allow: [{ server: "playwright" }, { server: "dispatch", tool: "verify_checkpoint" }], deny: [{ server: "workflow-state" }] };
+  const cl = PLATFORMS.claude.build({ ...base, ...accessFor("verify"), mcp }, {}, "P");
+  const clFile = cl.files!.find((f) => cl.args[cl.args.indexOf("--mcp-config") + 1] === f.path)!;
+  assert.ok(JSON.parse(clFile.content).mcpServers.playwright.args.includes(join(dir, "profile")));
+  assert.match(cl.args.join(" "), /--disallowedTools Edit,Write,MultiEdit,NotebookEdit,Bash,mcp__workflow-state/);
   const cop = PLATFORMS.copilot.build({ ...base, ...accessFor("verify"), mcp }, {}, "P");
   const copArgs = cop.args.join(" ");
   assert.match(copArgs, /--deny-tool shell/);

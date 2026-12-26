@@ -28,11 +28,11 @@ export async function startTestAuthoringSession(a: TestAuthoringSessionArgs) {
   const roots = a.additional_read_roots ?? [];
   const plan = memberPlan(a, () => ({ platform: pickPlatform(a.platform), model: modelFor(a.project_root, a.model), source: modelSource(a.project_root, a.model) }));
   const build = (mem: PlannedMember): StartArgs => {
-    const ctx = sessionContext({ projectRoot: a.project_root, extraReadRoots: roots });
+    const ctx = sessionContext({ projectRoot: a.project_root, session: "test", extraReadRoots: roots });
     return {
-      workDir: workDir === a.project_root ? undefined : workDir, kind: "test-authoring", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, branch: a.branch, testPaths: a.test_paths,
+      workDir: workDir === a.project_root ? undefined : workDir, kind: "test-authoring", mcpSession: "test", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, branch: a.branch, testPaths: a.test_paths,
       requestMetadata: a.request_metadata,
-      req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: testAuthoringPrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, testPaths: a.test_paths, learnings: ctx.learnings, knowledge: ctx.knowledge }) },
+      req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: testAuthoringPrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, testPaths: a.test_paths, learnings: ctx.learnings, knowledge: ctx.knowledge, mcp: ctx.mcp }) },
     };
   };
   const m = await factoryClient.submitSession({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });

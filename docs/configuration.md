@@ -245,6 +245,25 @@ Sonar's own Quality Gate check is a PR check: list it in `ci_required_checks` to
 
 Commands the server runs at workflow events, for example a lint before a task may move to `test`, or a notice when a task is done. They are stored in `config.json` (`hooks` globally, `projects.<root>.hooks` per repo) and set only with `sdlc-orchestrator hooks add|list|remove|log`; `config set` does not touch them. A `pre_transition` or `pre_dispatch` hook that fails refuses the step; the other events only observe. Three `session_*` events run inside the Claude Code worker session through its settings file; other platforms report them as not enforced. Events, options, the payload and the log are in [hooks.md](hooks.md).
 
+## Project MCP servers
+
+Give a project's worker sessions your own MCP server, for example one that searches its code.
+
+```
+sdlc-orchestrator mcp add --transport http code-search http://localhost:5088/mcp --header 'Authorization: Bearer ${CODE_MCP_KEY}' --project my-api --use "search the code before reading files"
+sdlc-orchestrator mcp list --project my-api
+sdlc-orchestrator mcp remove code-search --project my-api
+```
+
+- `--project` takes the folder name of a registered repo, or its path. A workspace's servers also apply to its child repos.
+- `--transport` is `http` (default), `sse` or `stdio`. For `stdio`, put the command after `--` and set variables with `--env KEY=value`.
+- `--use` is added to the worker prompt, so say when to use the server.
+- `--sessions` limits which workers get it: `analysis` (requirement, design, plan), `review`, `coding`, `test` (tests first), `e2e`. Default: all of them. Verify and assessment sessions never get one.
+- `--tools` allows only those tools. Without it every tool of the server is allowed.
+- `${NAME}` in a URL, header, env value or argument is read from the environment of the orchestrator's server process at dispatch. The dispatch is refused if it is not set. Use single quotes so your shell does not expand it. A literal key also works, and is then stored in `config.json` as plain text.
+- Only Claude Code and Copilot workers get the servers. Other platforms report them as not passed.
+- A worker in a container cannot reach `localhost` on your machine; use an address it can reach.
+
 ## Sharing policy and learnings with a team (`shared_dir`)
 
 `shared_dir` in `config.json` moves only `policy.json` and `learnings/` to a folder the team keeps in git. Tasks, documents and dispatches stay in each person's private data folder, so two clones never share task or workflow state.
