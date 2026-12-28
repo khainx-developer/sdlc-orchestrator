@@ -67,6 +67,8 @@ sdlc-orchestrator verify done <dispatch-id> [--note "<text>"]      you did the m
 sdlc-orchestrator verify pause|resume <dispatch-id>                pause a verify session at its next checkpoint, or resume it. Interactive terminal only
 sdlc-orchestrator verify profile clear --repo <path>               delete the saved browser profile of a repo (refused while a verify session of it runs). Interactive terminal only
 sdlc-orchestrator dispatches usage [--task <id>] [--days N]        token use and cost of finished dispatches
+sdlc-orchestrator tasks edit <ref> [--title <text>] [--description <text>]
+                                                                     change a task's title or description. Interactive terminal only
 sdlc-orchestrator tasks stats [--repo <path>] [--days N] [--json]       time in each stage, created-to-done time, AI review and CI first-pass rates, test retries
 sdlc-orchestrator assessments [--repo <path>] [--by-tier | --by-stage] [--json]  what the small model assessed for each task next to what happened; --by-tier and --by-stage compare tiers and stages
 sdlc-orchestrator reviews stats [--repo <path>] [--days N] [--json]  how often a human overrules an AI review approval (is the review adding value, or rubber-stamping?)

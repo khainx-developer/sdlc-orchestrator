@@ -29,6 +29,8 @@ Use one chat to register the whole pack and start one run. Do not open one chat 
 
 Keep out of unattended runs anything on the never-autonomous list (migration, auth, payment, secret, delete, drop table, breaking or irreversible changes): they park at the first gate. Do those with a person present.
 
+The check reads the task's title, description and documents. If a title or description is wrong, fix it yourself with `sdlc-orchestrator tasks edit <task>`. It needs an interactive terminal. The agent can also edit them (`update_task`), but the server refuses an edit that removes a word on the list, so the agent cannot reword a task to get past it.
+
 Two steps: first have the agent **write** the pack, review and edit it, then paste it into the **assign** prompt.
 
 ### Step 1: prompt to write the pack

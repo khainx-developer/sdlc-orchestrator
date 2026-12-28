@@ -1,3 +1,4 @@
+import { redactForRepo } from "../../../config/redact.js";
 import { checkHooks, fireHooks } from "../stores/hooks.js";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
@@ -305,6 +306,14 @@ export class Workflow {
   markReviewed(project_root: string) { return this.views.markReviewed(project_root); }
 
   zeroHitSearches(limit = 50) { return this.views.zeroHitSearches(limit); }
+
+  editTask(task_id: string, patch: { title?: string; description?: string }, edited_by: string) { return this.tasks.editTask(task_id, patch, edited_by); }
+
+  editTaskFromAgent(task_id: string, patch: { title?: string; description?: string }) {
+    const root = this.getTask(task_id).project_root;
+    const clean = (v?: string) => (v === undefined ? undefined : (redactForRepo(root, v)?.text ?? v));
+    return this.editTask(task_id, { title: clean(patch.title), description: clean(patch.description) }, "agent");
+  }
 
   deleteTask(task_id: string, include_children = false) { return this.tasks.deleteTask(task_id, include_children); }
 

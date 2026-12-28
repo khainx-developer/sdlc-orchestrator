@@ -50,6 +50,11 @@ export function registerTaskTools(server: McpServer): void {
       checks: z.array(z.object({ name: z.string(), state: z.string(), required: z.boolean().optional(), url: z.string().optional(), output: z.string().optional() })) },
     (a) => run(() => wf.handleCiResult(a.task_id, a))
   );
+  server.tool(
+    "update_task", "Change a task's title or description, at any stage, when the user asks or the ticket changed. The new text replaces the old one. Sessions already running keep the old text; later ones get the new. If documents are already written, also call record_change. The server refuses an edit that removes a never-autonomous keyword or changes a 'Kind:' line: give the user the command in the refusal.",
+    { task_id: tid, title: z.string().optional(), description: z.string().optional() },
+    (a) => run(() => wf.editTaskFromAgent(a.task_id, a))
+  );
   server.tool("update_linked_refs", "Merge external refs (jira_key, github_issue, pr_number, ...).", { task_id: tid, linked_refs_patch: z.record(z.string(), z.any()) }, (a) => run(() => wf.updateLinkedRefs(a.task_id, a.linked_refs_patch)));
   server.tool(
     "delete_task", "PERMANENTLY remove a task and all its artifacts/history (use transition_stage -> cancelled to keep history instead). Only after the user explicitly confirms. Does not delete git branches.",

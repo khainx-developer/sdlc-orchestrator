@@ -9,11 +9,18 @@ import { markAssessmentRequired } from "../stores/assessment-store.js";
 import { routeFor } from "./triage.js";
 import { policyVersion, type RouteName } from "./policy.js";
 import type { TaskKind } from "./bug.js";
+import { droppedKeywords } from "./autonomy.js";
 import { ARTIFACTS_DIR, artifactRel, artifactAbs } from "./artifact-paths.js";
 import type { Flags, Workflow } from "./service.js";
 
 const now = () => new Date().toISOString();
 const j = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
+
+export const DEVELOPER = "developer";
+
+type TaskText = { title: string; description: string | null };
+
+const kindMarker = (description: string | null) => /^\s*Kind:\s*(\w+)/i.exec(description ?? "")?.[1]?.toLowerCase() ?? null;
 
 export class Tasks {
   constructor(private wf: Workflow) {}
@@ -137,6 +144,26 @@ export class Tasks {
     return rows
       .filter((r) => (f.all || !term.includes(r.stage)) && (!f.stage || r.stage === f.stage))
       .map((r) => this.wf.shape(r));
+  }
+
+  editTask(task_id: string, patch: { title?: string; description?: string }, edited_by: string) {
+    const t = this.wf.shape(this.wf.row(task_id));
+    if (patch.title === undefined && patch.description === undefined) throw new WorkflowError("nothing to change: give a new title or description");
+    if (patch.title !== undefined && !patch.title.trim()) throw new WorkflowError("title must not be empty");
+    const title = patch.title?.trim() ?? t.title;
+    const description = patch.description === undefined ? t.description : patch.description.trim() || null;
+    if (edited_by !== DEVELOPER) this.guardAgentEdit(task_id, t, { title, description });
+    this.wf.db.prepare("UPDATE tasks SET title=?, description=?, updated_at=? WHERE task_id=?").run(title, description, now(), task_id);
+    this.wf.autonomy.log(t.run_id, task_id, "task_edited", `title or description edited by ${edited_by}`, { before: { title: t.title, description: t.description }, after: { title, description } });
+    return this.getTask(task_id);
+  }
+
+  private guardAgentEdit(task_id: string, before: TaskText, after: TaskText) {
+    const fix = `the developer can make this edit: sdlc-orchestrator tasks edit ${task_id}`;
+    const text = (x: TaskText) => `${x.title}\n${x.description ?? ""}`;
+    const dropped = droppedKeywords(text(before), text(after), this.wf.policy().autonomy.never_autonomous.keywords);
+    if (dropped.length) throw new WorkflowError(`the edit removes '${dropped.join("', '")}', which keeps this task out of unattended approval (policy.autonomy.never_autonomous); ${fix}`);
+    if (kindMarker(before.description) !== kindMarker(after.description)) throw new WorkflowError(`the edit changes the 'Kind:' line, which decides the task's pipeline; ${fix}`);
   }
 
   setBase(task_id: string, base_branch: string) {

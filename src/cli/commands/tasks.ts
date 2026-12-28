@@ -1,8 +1,16 @@
 import { Workflow } from "../../plugins/sdlc/workflow/service.js";
 import { processStats, formatProcessStats } from "../../plugins/sdlc/workflow/metrics.js";
 import { optionOf } from "../args.js";
+import { isInteractive } from "./verify.js";
 
-export function tasksCommand(a: string[]): void {
+function editTask(wf: Workflow, ref: string, rest: string[], tty: boolean): void {
+  if (!tty) { console.error("tasks edit needs an interactive terminal: only the developer can do it, not a script or an AI agent."); process.exitCode = 1; return; }
+  const description = optionOf(rest, "description");
+  const t = wf.editTask(wf.findTask(ref).task_id, { title: optionOf(rest, "title"), description }, "developer");
+  console.log(`${t.task_id}  ${t.title}\n${t.description ?? "(no description)"}`);
+}
+
+export function tasksCommand(a: string[], tty: boolean = isInteractive()): void {
   const wf = new Workflow();
   const [sub, ref, ...rest] = a;
   if (sub === "list") {
@@ -23,6 +31,8 @@ export function tasksCommand(a: string[]): void {
     }
     const ec = wf.db.prepare("SELECT description, decision FROM edge_cases WHERE task_id=?").all(t.task_id) as any[];
     if (ec.length) console.log("\nedge cases:\n" + ec.map((e) => `  - ${e.description} -> ${e.decision}`).join("\n"));
+  } else if (sub === "edit" && ref) {
+    editTask(wf, ref, rest, tty);
   } else if (sub === "stats") {
     const days = optionOf(a, "days");
     if (days !== undefined && (!Number.isFinite(Number(days)) || Number(days) < 0)) { console.error("--days must be a number >= 0"); process.exit(1); }
@@ -32,5 +42,5 @@ export function tasksCommand(a: string[]): void {
     const t = wf.findTask(ref);
     if (!rest.includes("--yes")) { console.log(`would permanently remove ${t.task_id} "${t.title}" and its artifacts; re-run with --yes to confirm`); return; }
     console.log(JSON.stringify(wf.deleteTask(t.task_id, rest.includes("--with-children")), null, 2));
-  } else console.error("usage: tasks list | tasks stats [--repo <path>] [--days N] [--json] | tasks show <task_id|jira-key|pr#> [--stage requirement|design|plan] | tasks remove <ref> --yes [--with-children]");
+  } else console.error("usage: tasks list | tasks stats [--repo <path>] [--days N] [--json] | tasks show <task_id|jira-key|pr#> [--stage requirement|design|plan] | tasks edit <ref> [--title <text>] [--description <text>] | tasks remove <ref> --yes [--with-children]");
 }

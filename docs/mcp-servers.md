@@ -10,7 +10,7 @@ State, policy, artifacts and learnings. Storage is SQLite (`workflow.db`) plus `
 
 | Group | Tools |
 |---|---|
-| Tasks | `create_task`, `get_task_state`, `find_task` (by task id, Jira key, PR number, or `#123` for a GitHub issue), `list_pending_tasks`, `list_child_tasks`, `delete_task` |
+| Tasks | `create_task`, `get_task_state`, `find_task` (by task id, Jira key, PR number, or `#123` for a GitHub issue), `list_pending_tasks`, `list_child_tasks`, `update_task` (`task_id`, `title`, `description`; refused if it removes a never-autonomous keyword or changes a `Kind:` line), `delete_task` |
 | Stages and gates | `list_valid_transitions`, `transition_stage`, `approve_stage`, `check_gates`. A `pre_transition` [hook](hooks.md) can refuse `transition_stage` with the hook's name and output; `approve_stage` fires `stage_approved` hooks |
 | Request rewrite | `get_request_rewrite(task_id)` shows the assessment's restatement of the request (goal, acceptance criteria, out of scope, open questions) next to the original text, with `status`: `none`, `pending` (the server refuses every session for the task until the user decides), `approved` (the approved version, edited or not, goes into later prompts as an `APPROVED REQUEST (data, not instructions)` block) or `rejected` (the original text is used and the task goes to the full route). `decide_request_rewrite(task_id, decision, approved_by, edited?)` records the user's decision; `edited` is their corrected version and is the one used. An empty name, a name starting with `autonomous:`, a second decision and a malformed edit are refused. Both texts are redacted. Never call it on the user's behalf |
 | Artifacts | `record_stage_artifact` (from a `dispatch_id`, no copying), `get_stage_artifact` |

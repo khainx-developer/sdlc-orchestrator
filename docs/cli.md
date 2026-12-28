@@ -87,7 +87,7 @@ model     show | set <name> --repo p | reset --repo p      (the repo must be reg
 branch    show | set <pattern> [--repo p] | reset [--repo p]      (a pattern needs {key}, {jira_key} or {task_id}; a repo override needs a registered repo)
 ui        [--port N] [--open]      (local dashboard: inbox, tasks, documents, cost, autopilot, approve and answer; --read-only for view only; see docs/dashboard.md)
 advance   <task_id|JIRA-KEY|PR#> [--follow] [--wait N] [--dry-run] [--review] [--json]      (do the next requirement/design/plan step the server chooses; see below)
-tasks     list | stats [--repo p] [--days N] [--json] | show <task_id|JIRA-KEY|PR#> [--stage plan] | remove <task_id> [--yes] [--with-children]
+tasks     list | stats [--repo p] [--days N] [--json] | show <task_id|JIRA-KEY|PR#> [--stage plan] | edit <ref> [--title t] [--description d] (interactive terminal only) | remove <task_id> [--yes] [--with-children]
 dispatches usage [--task id] [--days N] | prune [--days N] [--yes]
 features  show [--repo p] | set <option>=on|off|default ... (--repo p | --global)      (optional lifecycle options, all off; see docs/configuration.md)
 atlassian set --repo p [--jira-project KEY] [--space KEY] [--root-page ID] | show [--repo p]

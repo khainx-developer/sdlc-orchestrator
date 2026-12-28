@@ -41,6 +41,12 @@ export function neverAutonomousReason(
   return null;
 }
 
+export function droppedKeywords(before: string, after: string, keywords: string[]): string[] {
+  const mentions = (text: string, keyword: string) =>
+    neverAutonomousReason({ flags: { breaking: false, reversible: true }, title: text, description: null }, { breaking: false, irreversible: false, keywords: [keyword] }) !== null;
+  return keywords.filter((k) => mentions(before, k) && !mentions(after, k));
+}
+
 export function countBreakdownParts(markdown: string): number {
   const lines = markdown.split(/\r?\n/);
   const start = lines.findIndex((l) => /^##\s+Children\s*$/i.test(l));
