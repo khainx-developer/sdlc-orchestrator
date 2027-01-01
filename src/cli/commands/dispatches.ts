@@ -1,4 +1,4 @@
-import { pruneDispatches } from "../../plugins/sdlc/stores/dispatch-store.js";
+import { pruneDispatchesKeepingRunUsage } from "../../plugins/sdlc/workflow/prune.js";
 import { usageSummary, formatRow } from "../../plugins/sdlc/stores/usage.js";
 import { loadConfig } from "../../config/config.js";
 
@@ -16,6 +16,6 @@ export function dispatchesCommand(argv: string[]): void {
   const di = argv.indexOf("--days");
   const days = di >= 0 ? Number(argv[di + 1]) : loadConfig().dispatch_retention_days ?? 14;
   if (!Number.isFinite(days) || days < 0) { console.error("--days must be a number >= 0"); process.exit(1); }
-  const r = pruneDispatches(days, !argv.includes("--yes"));
+  const r = pruneDispatchesKeepingRunUsage(days, !argv.includes("--yes"));
   console.log(`${argv.includes("--yes") ? "removed" : "would remove"} ${r.removed.length} finished dispatch(es) older than ${days} day(s); kept ${r.kept}${argv.includes("--yes") || !r.removed.length ? "" : "; re-run with --yes to delete"}`);
 }

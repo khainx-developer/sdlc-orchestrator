@@ -76,7 +76,8 @@ export class Workflow {
   constructor(file = join(dataDir(), "workflow.db"), opts: { readOnly?: boolean } = {}) {
     this.file = file;
     this.db = opts.readOnly ? new DatabaseSync(file, { readOnly: true }) : new DatabaseSync(file);
-    if (opts.readOnly) this.db.exec("PRAGMA busy_timeout=3000; PRAGMA query_only=ON;");
+    this.db.exec("PRAGMA busy_timeout=3000");
+    if (opts.readOnly) this.db.exec("PRAGMA query_only=ON;");
     else prepareDatabase(this.db);
     this.autonomy = new Autonomy(this);
     this.candidates = new Candidates(this, !opts.readOnly);
