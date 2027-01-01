@@ -205,9 +205,10 @@ export function completedArtifact(task_id: string, dispatch_id: string, stage: s
   return { content: m.artifact, skill_version: m.skill_version, platform: m.platform };
 }
 
-export function pruneDispatches(days: number, dryRun = false): { removed: string[]; kept: number } {
+export function pruneDispatches(days: number, dryRun = false, beforeDelete?: (records: DispatchMeta[]) => void): { removed: string[]; kept: number } {
   const root = join(dataDir(), "dispatches");
   const removed: string[] = [];
+  const expired: { id: string; record: DispatchMeta }[] = [];
   let kept = 0;
   if (!existsSync(root)) return { removed, kept };
   const cutoff = Date.now() - days * 86_400_000;
@@ -216,6 +217,12 @@ export function pruneDispatches(days: number, dryRun = false): { removed: string
       const m = readDispatchRecord(id);
       const t = Date.parse(m.finished_at ?? "") || 0;
       if (isRunning(m.status) || !t || t > cutoff) { kept++; continue; }
+      expired.push({ id, record: m });
+    } catch { kept++; }
+  }
+  if (!dryRun && expired.length) beforeDelete?.(expired.map((e) => e.record));
+  for (const { id } of expired) {
+    try {
       if (!dryRun) rmSync(dispatchDir(id), { recursive: true, force: true });
       removed.push(id);
     } catch { kept++; }

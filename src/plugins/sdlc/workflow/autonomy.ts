@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { normRoot } from "../../../shared/paths.js";
-import { dispatchesSince, readDispatchMeta, isRunning, type DispatchStatus } from "../stores/dispatch-store.js";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { dataDir, normRoot } from "../../../shared/paths.js";
+import { dispatchesSince, pruneDispatches, readDispatchMeta, isRunning, type DispatchMeta, type DispatchStatus } from "../stores/dispatch-store.js";
 import { WorkflowError } from "../../../shared/errors.js";
 import { parseOpenQuestions, suggestedAnswers } from "./questions.js";
 import type { AutonomyPolicy } from "./policy.js";
-import type { Workflow } from "./service.js";
+import { Workflow } from "./service.js";
 import { attempt } from "../../../shared/attempt.js";
 import { now } from "../../../shared/values.js";
 
@@ -58,6 +60,15 @@ export function countBreakdownParts(markdown: string): number {
     if (/^[-*]\s+\*\*/.test(l)) n++;
   }
   return n;
+}
+
+export function pruneDispatchesKeepingRunUsage(days: number, dryRun = false) {
+  return pruneDispatches(days, dryRun, (records) => {
+    const file = join(dataDir(), "workflow.db");
+    if (!existsSync(file)) return;
+    const wf = new Workflow(file);
+    try { wf.autonomy.keepUsageOfPrunedDispatches(records); } finally { wf.db.close(); }
+  });
 }
 
 export class Autonomy {
@@ -146,13 +157,31 @@ export class Autonomy {
     return { used, max: run.max_dispatches, turns_used: turns, turns_max, exhausted: used >= run.max_dispatches || turns >= turns_max };
   }
 
+  keepUsageOfPrunedDispatches(records: DispatchMeta[]) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const rows = this.db
+        .prepare("SELECT t.task_id, r.run_id, r.started_at FROM tasks t JOIN autonomy_runs r ON r.run_id=t.run_id")
+        .all() as unknown as (Pick<RunRow, "run_id" | "started_at"> & { task_id: string })[];
+      const runOfTask = new Map(rows.map((r) => [r.task_id, r]));
+      for (const m of records) {
+        const run = runOfTask.get(m.task_id);
+        if (run && m.started_at >= run.started_at) this.keepDispatch(run.run_id, m);
+      }
+      this.db.exec("COMMIT");
+    } catch (e) { this.db.exec("ROLLBACK"); throw e; }
+  }
+
+  private keepDispatch(run_id: string, m: DispatchMeta) {
+    this.db.prepare("INSERT OR IGNORE INTO autonomy_run_dispatches (run_id,task_id,dispatch_id) VALUES (?,?,?)").run(run_id, m.task_id, m.dispatch_id);
+  }
+
   private keepDispatchesOfTask(task_id: string) {
     const run = this.db
       .prepare("SELECT r.run_id, r.started_at FROM autonomy_runs r JOIN tasks t ON t.run_id=r.run_id WHERE t.task_id=?")
       .get(task_id) as Pick<RunRow, "run_id" | "started_at"> | undefined;
     if (!run) return;
-    const keep = this.db.prepare("INSERT OR IGNORE INTO autonomy_run_dispatches (run_id,task_id,dispatch_id) VALUES (?,?,?)");
-    for (const m of dispatchesSince(run.started_at, [task_id])) keep.run(run.run_id, task_id, m.dispatch_id);
+    for (const m of dispatchesSince(run.started_at, [task_id])) this.keepDispatch(run.run_id, m);
   }
 
   keepUsageOfDeletedTask(task_id: string) {
