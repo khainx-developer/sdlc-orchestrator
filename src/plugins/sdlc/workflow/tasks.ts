@@ -15,6 +15,11 @@ import type { Flags, Workflow } from "./service.js";
 import { now, toJson as j } from "../../../shared/values.js";
 
 export const DEVELOPER = "developer";
+export const TABLES_DELETED_WITH_TASK: readonly string[] = [
+  "transitions", "stage_artifacts", "edge_cases", "change_requests", "approvals", "lesson_runs",
+  "review_cycles", "ci_cycles", "gate_waivers", "pr_feedback_replies", "pr_feedback_items", "autonomy_log", "search_fts",
+];
+export const TABLES_THAT_BLOCK_DELETION: readonly string[] = ["deployments"];
 
 type TaskText = { title: string; description: string | null };
 
@@ -207,10 +212,12 @@ export class Tasks {
       const r = this.wf.shape(this.wf.row(id));
       if (r.dispatch_status === "in-flight") throw new WorkflowError(`task ${id} has an in-flight dispatch (${r.dispatch_id}); wait for it or cancel the task first`);
     }
+    for (const k of kids) this.refuseNestedChildren(k.task_id);
+    for (const id of ids) this.refuseDeployRecords(id);
     this.wf.db.exec("BEGIN");
     try {
       for (const id of [...ids].reverse()) {
-        for (const table of ["transitions", "stage_artifacts", "edge_cases", "change_requests", "approvals", "lesson_runs", "autonomy_log", "search_fts"])
+        for (const table of TABLES_DELETED_WITH_TASK)
           this.wf.db.prepare(`DELETE FROM ${table} WHERE task_id=?`).run(id);
         this.wf.db.prepare("DELETE FROM tasks WHERE task_id=?").run(id);
       }
@@ -218,6 +225,17 @@ export class Tasks {
     } catch (e) { this.wf.db.exec("ROLLBACK"); throw e; }
     for (const id of ids) rmSync(artifactAbs(`${ARTIFACTS_DIR}/${id}`), { recursive: true, force: true });
     return { removed: ids, title: t.title, note: (t.branch ? `git branch ${t.branch} (if any)` : "its git branch (if any)") + " was NOT deleted" };
+  }
+
+  private refuseNestedChildren(child_id: string): void {
+    const nested = this.listChildren(child_id);
+    if (nested.length) throw new WorkflowError(`child task ${child_id} has ${nested.length} child task(s) of its own (${nested.map((k) => k.task_id).join(", ")}); remove ${child_id} and its children first`);
+  }
+
+  private refuseDeployRecords(task_id: string): void {
+    for (const table of TABLES_THAT_BLOCK_DELETION)
+      if (this.wf.db.prepare(`SELECT 1 FROM ${table} WHERE task_id=?`).get(task_id))
+        throw new WorkflowError(`task ${task_id} has a deploy record, which later deploys and rollbacks of this repo rely on, so it cannot be removed`);
   }
 
   requireImplementationStage(task_id: string): void {
