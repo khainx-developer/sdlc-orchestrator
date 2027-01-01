@@ -28,6 +28,7 @@ const ROWS_OF_A_TASK: Record<string, Record<string, string | number>> = {
   pr_feedback_items: { source: "comment", ext_id: "c1", text: "t", status: "open", created_at: AT, updated_at: AT },
   pr_feedback_replies: { text: "t", hash: "h", status: "draft", created_at: AT },
   autonomy_log: { kind: "k", summary: "s", created_at: AT },
+  autonomy_run_dispatches: { run_id: "run-x" },
   search_fts: { kind: "artifact", project_root: ROOT, stage: "design", text: "t" },
 };
 
@@ -40,7 +41,7 @@ function insert(wf: Wf, table: string, row: Record<string, string | number>) {
 function fill(wf: Wf, task_id: string) {
   let item_id = 0;
   for (const [table, row] of Object.entries(ROWS_OF_A_TASK)) {
-    const id = insert(wf, table, { task_id, ...row, ...(table === "pr_feedback_replies" ? { item_id } : {}) });
+    const id = insert(wf, table, { task_id, ...row, ...(table === "pr_feedback_replies" ? { item_id } : {}), ...(table === "autonomy_run_dispatches" ? { dispatch_id: `d-${task_id}` } : {}) });
     if (table === "pr_feedback_items") item_id = id;
   }
 }

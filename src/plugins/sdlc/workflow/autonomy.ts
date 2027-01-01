@@ -127,16 +127,32 @@ export class Autonomy {
   enroll(task_id: string, run_id: string) {
     const t = this.wf.getTask(task_id);
     this.getRun(run_id);
-    this.db.prepare("UPDATE tasks SET autonomous=1, run_id=?, parked_reason=NULL, parked_at=NULL, updated_at=? WHERE task_id=?").run(run_id, now(), task_id);
-    this.log(run_id, task_id, "enrolled", `enrolled in ${run_id} at stage ${t.stage}`);
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.keepDispatchesOfTask(task_id);
+      this.db.prepare("UPDATE tasks SET autonomous=1, run_id=?, parked_reason=NULL, parked_at=NULL, updated_at=? WHERE task_id=?").run(run_id, now(), task_id);
+      this.log(run_id, task_id, "enrolled", `enrolled in ${run_id} at stage ${t.stage}`);
+      this.db.exec("COMMIT");
+    } catch (e) { this.db.exec("ROLLBACK"); throw e; }
   }
 
   budget(run: RunRow) {
     const ids = (this.db.prepare("SELECT task_id FROM tasks WHERE run_id=?").all(run.run_id) as { task_id: string }[]).map((r) => r.task_id);
-    const used = run.deleted_dispatches + dispatchesSince(run.started_at, ids).length;
+    const kept = (this.db.prepare("SELECT dispatch_id FROM autonomy_run_dispatches WHERE run_id=?").all(run.run_id) as { dispatch_id: string }[]).map((r) => r.dispatch_id);
+    const charged = new Set([...kept, ...dispatchesSince(run.started_at, ids).map((m) => m.dispatch_id)]);
+    const used = run.deleted_dispatches + charged.size;
     const turns = run.deleted_turns + (this.db.prepare("SELECT COUNT(*) AS n FROM autonomy_log WHERE run_id=? AND kind='tick'").get(run.run_id) as { n: number }).n;
     const turns_max = this.rules.max_turns_per_run;
     return { used, max: run.max_dispatches, turns_used: turns, turns_max, exhausted: used >= run.max_dispatches || turns >= turns_max };
+  }
+
+  private keepDispatchesOfTask(task_id: string) {
+    const run = this.db
+      .prepare("SELECT r.run_id, r.started_at FROM autonomy_runs r JOIN tasks t ON t.run_id=r.run_id WHERE t.task_id=?")
+      .get(task_id) as Pick<RunRow, "run_id" | "started_at"> | undefined;
+    if (!run) return;
+    const keep = this.db.prepare("INSERT OR IGNORE INTO autonomy_run_dispatches (run_id,task_id,dispatch_id) VALUES (?,?,?)");
+    for (const m of dispatchesSince(run.started_at, [task_id])) keep.run(run.run_id, task_id, m.dispatch_id);
   }
 
   keepUsageOfDeletedTask(task_id: string) {
@@ -144,13 +160,11 @@ export class Autonomy {
       .prepare(`UPDATE autonomy_runs SET deleted_turns = deleted_turns +
         (SELECT COUNT(*) FROM autonomy_log l WHERE l.run_id=autonomy_runs.run_id AND l.task_id=? AND l.kind='tick')`)
       .run(task_id);
-    const run = this.db
-      .prepare("SELECT r.run_id, r.started_at FROM autonomy_runs r JOIN tasks t ON t.run_id=r.run_id WHERE t.task_id=?")
-      .get(task_id) as Pick<RunRow, "run_id" | "started_at"> | undefined;
-    if (!run) return;
+    this.keepDispatchesOfTask(task_id);
     this.db
-      .prepare("UPDATE autonomy_runs SET deleted_dispatches = deleted_dispatches + ? WHERE run_id=?")
-      .run(dispatchesSince(run.started_at, [task_id]).length, run.run_id);
+      .prepare(`UPDATE autonomy_runs SET deleted_dispatches = deleted_dispatches +
+        (SELECT COUNT(*) FROM autonomy_run_dispatches d WHERE d.run_id=autonomy_runs.run_id AND d.task_id=?)`)
+      .run(task_id);
   }
 
   listRuns(limit = 10): RunRow[] {

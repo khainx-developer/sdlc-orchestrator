@@ -454,6 +454,128 @@ test("a database from before the kept usage existed keeps its runs and counts de
 });
 
 
+const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+
+function runStartedAt(wf: Wf, name: string, started_at: string, max_dispatches?: number) {
+  const { run_id } = wf.autonomy.startRun({ project_root: root(name), max_dispatches }).run;
+  wf.db.prepare("UPDATE autonomy_runs SET started_at=? WHERE run_id=?").run(started_at, run_id);
+  return run_id;
+}
+
+test("a run keeps the sessions and turns it used when its task moves to another run", () => {
+  on();
+  const wf = new Workflow();
+  const id = addTask(wf, "move-usage", "a");
+  const first = runStartedAt(wf, "move-usage", minutesAgo(60));
+  useBudget(wf, first, id, 2, 3, minutesAgo(50));
+  useBudget(wf, first, id, 1, 0, LONG_AGO);
+  const second = runStartedAt(wf, "move-usage", minutesAgo(40));
+  assert.equal(wf.getTask(id).run_id, second);
+  assert.deepEqual(usageOf(wf, first), { used: 2, turns_used: 3 }, "a session from before the run does not count");
+  assert.deepEqual(usageOf(wf, second), { used: 0, turns_used: 0 });
+  useBudget(wf, second, id, 1, 1, minutesAgo(30));
+  assert.deepEqual(usageOf(wf, first), { used: 2, turns_used: 3 }, "what the task uses in the new run is not charged to the old one");
+  assert.deepEqual(usageOf(wf, second), { used: 1, turns_used: 1 });
+});
+
+test("a run with no sessions left stays exhausted after its task moves to another run", () => {
+  on();
+  const wf = new Workflow();
+  const id = addTask(wf, "move-max", "a");
+  const first = runStartedAt(wf, "move-max", minutesAgo(60), 1);
+  useBudget(wf, first, id, 1, 0, minutesAgo(50));
+  assert.equal(wf.autonomy.budget(wf.autonomy.getRun(first)).exhausted, true);
+  wf.autonomy.startRun({ project_root: root("move-max") });
+  assert.equal(wf.autonomy.getRun(first).status, "active");
+  assert.equal(wf.autonomy.budget(wf.autonomy.getRun(first)).exhausted, true);
+});
+
+test("enrolling a task again in its own run adds nothing to the budget", () => {
+  on();
+  const wf = new Workflow();
+  const id = addTask(wf, "move-same", "a");
+  const run = runStartedAt(wf, "move-same", minutesAgo(60));
+  useBudget(wf, run, id, 2, 1, minutesAgo(50));
+  wf.autonomy.enroll(id, run);
+  wf.autonomy.enroll(id, run);
+  assert.deepEqual(usageOf(wf, run), { used: 2, turns_used: 1 });
+});
+
+test("a task that moves away and back does not count the same session twice", () => {
+  on();
+  const wf = new Workflow();
+  const id = addTask(wf, "move-back", "a");
+  const first = runStartedAt(wf, "move-back", minutesAgo(60));
+  useBudget(wf, first, id, 2, 1, minutesAgo(50));
+  const second = runStartedAt(wf, "move-back", minutesAgo(40));
+  wf.autonomy.enroll(id, first);
+  assert.deepEqual(usageOf(wf, first), { used: 2, turns_used: 1 }, "back in the first run");
+  useBudget(wf, first, id, 1, 0, minutesAgo(30));
+  wf.autonomy.enroll(id, second);
+  assert.deepEqual(usageOf(wf, first), { used: 3, turns_used: 1 }, "away again");
+  wf.autonomy.enroll(id, first);
+  wf.deleteTask(id);
+  assert.deepEqual(usageOf(wf, first), { used: 3, turns_used: 1 }, "back, then deleted");
+});
+
+test("moving a task and then deleting it keeps the usage of both runs, counted once", () => {
+  on();
+  const wf = new Workflow();
+  const id = addTask(wf, "move-del", "a");
+  const first = runStartedAt(wf, "move-del", minutesAgo(60));
+  useBudget(wf, first, id, 2, 2, minutesAgo(50));
+  const second = runStartedAt(wf, "move-del", minutesAgo(40));
+  useBudget(wf, second, id, 3, 1, minutesAgo(30));
+  wf.deleteTask(id);
+  assert.deepEqual(usageOf(wf, first), { used: 2, turns_used: 2 });
+  assert.deepEqual(usageOf(wf, second), { used: 3, turns_used: 1 });
+  assert.equal((wf.db.prepare("SELECT COUNT(*) AS n FROM autonomy_log WHERE task_id=?").get(id) as any).n, 0);
+});
+
+for (const [step, trigger] of [
+  ["the new run_id is written", "BEFORE UPDATE OF run_id ON tasks"],
+  ["the move is logged", "BEFORE INSERT ON autonomy_log"],
+]) {
+  test(`a move that fails when ${step} leaves the task and both budgets as they were`, () => {
+    on();
+    const wf = new Workflow();
+    const name = `move-fail-${step.length}`;
+    const id = addTask(wf, name, "a");
+    const first = runStartedAt(wf, name, minutesAgo(60));
+    useBudget(wf, first, id, 2, 1, minutesAgo(50));
+    const other = addTask(wf, `${name}-other`, "b");
+    const second = runStartedAt(wf, `${name}-other`, minutesAgo(40));
+    const stored = () => [
+      ...["tasks", "autonomy_log", "autonomy_run_dispatches"].map((table) => wf.db.prepare(`SELECT * FROM ${table} WHERE task_id IN (?,?)`).all(id, other)),
+      wf.db.prepare("SELECT * FROM autonomy_runs WHERE run_id IN (?,?)").all(first, second),
+    ];
+    const before = stored();
+    wf.db.exec(`CREATE TEMP TRIGGER refuse_move ${trigger} WHEN NEW.task_id='${id}' BEGIN SELECT RAISE(ABORT, 'forced failure'); END`);
+    assert.throws(() => wf.autonomy.enroll(id, second), /forced failure/);
+    assert.deepEqual(stored(), before);
+    assert.deepEqual(usageOf(wf, first), { used: 2, turns_used: 1 });
+    assert.deepEqual(usageOf(wf, second), { used: 0, turns_used: 0 });
+    wf.db.exec("DROP TRIGGER refuse_move");
+    wf.autonomy.enroll(id, second);
+    assert.equal(wf.getTask(id).run_id, second);
+    assert.deepEqual(usageOf(wf, first), { used: 2, turns_used: 1 }, "after the move that worked");
+  });
+}
+test("a database from before moved sessions were kept opens, and a move then keeps them", () => {
+  on();
+  const file = join(process.env.SDLC_DATA_DIR!, "old-moves.db");
+  const old = new Workflow(file);
+  const id = addTask(old, "move-old", "a");
+  const first = runStartedAt(old, "move-old", minutesAgo(60));
+  useBudget(old, first, id, 2, 1, minutesAgo(50));
+  old.db.exec("DROP TABLE autonomy_run_dispatches");
+  const reopened = new Workflow(file);
+  assert.deepEqual(usageOf(reopened, first), { used: 2, turns_used: 1 });
+  reopened.autonomy.startRun({ project_root: root("move-old") });
+  assert.deepEqual(usageOf(reopened, first), { used: 2, turns_used: 1 });
+  assert.deepEqual(usageOf(new Workflow(file), first), { used: 2, turns_used: 1 }, "opening it again changes nothing");
+});
+
 const noWait = async () => {};
 
 test("the loop gives each runnable task a turn, ends when every task is done or handed over, and reports", async () => {
