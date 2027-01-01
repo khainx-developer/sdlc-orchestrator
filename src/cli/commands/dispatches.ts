@@ -1,4 +1,4 @@
-import { pruneDispatchesKeepingRunUsage } from "../../plugins/sdlc/workflow/autonomy.js";
+import { pruneDispatchesKeepingRunUsage } from "../../plugins/sdlc/workflow/prune.js";
 import { usageSummary, formatRow } from "../../plugins/sdlc/stores/usage.js";
 import { loadConfig } from "../../config/config.js";
 

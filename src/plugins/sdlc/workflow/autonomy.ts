@@ -1,12 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { dataDir, normRoot } from "../../../shared/paths.js";
-import { dispatchesSince, pruneDispatches, readDispatchMeta, isRunning, type DispatchMeta, type DispatchStatus } from "../stores/dispatch-store.js";
+import { normRoot } from "../../../shared/paths.js";
+import { dispatchesSince, readDispatchMeta, isRunning, type DispatchMeta, type DispatchStatus } from "../stores/dispatch-store.js";
 import { WorkflowError } from "../../../shared/errors.js";
 import { parseOpenQuestions, suggestedAnswers } from "./questions.js";
 import type { AutonomyPolicy } from "./policy.js";
-import { Workflow } from "./service.js";
+import type { Workflow } from "./service.js";
 import { attempt } from "../../../shared/attempt.js";
 import { now } from "../../../shared/values.js";
 
@@ -60,15 +58,6 @@ export function countBreakdownParts(markdown: string): number {
     if (/^[-*]\s+\*\*/.test(l)) n++;
   }
   return n;
-}
-
-export function pruneDispatchesKeepingRunUsage(days: number, dryRun = false) {
-  return pruneDispatches(days, dryRun, (records) => {
-    const file = join(dataDir(), "workflow.db");
-    if (!existsSync(file)) return;
-    const wf = new Workflow(file);
-    try { wf.autonomy.keepUsageOfPrunedDispatches(records); } finally { wf.db.close(); }
-  });
 }
 
 export class Autonomy {
