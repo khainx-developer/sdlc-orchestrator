@@ -208,3 +208,10 @@ test("a prune works before a workflow database exists without creating one, and 
   pruneAll();
   assert.deepEqual(sessions(wf, run_id), SPENT);
 });
+
+test("a writable workflow connection waits up to 3 seconds for another process's lock, as a read-only one does", () => {
+  freshHome();
+  const wf = new Workflow();
+  const timeout = wf.db.prepare("PRAGMA busy_timeout").get() as { timeout: number };
+  assert.equal(timeout.timeout, 3000);
+});
