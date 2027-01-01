@@ -329,6 +329,130 @@ test("deleting a task removes its run log", () => {
   assert.equal((wf.db.prepare("SELECT COUNT(*) AS n FROM autonomy_log WHERE task_id=?").get(t.task_id) as any).n, 0);
 });
 
+type Wf = InstanceType<typeof Workflow>;
+const LONG_AGO = "2020-01-01T00:00:00.000Z";
+const addTask = (wf: Wf, name: string, title: string, parent_task_id?: string) =>
+  wf.createTask({ project_root: root(name), title, source: "adhoc", flags: light, parent_task_id }).task_id;
+let fakeDispatches = 0;
+
+function useBudget(wf: Wf, run_id: string, task_id: string, dispatches: number, turns: number, started_at = new Date().toISOString()) {
+  for (let i = 0; i < dispatches; i++) {
+    const dispatch_id = `d_de1e${String(fakeDispatches++).padStart(4, "0")}`;
+    mkdirpWrite(join(process.env.SDLC_DATA_DIR!, "dispatches", dispatch_id), { dispatch_id, kind: "coding", task_id, platform: "x", project_root: "/r", status: "completed", started_at });
+  }
+  for (let i = 0; i < turns; i++) wf.autonomy.logTick(run_id, task_id, "implementation");
+}
+
+const usageOf = (wf: Wf, run_id: string) => {
+  const { used, turns_used } = wf.autonomy.budget(wf.autonomy.getRun(run_id));
+  return { used, turns_used };
+};
+
+test("deleting a task keeps the sessions and turns it used in the run's budget", () => {
+  on();
+  const wf = new Workflow();
+  const gone = addTask(wf, "del-usage", "gone");
+  const kept = addTask(wf, "del-usage", "kept");
+  const { run } = wf.autonomy.startRun({ project_root: root("del-usage") });
+  useBudget(wf, run.run_id, gone, 2, 3);
+  useBudget(wf, run.run_id, gone, 1, 0, LONG_AGO);
+  useBudget(wf, run.run_id, kept, 1, 1);
+  assert.deepEqual(usageOf(wf, run.run_id), { used: 3, turns_used: 4 }, "a session from before the run does not count");
+  wf.deleteTask(gone);
+  assert.deepEqual(usageOf(wf, run.run_id), { used: 3, turns_used: 4 });
+  useBudget(wf, run.run_id, kept, 1, 1);
+  assert.deepEqual(usageOf(wf, run.run_id), { used: 4, turns_used: 5 }, "later use adds to the kept usage");
+  wf.deleteTask(kept);
+  assert.deepEqual(usageOf(wf, run.run_id), { used: 4, turns_used: 5 });
+});
+
+test("a run with no sessions left stays exhausted after its task is deleted", () => {
+  on();
+  const wf = new Workflow();
+  const id = addTask(wf, "del-max-d", "a");
+  const { run } = wf.autonomy.startRun({ project_root: root("del-max-d"), max_dispatches: 2 });
+  useBudget(wf, run.run_id, id, 2, 0);
+  assert.equal(wf.autonomy.budget(run).exhausted, true);
+  wf.deleteTask(id);
+  assert.equal(wf.autonomy.budget(wf.autonomy.getRun(run.run_id)).exhausted, true);
+});
+
+test("a run with no turns left stays exhausted after its task is deleted", () => {
+  updatePolicy({ autonomy: { enabled: true, max_turns_per_run: 2 } });
+  const wf = new Workflow();
+  const id = addTask(wf, "del-max-t", "a");
+  const { run } = wf.autonomy.startRun({ project_root: root("del-max-t") });
+  useBudget(wf, run.run_id, id, 0, 2);
+  assert.equal(wf.autonomy.budget(run).exhausted, true);
+  wf.deleteTask(id);
+  const exhausted = wf.autonomy.budget(wf.autonomy.getRun(run.run_id)).exhausted;
+  updatePolicy({ autonomy: { max_turns_per_run: 100 } });
+  assert.equal(exhausted, true);
+});
+
+test("deleting a parent with its children keeps the usage of both", () => {
+  on();
+  const wf = new Workflow();
+  const parent = addTask(wf, "del-kids", "parent");
+  const { run } = wf.autonomy.startRun({ project_root: root("del-kids") });
+  const child = addTask(wf, "del-kids", "child", parent);
+  useBudget(wf, run.run_id, parent, 1, 2);
+  useBudget(wf, run.run_id, child, 2, 1);
+  wf.deleteTask(parent, true);
+  assert.deepEqual(usageOf(wf, run.run_id), { used: 3, turns_used: 3 });
+});
+
+test("a delete that fails and rolls back does not count the usage twice", () => {
+  on();
+  const wf = new Workflow();
+  const parent = addTask(wf, "del-fail", "parent");
+  const { run } = wf.autonomy.startRun({ project_root: root("del-fail") });
+  const child = addTask(wf, "del-fail", "child", parent);
+  useBudget(wf, run.run_id, parent, 1, 1);
+  useBudget(wf, run.run_id, child, 1, 1);
+  wf.db.exec(`CREATE TEMP TRIGGER refuse_delete BEFORE DELETE ON tasks WHEN OLD.task_id='${parent}' BEGIN SELECT RAISE(ABORT, 'forced failure'); END`);
+  assert.throws(() => wf.deleteTask(parent, true), /forced failure/);
+  assert.deepEqual(usageOf(wf, run.run_id), { used: 2, turns_used: 2 }, "after the rollback");
+  wf.db.exec("DROP TRIGGER refuse_delete");
+  wf.deleteTask(parent, true);
+  assert.deepEqual(usageOf(wf, run.run_id), { used: 2, turns_used: 2 }, "after the delete that worked");
+});
+
+test("turns stay with the run they were spent in when the task moved to another run before the delete", () => {
+  on();
+  const wf = new Workflow();
+  const id = addTask(wf, "del-moved", "a");
+  const first = wf.autonomy.startRun({ project_root: root("del-moved") }).run.run_id;
+  useBudget(wf, first, id, 0, 2);
+  const second = wf.autonomy.startRun({ project_root: root("del-moved") }).run.run_id;
+  useBudget(wf, second, id, 1, 1);
+  wf.deleteTask(id);
+  assert.equal(usageOf(wf, first).turns_used, 2);
+  assert.deepEqual(usageOf(wf, second), { used: 1, turns_used: 1 });
+});
+
+test("a database from before the kept usage existed keeps its runs and counts deleted tasks", () => {
+  on();
+  const file = join(process.env.SDLC_DATA_DIR!, "old-runs.db");
+  const old = new Workflow(file);
+  const id = addTask(old, "del-old", "a");
+  const { run } = old.autonomy.startRun({ project_root: root("del-old"), max_dispatches: 5 });
+  useBudget(old, run.run_id, id, 1, 2);
+  old.db.exec(`CREATE TABLE old_runs (
+    run_id TEXT PRIMARY KEY, project_root TEXT NOT NULL, started_at TEXT NOT NULL, deadline TEXT,
+    max_dispatches INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active', ended_at TEXT, end_reason TEXT
+  );
+  INSERT INTO old_runs SELECT run_id, project_root, started_at, deadline, max_dispatches, status, ended_at, end_reason FROM autonomy_runs;
+  DROP TABLE autonomy_runs;
+  ALTER TABLE old_runs RENAME TO autonomy_runs`);
+  const reopened = new Workflow(file);
+  assert.equal(reopened.autonomy.getRun(run.run_id).max_dispatches, 5);
+  assert.deepEqual(usageOf(reopened, run.run_id), { used: 1, turns_used: 2 });
+  reopened.deleteTask(id);
+  assert.deepEqual(usageOf(reopened, run.run_id), { used: 1, turns_used: 2 });
+  assert.deepEqual(usageOf(new Workflow(file), run.run_id), { used: 1, turns_used: 2 }, "opening it again changes nothing");
+});
+
 
 const noWait = async () => {};
 
