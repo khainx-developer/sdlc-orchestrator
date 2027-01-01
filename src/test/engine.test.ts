@@ -746,6 +746,22 @@ test("tests first: the engine has the tests written, proves them red, then freez
   assert.equal((await engine.step(t.task_id)).stage_after, "test");
 });
 
+test("tests first: once the user accepted the offer and the tests are written, advance proves them red and freezes them, although the repo setting is off", async () => {
+  writeCfg("none");
+  const t = atImplementation(NEEDS_FEATURE);
+  const { startTestAuthoringSession } = await import("../plugins/sdlc/dispatch/test-authoring-session.js");
+  const written = await startTestAuthoringSession({ task_id: t.task_id, project_root: t.project_root, branch: wf.getTask(t.task_id).branch!, instructions: "write the tests" });
+  await finish(written.dispatch_id);
+  const red = await engine.step(t.task_id);
+  assert.equal(red.action.kind, "run_tests");
+  await finish(red.dispatch_id!);
+  assert.equal((await engine.step(t.task_id)).outcome, "tested");
+  const coding = await engine.step(t.task_id);
+  assert.equal(coding.outcome, "dispatched", coding.detail);
+  assert.deepEqual(getDispatch(coding.dispatch_id!).frozen_files, ["tests/a.test.js"]);
+  await finish(coding.dispatch_id!);
+});
+
 test("tests first: a session that writes no tests is retried, then the engine stops at the attempt limit", async () => {
   writeCfg("no-tests");
   const t = atImplementation(NEEDS_FEATURE, { testsFirst: true });

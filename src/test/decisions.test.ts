@@ -15,7 +15,7 @@ const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
 (await import("./auto-assess.js")).autoAssessAll(Workflow);
 const store = await import("../plugins/sdlc/stores/decisions.js");
 const { allowDecisionCandidates } = await import("../plugins/sdlc/workflow/open.js");
-const { analysisPrompt, codingPrompt } = await import("../plugins/sdlc/dispatch/prompt.js");
+const { analysisPrompt, codingPrompt, loadSkill } = await import("../plugins/sdlc/dispatch/prompt.js");
 const { sessionContext } = await import("../plugins/sdlc/dispatch/context.js");
 
 const flags = { files_affected: 6, reversible: true, breaking: true, has_precedent: false, requirement_clarity: "high" as const };
@@ -40,6 +40,17 @@ test("a decision is recorded with an id and reaches every kind of session", () =
   for (const p of [analysis, coding]) assert.match(p, /=== PROJECT DECISIONS[\s\S]*D1: Write orders/);
   assert.match(coding, /cannot be built without breaking one, stop/);
   assert.doesNotMatch(analysisPrompt({ skill: "s", skillBody: "B", instructions: "I", projectRoot: root, readRoots: [] }), /=== PROJECT DECISIONS/);
+});
+
+test("the rules every template shares come from the server, only for the sections the template has", () => {
+  const prompt = (skill: string) => analysisPrompt({ skill, skillBody: loadSkill(skill).body, instructions: "I", projectRoot: "/r", readRoots: [] });
+  for (const s of ["requirement-analysis", "design-analysis", "plan-creation"]) {
+    assert.match(prompt(s), /TEMPLATE RULES[\s\S]*real Markdown[\s\S]*DECISION CHECK\.[\s\S]*durable fact/, s);
+    assert.doesNotMatch(loadSkill(s).body, /durable fact|real Markdown/, s);
+  }
+  assert.match(prompt("code-review"), /real Markdown[\s\S]*durable fact/);
+  assert.doesNotMatch(prompt("code-review"), /DECISION CHECK\./);
+  for (const s of ["assessment-analysis", "claim-verification"]) assert.doesNotMatch(prompt(s), /TEMPLATE RULES/, s);
 });
 
 test("a document that skips a decision cannot leave its stage, and one that accounts for it can", () => {

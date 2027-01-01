@@ -8,8 +8,6 @@ A fact that will matter to later tasks has exactly one home. Pick by what it is:
 
 Precedence when two layers disagree: the user's own customisations win. Decisions come before everything else. Knowledge pages come first, then learnings, then the repo's instruction files. Knowledge and learnings are what this person decided about working in this repo (how to run tests, which tools or paths, local conventions), so they override the repo's shared files on a conflict, in your own choices and in every dispatched session. A page that only describes the code is the exception: if the code disagrees, the code is right and the page needs correcting. Sharing order is a separate thing and is unchanged: the repo's files are shared with the team, knowledge and learnings are local, and "migrate" moves a note up when the human wants to share it.
 
-Before you run tests, lint or build, or write instructions for a dispatch, call `list_knowledge_documents(project_root)` (always with `project_root`) and read the how-to pages that fit. Use their commands and tell the session which page applies. If a page or learning differs from a repo file, follow the page and say so in one line.
-
 Decisions, in practice:
 - The human states a rule for good ("always", "from now on", "never do X again"): call `record_decision` with their name, say the ID, done. No candidate needed.
 - The human corrects an approach without saying it is for good ("no, use the service"): do the correction, and park the rule with `record_memory_candidate(target: "decision")`. Put what went wrong in `evidence`.

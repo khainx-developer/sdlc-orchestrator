@@ -51,8 +51,10 @@ export class Engine {
     const tests = info.stage === "test" ? await this.dx.latest(info.task_id, "test", info.stage_entered_at) : null;
     const lastCoding = implementing ? await this.dx.latest(info.task_id, "coding", "") : null;
     const earlier = implementing && info.retry_count > 0 ? await this.dx.latest(info.task_id, "test", "") : null;
-    const testsFirst = this.wf.testsFirst(info.project_root);
-    const authoring = implementing && (testsFirst && kind === "feature" || kind === "bug") ? await this.dx.latest(info.task_id, "test-authoring", "") : null;
+    const always = kind === "bug" || this.wf.testsFirst(info.project_root);
+    const written = implementing && (kind === "bug" || kind === "feature") ? await this.dx.latest(info.task_id, "test-authoring", "") : null;
+    const authoring = always || written?.status !== "failed" ? written : null;
+    const testsFirst = always || !!authoring;
     const red = authoring ? await this.dx.redRun(info.task_id, authoring.started_at) : null;
     const baseline = implementing && !lastCoding ? await this.dx.latest(info.task_id, "test", "") : null;
     return {
