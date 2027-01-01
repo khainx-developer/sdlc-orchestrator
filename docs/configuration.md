@@ -13,8 +13,9 @@ Everything lives in `~/.ai-sdlc-orchestrator/` (override with `SDLC_DATA_DIR`):
 | `workflow.db` | Tasks, history, approvals, and each stage document's metadata and search index (SQLite). The documents themselves are not stored here |
 | `artifacts/<task_id>/<stage>.v<N>.md` | The stage documents (requirement, design, plan...) as Markdown, one file per revision. Open and review them in any editor; the next stage reads the file, so your edits count. Databases from older versions are migrated to files automatically on first start |
 | `learnings/` | One markdown file per repo plus `_global.md`: durable notes about ticketing quirks, team habits and how requests are phrased. Injected into every dispatch. Hand-editable; max 20 notes per file. Name a repo's file with `projects.<root>.slug` in `config.json`, else `<folder>-<hash>` |
+| `decisions/` | One JSON file per repo or workspace plus `_global.json`: the binding project decisions, in force and retired. Written by `record_decision` and `retire_decision`; max 30 in force per file. A file that cannot be read stops the session or the move with an error, so a rule is never dropped silently. Same file names as `learnings/` |
 | `dispatches/` | One folder per worker session: the prompt sent, raw output, status. Finished ones older than `dispatch_retention_days` (default 14, `0` keeps all) are deleted when the dispatch server starts; running ones never are. Stage documents are not affected (they live in `artifacts/`) |
-| `backups/` | Daily copy of `workflow.db`, `learnings/` and `artifacts/`, newest 14 kept |
+| `backups/` | Daily copy of `workflow.db`, `learnings/`, `decisions/` and `artifacts/`, newest 14 kept |
 | `evidence/<task_id>/<dispatch_id>/` | Screenshots and traces a verify session saved as evidence. Binary files; they are not redacted |
 | `verify-profiles/<repo>/` | The saved browser profile of a repo for verify sessions. It may hold the developer's logins. The server creates the folder and never reads it. Delete it with `sdlc-orchestrator verify profile clear --repo <path>` |
 
@@ -225,6 +226,7 @@ Turn it on with `sdlc-orchestrator features set ci_gate=on --repo D:/work/App`. 
 |---|---|---|
 | `ci_required_checks` | repo (`config set ci_required_checks "build,test" --repo p`) | Names of the checks that count when GitHub marks none as required. A check not listed is shown and never blocks |
 | `ci_retry_limit` | `policy.json`, default 1 | How many times a failed required check sends the task back to implementation by itself. Its own limit: it does not use `max_test_retries`. 0 = never retry |
+| `lesson_mining` | `policy.json`, default `true` | At the review stage of a task that was corrected along the way, start one read-only `lesson-mining` session that proposes project decisions ([learnings.md](learnings.md#project-decisions-binding-rules)). `false` turns it off |
 
 You do not have to type the names. `sdlc-orchestrator ci detect --repo D:/work/App [--branch dev] [--pr 12] [--dry-run]` reads the checks GitHub requires on the base branch (branch protection and rulesets, through your own `gh` login) and saves them as `ci_required_checks`. It only reads from GitHub. Reading branch protection needs admin rights on the repo; rulesets do not. If nothing is required it saves nothing, and with `--pr` it lists that PR's checks so you can pick. It needs the GitHub CLI installed and `gh auth login` done. The CI gate uses GitHub's own required flag first; the saved list is the fallback.
 
@@ -266,7 +268,7 @@ sdlc-orchestrator mcp remove code-search --project my-api
 
 ## Sharing policy and learnings with a team (`shared_dir`)
 
-`shared_dir` in `config.json` moves only `policy.json` and `learnings/` to a folder the team keeps in git. Tasks, documents and dispatches stay in each person's private data folder, so two clones never share task or workflow state.
+`shared_dir` in `config.json` moves only `policy.json`, `learnings/` and `decisions/` to a folder the team keeps in git. Tasks, documents and dispatches stay in each person's private data folder, so two clones never share task or workflow state.
 
 What is verified (`src/test/shared-dir-concurrent.test.ts`, two processes with separate data folders on one shared folder):
 

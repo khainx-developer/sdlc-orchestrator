@@ -568,6 +568,27 @@ test("start_review is refused as a blocked step when the branch has no changes t
   assert.equal(dispatchCount(t.task_id), 0);
 });
 
+test("a review started by the engine gets the change log and says whether the reviewer is independent; a later change is coded after sending the task back", async () => {
+  writeCfg("none");
+  const t = atReview();
+  const g = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: t.project_root, encoding: "utf8" });
+  const base = g("branch", "--show-current").trim();
+  g("checkout", "-q", "-b", wf.getTask(t.task_id).branch!);
+  writeFileSync(join(t.project_root, "feature.txt"), "x\n");
+  g("add", "."); g("commit", "-q", "-m", "feature"); g("checkout", "-q", base);
+  wf.recordChange(t.task_id, "rename the retry flag to attempts");
+  const r = await engine.step(t.task_id, { start_review: true });
+  assert.equal(r.outcome, "dispatched", r.detail);
+  assert.match(r.detail, /independence cannot be checked|NOT independent/);
+  await finish(r.dispatch_id!);
+  assert.match(readFileSync(join(dir, "dispatches", r.dispatch_id!, "prompt.md"), "utf8"), /=== CHANGE LOG ===[\s\S]*rename the retry flag to attempts/);
+  assert.equal((await engine.step(t.task_id)).outcome, "reviewed");
+  wf.transition(t.task_id, "implementation", "the user chose a minor finding to fix");
+  const next = await engine.next(t.task_id);
+  assert.equal(next.kind, "dispatch");
+  assert.equal((next as { mode: string }).mode, "coding");
+});
+
 test("a review that asks for changes sends the task back and the findings reach the coding session", async () => {
   writeCfg("changes");
   const t = atReview();

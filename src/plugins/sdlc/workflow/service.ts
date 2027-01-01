@@ -14,6 +14,9 @@ import { WorkflowError } from "../../../shared/errors.js";
 import { recordHumanDecision } from "../stores/review-outcomes.js";
 import { Autonomy } from "./autonomy.js";
 import { Candidates } from "./candidates.js";
+import { Decisions } from "./decisions.js";
+import { Lessons } from "./lessons.js";
+import { DECISIONS_DIR } from "../stores/decisions.js";
 import { PrFeedback } from "./pr-feedback.js";
 import { Bugs, type TaskKind } from "./bug.js";
 import { Gates, isHeavy, isRisky } from "./gates.js";
@@ -55,6 +58,8 @@ export class Workflow {
   db: DatabaseSync;
   readonly autonomy: Autonomy;
   readonly candidates: Candidates;
+  readonly decisions = new Decisions(this);
+  readonly lessons = new Lessons(this);
   readonly prFeedback: PrFeedback;
   readonly bugs: Bugs;
   readonly gates: Gates;
@@ -230,11 +235,12 @@ export class Workflow {
   handleCiResult(task_id: string, a: { pr_number: number; head_sha?: string; checks: CiCheckInput[] }) { return this.cycles.handleCiResult(task_id, a); }
 
   waiveCiGate(task_id: string, reason: string) { return this.cycles.waiveCiGate(task_id, reason); }
-  waiveGate(task_id: string, gate: "requirement" | "test_levels" | "ci", reason: string) {
+  waiveGate(task_id: string, gate: "requirement" | "test_levels" | "ci" | "decisions", reason: string) {
     if (gate === "requirement") return this.waiveRequirementGate(task_id, reason);
     if (gate === "test_levels") return this.waiveTestLevelsGate(task_id, reason);
     if (gate === "ci") return this.waiveCiGate(task_id, reason);
-    throw new WorkflowError(`unknown gate '${gate}': use requirement, test_levels or ci`);
+    if (gate === "decisions") return this.decisions.waive(task_id, reason);
+    throw new WorkflowError(`unknown gate '${gate}': use requirement, test_levels, decisions or ci`);
   }
 
   ciHistory(task_id: string) { return this.cycles.ciHistory(task_id); }
@@ -325,11 +331,11 @@ export class Workflow {
     if (existsSync(target)) return target;
     this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     copyFileSync(this.file, target);
-    for (const name of ["learnings", ARTIFACTS_DIR]) {
-      const src = join(name === "learnings" ? teamDir() : dataDir(), name);
+    for (const name of ["learnings", DECISIONS_DIR, ARTIFACTS_DIR]) {
+      const src = join(name === ARTIFACTS_DIR ? dataDir() : teamDir(), name);
       if (existsSync(src)) cpSync(src, join(dir, `${name}-${day}`), { recursive: true });
     }
-    for (const prefix of ["workflow-", "learnings-", `${ARTIFACTS_DIR}-`]) {
+    for (const prefix of ["workflow-", "learnings-", `${DECISIONS_DIR}-`, `${ARTIFACTS_DIR}-`]) {
       const files = readdirSync(dir).filter((f) => f.startsWith(prefix)).sort();
       for (const f of files.slice(0, Math.max(0, files.length - retain))) {
         attempt(() => rmSync(join(dir, f), { recursive: true, force: true }));

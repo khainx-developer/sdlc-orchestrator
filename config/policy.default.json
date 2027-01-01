@@ -36,6 +36,7 @@
   "spec_wrong_return_to": ["requirement", "design", "plan"],
   "max_spec_wrong_returns": 2,
   "edge_case_review_after": 5,
+  "lesson_mining": true,
   "autonomy": {
     "enabled": true,
     "answer_questions": "accept_suggested",

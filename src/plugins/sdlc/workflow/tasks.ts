@@ -218,7 +218,7 @@ export class Tasks {
     this.wf.db.exec("BEGIN");
     try {
       for (const id of [...ids].reverse()) {
-        for (const table of ["transitions", "stage_artifacts", "edge_cases", "change_requests", "approvals", "autonomy_log", "search_fts"])
+        for (const table of ["transitions", "stage_artifacts", "edge_cases", "change_requests", "approvals", "lesson_runs", "autonomy_log", "search_fts"])
           this.wf.db.prepare(`DELETE FROM ${table} WHERE task_id=?`).run(id);
         this.wf.db.prepare("DELETE FROM tasks WHERE task_id=?").run(id);
       }

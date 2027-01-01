@@ -2,6 +2,7 @@ import { featureState } from "../../../config/config.js";
 import { requireFeature } from "./features.js";
 import { redactSecrets } from "../../../config/redact.js";
 import { WorkflowError } from "../../../shared/errors.js";
+import { DECISION_STAGES } from "./decisions.js";
 import { checkRequirement } from "./requirement-gate.js";
 import { checkTestLevels, type TestLevel } from "../../../shared/test-levels.js";
 import type { Policy } from "./policy.js";
@@ -77,6 +78,11 @@ export class Gates {
       if (g.state === "failed")
         return `requirement quality gate: ${g.problems.join("; ")}. Answer the open questions or revise the requirement (answer_open_questions, or dispatch the requirement again with the feedback); only if the human says so, waive_gate with gate "requirement"${t.autonomous ? ". In an autonomous run park the task instead" : ""}`;
     }
+    if (DECISION_STAGES.includes(t.stage) && forward && to !== "cancelled") {
+      const g = this.wf.decisions.gate(t.task_id, t.stage);
+      if (g.state === "failed")
+        return `decisions gate: ${g.problems.join("; ")}. Revise the ${t.stage} so that it accounts for every project decision, or answer the question about the conflict; only if the human says so, waive_gate with gate "decisions"${t.autonomous ? ". In an autonomous run park the task instead" : ""}`;
+    }
     if (t.stage === "plan" && to === "implementation") {
       const g = this.wf.testLevelsGate(t.task_id);
       if (g.state === "failed")
@@ -124,7 +130,7 @@ export class Gates {
     return { state: "failed", ...base, problems: c.problems };
   }
 
-  private waiverFor(task_id: string, gate: string, version: number) {
+  waiverFor(task_id: string, gate: string, version: number) {
     return this.wf.db.prepare("SELECT reason FROM gate_waivers WHERE task_id=? AND gate=? AND version=? ORDER BY id DESC LIMIT 1").get(task_id, gate, version) as { reason: string } | undefined;
   }
 

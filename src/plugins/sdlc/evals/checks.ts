@@ -1,8 +1,10 @@
 import { parseAssessment, parseAssessmentResult } from "../../../shared/assessment.js";
 import { parseTriageAnalysis, routeFor, DEFAULT_TRIAGE } from "../workflow/triage.js";
+import { parseLessons } from "../workflow/lessons.js";
 import { chooseRoute } from "../workflow/router.js";
 import { shippedRoutes } from "../workflow/policy.js";
 import { checkRequirement } from "../workflow/requirement-gate.js";
+import { checkDecisions } from "../../../shared/decision-check.js";
 import { checkTestLevels } from "../../../shared/test-levels.js";
 
 export interface EvalChecks {
@@ -16,6 +18,8 @@ export interface EvalChecks {
   min_questions?: number;
   testable_criteria?: boolean;
   test_levels?: boolean;
+  decision_ids?: string[];
+  proposed_lessons?: number;
   bullets_not_bracketed?: boolean;
   min_citations?: number;
   exact?: string;
@@ -87,6 +91,11 @@ export function checkArtifact(artifact: string, c: EvalChecks): CheckResult {
     for (const w of r.weak) f.push(`criterion cannot be tested as written: ${w.slice(0, 80)}`);
   }
   if (c.test_levels) for (const p of checkTestLevels(md, null).problems) f.push(`test levels: ${p}`);
+  if (c.decision_ids) for (const p of checkDecisions(md, c.decision_ids.map((id) => ({ id, rule: id }))).problems) f.push(`decisions: ${p}`);
+  if (c.proposed_lessons !== undefined) {
+    const n = parseLessons(md).length;
+    if (n !== c.proposed_lessons) f.push(`should propose ${c.proposed_lessons} decision(s), the server reads ${n}`);
+  }
   if (c.bullets_not_bracketed) for (const l of md.split(NL)) if (/^\s*[-*]\s+\[[^\]]*,[^\]]*\]\s*$/.test(l)) f.push(`bracketed list instead of bullets: ${l.trim().slice(0, 60)}`);
   if (c.min_citations) {
     const n = (md.match(/`[^`\s:]+(?:\/[^`\s:]+)*:\d+(?:-\d+)?`/g) ?? []).length;

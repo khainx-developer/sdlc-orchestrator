@@ -43,7 +43,9 @@ export class Cycles {
     if (verdict === "approve") {
       record("clean");
       const note = isSerious(grades) ? ` The verdict says approve but the findings list ${gradeText(grades)}: read them before you offer done.` : "";
-      return { action: "clean" as const, task: this.wf.getTask(task_id), grades, message: `The review approved the change.${note} Show it to the human; they say when it is done.` };
+      const unchecked = this.wf.decisions.uncheckedIn(t.project_root, doc ?? "");
+      const gap = unchecked.length ? ` The review does not mention project decision(s) ${unchecked.join(", ")}: say so, they were not checked.` : "";
+      return { action: "clean" as const, task: this.wf.getTask(task_id), grades, message: `The review approved the change.${note}${gap} Show it to the human; they say when it is done.` };
     }
     const hotfix = t.kind === "bug" && !!this.wf.bugs.view(task_id)?.hotfix;
     if (isMinorOnly(grades) && !hotfix) {
@@ -61,7 +63,7 @@ export class Cycles {
       ].join("\n");
       this.wf.transition(task_id, "implementation", `review_retry ${used + 1}/${pol.review_retry_limit}: changes-requested by ${review_dispatch_id}`, false, true);
       return { action: "retry_coding" as const, task: this.wf.getTask(task_id), retries_used: used + 1, retry_limit: pol.review_retry_limit, grades, coding_instructions: instructions,
-        message: `Changes requested: task sent back to implementation (automatic fix ${used + 1} of ${pol.review_retry_limit}). Start dispatch_coding_task with coding_instructions, then run_tests, then review again.` };
+        message: `Changes requested: task sent back to implementation (automatic fix ${used + 1} of ${pol.review_retry_limit}). Continue with advance_task, which hands the findings to the coding session; offer another review once the tests pass.` };
     }
     record("parked");
     const history = this.reviewHistory(task_id);

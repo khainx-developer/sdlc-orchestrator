@@ -79,6 +79,7 @@ export interface ReviewState {
   pending: { dispatch_id: string; running: boolean } | null;
   requested: boolean;
   done_block: string | null;
+  lessons_due?: boolean;
 }
 
 export interface TaskState {
@@ -98,6 +99,7 @@ export interface TaskState {
   gates: {
     requirement: GateView;
     test_levels: GateView;
+    decisions?: GateView;
     approval: { required: boolean; approved: boolean };
   };
 }
@@ -145,6 +147,8 @@ export const STAGE_TABLE: Record<string, StageEntry> = {
 export const ENGINE_SOURCE = "advance";
 export const BUG_STAGE = "bug-analysis";
 export const BUG_SKILL = "bug-reproduction";
+export const LESSONS_STAGE = "lessons";
+export const LESSONS_SKILL = "lesson-mining";
 
 export function taskKind(kind: string, description: string | null): TaskKind {
   if (kind === "bug") return "bug";
@@ -169,6 +173,14 @@ function dispatchAction(s: TaskState, p: EnginePolicy, a: Artifacts, feedback: s
   return { kind: "dispatch", stage: s.stage, mode: "analysis", skill: entry.skill, inputs, feedback, why };
 }
 
+function failedGates(s: TaskState): { problems: string[]; why: string } | null {
+  const failed: { problems: string[]; why: string }[] = [];
+  if (s.stage === "requirement" && s.gates.requirement.state === "failed") failed.push({ problems: s.gates.requirement.problems, why: "the requirement fails its quality gate" });
+  if (s.stage === "plan" && s.gates.test_levels.state === "failed") failed.push({ problems: s.gates.test_levels.problems, why: "the plan fails the test levels gate" });
+  if (s.gates.decisions?.state === "failed") failed.push({ problems: s.gates.decisions.problems, why: `the ${s.stage} does not account for every project decision` });
+  return failed.length ? { problems: failed.flatMap((f) => f.problems), why: failed.map((f) => f.why).join("; ") } : null;
+}
+
 function analysisFlow(s: TaskState, p: EnginePolicy, a: Artifacts): Action {
   if (!STAGE_TABLE[s.stage]) return judgment(`the engine has no skill for stage '${s.stage}'`);
   const last = s.last_dispatch;
@@ -177,10 +189,8 @@ function analysisFlow(s: TaskState, p: EnginePolicy, a: Artifacts): Action {
   const doc = a[s.stage];
   if (!doc) return dispatchAction(s, p, a, [], s.attempts ? `retry after ${last?.status === "failed" ? "a failed dispatch" : "no document"}` : `no '${s.stage}' document yet`);
   if (doc.open_questions.length) return { kind: "await_human_answer", stage: s.stage, questions: doc.open_questions };
-  if (s.stage === "requirement" && s.gates.requirement.state === "failed")
-    return dispatchAction(s, p, a, s.gates.requirement.problems, "the requirement fails its quality gate");
-  if (s.stage === "plan" && s.gates.test_levels.state === "failed")
-    return dispatchAction(s, p, a, s.gates.test_levels.problems, "the plan fails the test levels gate");
+  const failed = failedGates(s);
+  if (failed) return dispatchAction(s, p, a, failed.problems, failed.why);
   if (s.gates.approval.required && !s.gates.approval.approved) return { kind: "await_human_approval", stage: s.stage };
   const at = p.pipeline.indexOf(s.stage);
   if (p.ends === "answer" && at === p.pipeline.length - 1) return judgment(`the answer is ready (${s.stage} document v${doc.version}): show it to the human, then close the task with a transition to done. This route is analysis only and writes no code`);
@@ -289,6 +299,8 @@ function reviewFlow(s: TaskState): Action {
   const r = s.review;
   if (r.pending) return r.pending.running ? { kind: "wait_dispatch", dispatch_id: r.pending.dispatch_id } : { kind: "review_result", dispatch_id: r.pending.dispatch_id };
   if (r.requested && !s.autonomous) return { kind: "start_review" };
+  if (r.lessons_due)
+    return { kind: "dispatch", stage: LESSONS_STAGE, mode: "analysis", skill: LESSONS_SKILL, inputs: [], feedback: [], why: "the work on this task was corrected along the way: find the rule that would have prevented it" };
   const why = r.done_block ? `moving to done is blocked: ${r.done_block}` : "nothing blocks done; the human says when it is done (the engine never moves a task to done)";
   const code = r.done_block ? undefined : ("ready_for_review" as const);
   return { kind: "needs_judgment", ...(code ? { code } : {}), why: `review: ${why}. The independent AI review is optional and costs a session: offer it, and advance with start_review only when the human accepts` };

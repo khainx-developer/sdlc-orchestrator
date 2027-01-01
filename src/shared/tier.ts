@@ -52,6 +52,7 @@ export const SKILL_DEFAULT_TIERS: Record<string, Tier> = {
   conventions: "medium",
   "domain-rules": "medium",
   "decision-mining": "medium",
+  "lesson-mining": "medium",
   "claim-verification": "medium",
   "edge-case-review": "medium",
 };

@@ -75,6 +75,8 @@ export class Bugs {
     const caught = a.would_have_caught_it ? squash(redactSecrets(a.would_have_caught_it).text) : "";
     this.db.prepare("UPDATE tasks SET root_cause=?, updated_at=? WHERE task_id=?").run(cause.slice(0, 600), now(), task_id);
     const note = `Root cause of bug "${t.title}": ${cause}${caught ? ` Would have been caught by: ${caught}` : ""}`.slice(0, 590);
+    if (this.wf.lessons.due(task_id))
+      return { task: this.wf.getTask(task_id), candidate: null, message: "Root cause noted on the task. The lesson-mining session at review reads it and proposes the rule, so no separate memory candidate was parked." };
     let candidate: unknown = null, candidate_error: string | undefined;
     try { candidate = this.wf.candidates.record({ project_root: t.project_root, target: "learning", note, task_id }); }
     catch (e: any) { candidate_error = e.message; }

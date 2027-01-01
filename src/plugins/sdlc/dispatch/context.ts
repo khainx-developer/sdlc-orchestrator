@@ -4,6 +4,7 @@ import type { TierChoice } from "../../../shared/tier.js";
 import { loadConfig, knowledgeInPrompts, repoInstructionsMax, projectConfig, tierGroup, type ModelTier, type GroupMember, type ResolvedGroup } from "../../../config/config.js";
 import { mcpNotes, type McpSession } from "../../../config/project-mcp.js";
 import { knowledgeIndex } from "../stores/knowledge-index.js";
+import { decisionsText } from "../stores/decisions.js";
 import { learningsText } from "../stores/learnings.js";
 import { repoInstructionsText, loadsItself } from "./repo-instructions.js";
 import { projectRepos } from "./target.js";
@@ -45,6 +46,7 @@ export function knowledgeFor(projectRoot: string, taskFiles: string[] = []): { t
 }
 
 export interface SessionContext {
+  decisions: string | null;
   learnings: string | null;
   knowledge: string | null;
   readRoots: string[];
@@ -60,6 +62,7 @@ export function sessionContext(a: { projectRoot: string; session?: McpSession; p
   const notes = a.session ? mcpNotes(a.projectRoot, a.session) : null;
   const repoInstructions = a.withRepoInstructions ? repoInstructionsText(a.projectRoot, repoInstructionsMax(a.projectRoot), repos, a.platformId) : null;
   return {
+    decisions: decisionsText(a.projectRoot),
     learnings: learningsText(a.projectRoot),
     knowledge: kn.text,
     readRoots: [...(a.extraReadRoots ?? []), ...kn.roots],

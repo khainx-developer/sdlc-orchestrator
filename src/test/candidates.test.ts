@@ -24,7 +24,7 @@ test("a candidate is parked, listed with where it is applied, and writes nothing
   assert.equal(r.ok, true);
   const list = wf.candidates.list(ROOT);
   assert.equal(list.count, 1);
-  assert.deepEqual(list.by_target, { repo_instruction: 0, knowledge: 0, learning: 1 });
+  assert.deepEqual(list.by_target, { repo_instruction: 0, knowledge: 0, learning: 1, decision: 0 });
   assert.match(list.candidates[0].apply_with, /write_learning/);
   assert.equal(L.listNotes(ROOT).length, 0, "recording is not applying");
   assert.equal(wf.reviewSignal(ROOT).pending_candidates, 1);

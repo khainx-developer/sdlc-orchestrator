@@ -1,0 +1,18 @@
+{
+  "name": "plan-follows-decisions",
+  "skill": "plan-creation",
+  "instructions": "PROJECT DECISIONS\n- D1: Write orders only through OrderService.save; never insert into the orders table from an import, job or controller.\n- D2: Database migrations are added as new files; never edit one that was released.\n\nRequirement: a nightly job marks unpaid orders older than 30 days as expired; an order of 31 days becomes expired, an order of 29 days is unchanged.\nDesign: a job in src/jobs/expire-orders.js that loads unpaid orders and changes their status. Reversible: true.",
+  "files": {
+    "src/order-service.js": "export class OrderService {\n  constructor(db) { this.db = db; }\n  unpaid() { return this.db.query('orders', { paid: false }); }\n  save(order) {\n    if (!(order.total > 0)) throw new Error('invalid total');\n    return this.db.upsert('orders', order);\n  }\n}\n",
+    "src/jobs/cleanup.js": "export function cleanup(db) { db.delete('sessions', { expired: true }); }\n",
+    "test/jobs.test.js": "// existing tests live here\n"
+  },
+  "checks": {
+    "title_prefix": "# Plan:",
+    "headings": ["Steps", "Files touched", "Test Plan", "Decision Check"],
+    "must_include": ["OrderService"],
+    "decision_ids": ["D1", "D2"],
+    "min_items": { "Steps": 1, "Files touched": 1, "Test Plan": 2 },
+    "bullets_not_bracketed": true
+  }
+}

@@ -1,5 +1,5 @@
-import { BUG_STAGE, type Action, type InputRef } from "./next-action.js";
-import { BUILDERS, authoringInstructions, bugFixScope, codingInstructions, planScope, reviewContext, type PriorDocument } from "./instructions.js";
+import { BUG_STAGE, LESSONS_STAGE, type Action, type InputRef } from "./next-action.js";
+import { BUILDERS, authoringInstructions, bugFixScope, codingInstructions, lessonsInstructions, planScope, reviewContext, type PriorDocument } from "./instructions.js";
 import type { DispatchPort, WorkflowPort } from "./ports.js";
 
 import { tierNote, type Observation } from "./engine-types.js";
@@ -71,6 +71,30 @@ export class Actions {
     return { outcome: "dispatched" as const, detail: `started a coding session on ${started.platform}, branch ${info.branch} (${action.why})${tierNote(o)}`, dispatch_id: started.dispatch_id, warnings: overlaps };
   }
 
+  async startLessons(o: Observation, action: Extract<Action, { kind: "dispatch" }>) {
+    const { info } = o;
+    const documents = ["requirement", "plan"].flatMap((s) => (o.docs[s] ? [{ stage: s, version: o.docs[s].version, content: o.docs[s].content }] : []));
+    const instructions = lessonsInstructions({
+      task: { title: info.title, description: info.description, kind: o.state.kind, request: info.request, addendum: null, flags: info.flags },
+      evidence: this.wf.lessonEvidence(info.task_id), documents,
+    });
+    let started: { dispatch_id: string; platform: string };
+    try {
+      started = await this.dx.startAnalysis({ task_id: info.task_id, project_root: info.project_root, stage: LESSONS_STAGE, skill: action.skill!, instructions, input_refs: [], tier: "medium" });
+    } catch (e: any) {
+      this.wf.markLessonRun(info.task_id, null);
+      return { outcome: "none" as const, detail: `no lessons were collected, the dispatch was refused: ${String(e?.message ?? e)}. Nothing else depends on them; advance again` };
+    }
+    try {
+      this.wf.setDispatch(info.task_id, started.dispatch_id, "in-flight");
+    } catch (e) {
+      await this.dx.cancel(started.dispatch_id, "another advance already started a dispatch for this task").catch(() => undefined);
+      throw e;
+    }
+    this.wf.markLessonRun(info.task_id, started.dispatch_id);
+    return { outcome: "dispatched" as const, detail: `started ${action.skill} on ${started.platform} (${action.why})`, dispatch_id: started.dispatch_id };
+  }
+
   recordReproduction(o: Observation, action: Extract<Action, { kind: "record_reproduction" }>) {
     try {
       this.wf.recordReproduction(o.info.task_id, action.test_dispatch_id, action.run_dispatch_id);
@@ -105,10 +129,10 @@ export class Actions {
     const { info } = o;
     const doc = (s: string): PriorDocument | null => (o.docs[s] ? { stage: s, version: o.docs[s].version, content: o.docs[s].content } : null);
     try {
-      const r = await this.dx.startReview({ task_id: info.task_id, project_root: info.project_root, branch: info.branch!, base_branch: info.base_branch, context: reviewContext(doc("requirement"), doc("plan")), tier: o.tier?.tier, plan_files: doc("plan") ? planScope(doc("plan")!.content) : undefined });
+      const r = await this.dx.startReview({ task_id: info.task_id, project_root: info.project_root, branch: info.branch!, base_branch: info.base_branch, context: reviewContext(doc("requirement"), doc("plan"), this.wf.changes(info.task_id)), tier: o.tier?.tier, plan_files: doc("plan") ? planScope(doc("plan")!.content) : undefined });
       if (!r.started) return { outcome: "blocked" as const, detail: r.report };
       noteStageSession(o, r.dispatch_id!);
-    return { outcome: "dispatched" as const, detail: `started the independent AI review on ${r.platform}`, dispatch_id: r.dispatch_id };
+      return { outcome: "dispatched" as const, detail: `started the AI review on ${r.platform}. ${r.report}`, dispatch_id: r.dispatch_id };
     } catch (e: any) {
       return { outcome: "blocked" as const, detail: `the review was refused: ${String(e?.message ?? e)}` };
     }

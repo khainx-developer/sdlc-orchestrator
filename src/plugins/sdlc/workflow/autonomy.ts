@@ -1,3 +1,4 @@
+import { conflictQuestionIds } from "../../../shared/decision-check.js";
 import { randomUUID } from "node:crypto";
 import { normRoot } from "../../../shared/paths.js";
 import { dispatchesSince, readDispatchMeta, isRunning, type DispatchStatus } from "../stores/dispatch-store.js";
@@ -210,8 +211,10 @@ export class Autonomy {
     }
     const doc = this.wf.getArtifact(task_id, stage);
     const qs = parseOpenQuestions(doc.content);
-    const withDefault = qs.filter((q) => q.suggested);
-    const without = qs.filter((q) => !q.suggested);
+    const userOnly = conflictQuestionIds(doc.content);
+    const acceptable = (q: (typeof qs)[number]) => !!q.suggested && !userOnly.includes(q.id.toUpperCase());
+    const withDefault = qs.filter(acceptable);
+    const without = qs.filter((q) => !acceptable(q));
     const neverWhy = neverAutonomousReason(t, this.rules.never_autonomous, doc.content);
     if (qs.length && neverWhy) {
       this.park(task_id, `open questions in the ${stage} need a human: ${neverWhy}`, qs.map((q) => `${q.id}: ${q.question}${q.suggested ? ` (suggested: ${q.suggested})` : ""}`).join("\n"));
@@ -228,7 +231,7 @@ export class Autonomy {
     if (without.length) {
       this.park(
         task_id,
-        `${without.length} open question(s) in the ${stage} have no suggested answer`,
+        `${without.length} open question(s) in the ${stage} have no suggested answer, or ask to break a project decision`,
         without.map((q) => `${q.id}: ${q.question}`).join("\n")
       );
       return { parked: true, accepted: withDefault.map((q) => q.id), unanswered: without.map((q) => q.id) };

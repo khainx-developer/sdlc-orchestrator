@@ -1,5 +1,5 @@
 import { redactForRepo } from "../../../config/redact.js";
-import { BUG_STAGE, nextAction, taskKind, type TaskKind, type WorkState, type Action, type Artifacts, type EnginePolicy, type TaskState } from "./next-action.js";
+import { BUG_STAGE, LESSONS_STAGE, nextAction, taskKind, type TaskKind, type WorkState, type Action, type Artifacts, type EnginePolicy, type TaskState } from "./next-action.js";
 import { bugFixScope } from "./instructions.js";
 import type { ArtifactInfo, DispatchPort, TaskInfo, WorkflowPort } from "./ports.js";
 import { appendAssessmentRecord, assessmentRecords } from "../stores/assessment-store.js";
@@ -84,7 +84,7 @@ export class Engine {
       try { running = RUNNING.has((await this.dx.view(id, 0)).status); } catch { running = false; }
       pending = { dispatch_id: id, running };
     }
-    return { pending, requested, done_block: this.wf.transitionBlock(info.task_id, "done") };
+    return { pending, requested, done_block: this.wf.transitionBlock(info.task_id, "done"), lessons_due: this.wf.lessonsDue(info.task_id) };
   }
 
   async next(task_id: string): Promise<Action> {
@@ -133,6 +133,7 @@ export class Engine {
       if (r) return { waiting: null, rerouted: true };
     }
     if (action.kind !== "dispatch" && action.kind !== "start_review") return none;
+    if (action.kind === "dispatch" && action.stage === LESSONS_STAGE) return none;
     const routeTier = this.wf.routing(info.project_root) !== "triage" ? o.pipeline.route_tier ?? undefined : undefined;
     const choice = chooseTier({ status: a.status, assessment: a.assessment, breaking: info.flags.breaking, reversible: info.flags.reversible, retried_after_test_failure: info.retry_count > 0, review_changes_requested: this.wf.reviewRetries(info.task_id) > 0, route_tier: routeTier, rewrite: a.rewrite.status });
     const role = sessionRole(action);
@@ -156,7 +157,7 @@ export class Engine {
   private async perform(o: Observation, action: Action, opts: StepOptions): Promise<{ outcome: Outcome; detail: string; dispatch_id?: string; artifact?: StepResult["artifact"]; warnings?: string[] }> {
     if (opts.dry_run) return { outcome: "planned", detail: "dry run: nothing was done" };
     switch (action.kind) {
-      case "dispatch": return action.mode === "coding" ? this.actions.startCoding(o, action) : action.mode === "authoring" ? this.actions.startAuthoring(o, action) : this.actions.startStage(o, action);
+      case "dispatch": return action.stage === LESSONS_STAGE ? this.actions.startLessons(o, action) : action.mode === "coding" ? this.actions.startCoding(o, action) : action.mode === "authoring" ? this.actions.startAuthoring(o, action) : this.actions.startStage(o, action);
       case "wait_dispatch": return this.settler.settle(o, action.dispatch_id, opts.wait_seconds ?? 0);
       case "transition": return this.actions.moveOn(o, action.target, action.reason, !!action.needs_attention);
       case "await_human_approval": return { outcome: "none", detail: `the ${action.stage} needs the human's approval (approve_stage); advance never approves a gate` };
