@@ -1,5 +1,5 @@
 import { parseAssessment, parseAssessmentResult } from "../../../shared/assessment.js";
-import { parseTriageAnalysis, routeFor, DEFAULT_TRIAGE } from "../workflow/triage.js";
+import { routeFor, DEFAULT_TRIAGE } from "../workflow/triage.js";
 import { parseLessons } from "../workflow/lessons.js";
 import { chooseRoute } from "../workflow/router.js";
 import { shippedRoutes } from "../workflow/policy.js";
@@ -102,11 +102,11 @@ export function checkArtifact(artifact: string, c: EvalChecks): CheckResult {
     if (n < c.min_citations) f.push(`needs at least ${c.min_citations} code citation(s) like \`path:line\`, found ${n}`);
   }
   if (c.triage_route) {
-    const t = parseTriageAnalysis(md);
-    if (!t) f.push('needs "files_affected: <integer>" and "has_precedent: yes|no" lines');
+    const t = parseAssessment(md);
+    if (t?.files_affected === undefined || t.has_precedent === undefined) f.push("needs files_affected (an integer) and has_precedent (true or false) in the assessment");
     else {
       const { expect, ...base } = c.triage_route;
-      const r = routeFor({ ...base, computed: t });
+      const r = routeFor({ ...base, computed: { files_affected: t.files_affected, has_precedent: t.has_precedent } });
       if ((expect === "heavy") !== r.heavy) f.push(`route should be ${expect}, but files_affected=${t.files_affected}, has_precedent=${t.has_precedent ? "yes" : "no"} give ${r.heavy ? "heavy" : "light"}`);
     }
   }

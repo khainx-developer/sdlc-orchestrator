@@ -2,12 +2,10 @@ import { redactSecrets } from "../../../config/redact.js";
 import { readDispatchMeta, frozenFilesFrom } from "../stores/dispatch-store.js";
 import { WorkflowError } from "../../../shared/errors.js";
 import type { Workflow } from "./service.js";
+import { now, squash } from "../../../shared/values.js";
 
 export type TaskKind = "feature" | "bug";
 export type ReproState = "missing" | "recorded" | "waived";
-
-const now = () => new Date().toISOString();
-const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 
 export const BUG_FIX_INSTRUCTIONS = [
   "This is a BUG FIX. Fix the cause of the bug and nothing else: no refactoring, no new features, no cleanup of nearby code.",

@@ -42,7 +42,7 @@ function newRepo(routing: string | null, assessment = LOW): string {
 const { Workflow } = await import("../plugins/sdlc/workflow/service.js");
 const { chooseRoute } = await import("../plugins/sdlc/workflow/router.js");
 const { loadPolicy, updatePolicy } = await import("../plugins/sdlc/workflow/policy.js");
-const { createEngine } = await import("../plugins/sdlc/engine/wire.js");
+const { createEngine, assessTask } = await import("../plugins/sdlc/engine/wire.js");
 const { getDispatch } = await import("../plugins/sdlc/dispatch/runner.js");
 const { dispatchesSince } = await import("../plugins/sdlc/stores/dispatch-store.js");
 
@@ -112,6 +112,22 @@ test("with routing at its default a task keeps today's route: heavy is full, lig
   const light = wf.getTask(task(newRepo(null)).task_id);
   assert.equal(light.route, "direct");
   assert.equal(light.stage, "implementation");
+});
+
+test("with routing at its default a light task that the assessment measures as big goes to the full route, through advance and through assess_task", async () => {
+  const BIG = '{"difficulty":"low","risk":"low","suggested_tier":"small","files_affected":11,"has_precedent":false}';
+  const a = task(newRepo(null, BIG));
+  await engine.step(a.task_id);
+  await settle(a.task_id);
+  const step = await engine.step(a.task_id, { wait_seconds: 30 });
+  assert.equal(step.outcome, "dispatched", step.detail);
+  assert.equal(wf.getTask(a.task_id).stage, "requirement");
+  const b = task(newRepo(null, BIG));
+  assert.equal((await assessTask(wf, b.task_id)).status, "pending");
+  await settle(b.task_id);
+  const done = await assessTask(wf, b.task_id);
+  assert.equal(done.route, "full");
+  assert.equal(done.stage, "requirement");
 });
 
 test("routing=full sends every task to the full route", () => {

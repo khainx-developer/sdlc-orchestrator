@@ -128,10 +128,7 @@ export class Engine {
     info.addendum = a.prompt_addendum;
     if (a.status === "pending") return { waiting: needs ? `the assessment ${a.dispatch_id} is still running; no session may start before it is recorded, so advance again` : null, rerouted: false };
     if (a.rewrite.status === "pending") return { waiting: needs ? "the assessment rewrote the request and the user has not approved it yet; no session may start before they decide (get_request_rewrite, decide_request_rewrite)" : null, rerouted: false };
-    if (this.wf.routing(info.project_root) === "assessment") {
-      const r = this.wf.routeTask(info.task_id, { status: a.status, assessment: a.assessment });
-      if (r) return { waiting: null, rerouted: true };
-    }
+    if (this.wf.routeTask(info.task_id, { status: a.status, assessment: a.assessment })) return { waiting: null, rerouted: true };
     if (action.kind !== "dispatch" && action.kind !== "start_review") return none;
     if (action.kind === "dispatch" && action.stage === LESSONS_STAGE) return none;
     const routeTier = this.wf.routing(info.project_root) !== "triage" ? o.pipeline.route_tier ?? undefined : undefined;

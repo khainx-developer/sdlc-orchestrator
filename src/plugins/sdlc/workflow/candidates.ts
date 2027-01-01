@@ -6,6 +6,7 @@ import { listNotes } from "../stores/learnings.js";
 import { WorkflowError } from "../../../shared/errors.js";
 import { DUPLICATE, RANK, SIMILAR, bestMatch, repoStatements, sim, wordSet, type Layer } from "./overlaps.js";
 import type { Workflow } from "./service.js";
+import { now, squash } from "../../../shared/values.js";
 
 export const CANDIDATE_LAYERS = ["repo_instruction", "knowledge", "learning"] as const satisfies readonly Layer[];
 export const CANDIDATE_TARGETS = [...CANDIDATE_LAYERS, "decision"] as const;
@@ -17,8 +18,6 @@ export type CandidateStatus = "pending" | "applied" | "dismissed";
 export const MAX_PENDING = 30;
 const MAX_NOTE = 600;
 const MAX_EVIDENCE = 400;
-
-const now = () => new Date().toISOString();
 
 export interface CandidateRow {
   id: number;
@@ -36,7 +35,6 @@ export interface CandidateRow {
   resolved_at: string | null;
 }
 
-const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 const noteText = (line: string) => line.replace(/^- \[[^\]]*\]\s*/, "");
 
 const REMOVE_SOURCE: Record<Layer, string> = {

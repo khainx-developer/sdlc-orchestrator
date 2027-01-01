@@ -1,3 +1,4 @@
+import { conflictQuestionIds } from "../../../shared/decision-check.js";
 export interface OpenQuestion {
   id: string;
   question: string;
@@ -151,4 +152,11 @@ export function applyAnswers(markdown: string, answers: Answer[], accept: string
   } else edits[0].add = ["## Decisions", ...decisionLines, "", ...edits[0].add];
   for (const e of edits.sort((a, b) => b.at - a.at)) lines.splice(e.at, e.remove, ...e.add);
   return { markdown: lines.join("\n").replace(/\n{3,}/g, "\n\n"), remaining, decided };
+}
+
+export function suggestedAnswers(document: string): { accepted: ReturnType<typeof parseOpenQuestions>; unanswered: ReturnType<typeof parseOpenQuestions> } {
+  const userOnly = conflictQuestionIds(document);
+  const questions = parseOpenQuestions(document);
+  const usable = (q: (typeof questions)[number]) => !!q.suggested && !userOnly.includes(q.id.toUpperCase());
+  return { accepted: questions.filter(usable), unanswered: questions.filter((q) => !usable(q)) };
 }

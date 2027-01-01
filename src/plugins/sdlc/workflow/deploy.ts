@@ -5,11 +5,11 @@ import { AUTONOMOUS_PREFIX } from "./autonomy.js";
 import { checkVerdict, evaluateChecks, redactCi, type CiCheckInput } from "./ci-gate.js";
 import { requireFeature } from "./features.js";
 import type { Workflow } from "./service.js";
+import { now } from "../../../shared/values.js";
 
 export const DEFAULT_ENVIRONMENTS = ["production"];
 const COMMIT = /^[0-9a-f]{7,64}$/i;
 const ACTIVE = "('proposed','approved','started')";
-const now = () => new Date().toISOString();
 
 type State = "proposed" | "approved" | "started" | "passed" | "unverified" | "failed" | "cancelled";
 

@@ -13,6 +13,25 @@ function noteSession(task_id: string, dispatch_id: string, stage: string, addend
 export class Actions {
   constructor(private wf: WorkflowPort, private dx: DispatchPort) {}
 
+  private async claim(task_id: string, dispatch_id: string, files?: string[]): Promise<void> {
+    try {
+      this.wf.setDispatch(task_id, dispatch_id, "in-flight", files);
+    } catch (e) {
+      await this.dx.cancel(dispatch_id, "another advance already started a dispatch for this task").catch(() => undefined);
+      throw e;
+    }
+  }
+
+  private inputTask(o: Observation) {
+    const { info } = o;
+    return { title: info.title, description: info.description, kind: o.state.kind, request: info.request, addendum: info.addendum, flags: info.flags };
+  }
+
+  private document(o: Observation, stage: string): PriorDocument | null {
+    const d = o.docs[stage];
+    return d ? { stage, version: d.version, content: d.content } : null;
+  }
+
   async startStage(o: Observation, action: Extract<Action, { kind: "dispatch" }>) {
     const { info } = o;
     if (!action.skill) return { outcome: "blocked" as const, detail: "the action names no skill" };
@@ -20,7 +39,7 @@ export class Actions {
     const revising = action.feedback.length ? o.docs[action.stage] ?? null : null;
     const refs: InputRef[] = [...action.inputs, ...(revising ? [{ stage: revising.stage, version: revising.version }] : [])];
     const instructions = BUILDERS[action.stage]({
-      task: { title: info.title, description: info.description, kind: o.state.kind, request: info.request, addendum: info.addendum, flags: info.flags },
+      task: this.inputTask(o),
       prior, changes: this.wf.changes(info.task_id), feedback: action.feedback,
       previous: revising ? { stage: revising.stage, version: revising.version, content: revising.content } : null,
       testLevels: action.stage === "plan" && this.wf.testLevelsOn(info.project_root),
@@ -31,12 +50,7 @@ export class Actions {
     } catch (e: any) {
       return { outcome: "blocked" as const, detail: `the dispatch was refused: ${String(e?.message ?? e)}` };
     }
-    try {
-      this.wf.setDispatch(info.task_id, started.dispatch_id, "in-flight");
-    } catch (e) {
-      await this.dx.cancel(started.dispatch_id, "another advance already started a dispatch for this task").catch(() => undefined);
-      throw e;
-    }
+    await this.claim(info.task_id, started.dispatch_id);
     noteSession(info.task_id, started.dispatch_id, action.stage, info.addendum);
     noteStageSession(o, started.dispatch_id);
     return { outcome: "dispatched" as const, detail: `started ${action.skill} on ${started.platform} (${action.why})${tierNote(o)}`, dispatch_id: started.dispatch_id };
@@ -44,13 +58,13 @@ export class Actions {
 
   async startCoding(o: Observation, action: Extract<Action, { kind: "dispatch" }>) {
     const { info } = o;
-    const doc = (s: string): PriorDocument | null => (o.docs[s] ? { stage: s, version: o.docs[s].version, content: o.docs[s].content } : null);
+    const doc = (s: string) => this.document(o, s);
     const plan = doc("plan");
     const bugAnalysis = doc(BUG_STAGE);
     const target = bugAnalysis ? bugFixScope(bugAnalysis.content) : plan ? planScope(plan.content) : [];
     const instructions = codingInstructions({
       bugAnalysis,
-      task: { title: info.title, description: info.description, kind: o.state.kind, request: info.request, addendum: info.addendum, flags: info.flags },
+      task: this.inputTask(o),
       requirement: doc("requirement"), plan, changes: this.wf.changes(info.task_id), failure: action.feedback.join("\n\n") || null, retryCount: info.retry_count,
     });
     let started: { dispatch_id: string; platform: string };
@@ -59,12 +73,7 @@ export class Actions {
     } catch (e: any) {
       return { outcome: "blocked" as const, detail: `the coding dispatch was refused: ${String(e?.message ?? e)}` };
     }
-    try {
-      this.wf.setDispatch(info.task_id, started.dispatch_id, "in-flight", target.length ? target : undefined);
-    } catch (e) {
-      await this.dx.cancel(started.dispatch_id, "another advance already started a dispatch for this task").catch(() => undefined);
-      throw e;
-    }
+    await this.claim(info.task_id, started.dispatch_id, target.length ? target : undefined);
     const overlaps = this.wf.overlaps(info.task_id, target).map((x) => `${x.task_id} also touches ${x.files.join(", ")} (${x.same_base ? "same base branch" : "a different base branch: the stories only meet if both are merged into one branch later"})`);
     noteSession(info.task_id, started.dispatch_id, action.stage, info.addendum);
     noteStageSession(o, started.dispatch_id);
@@ -75,7 +84,7 @@ export class Actions {
     const { info } = o;
     const documents = ["requirement", "plan"].flatMap((s) => (o.docs[s] ? [{ stage: s, version: o.docs[s].version, content: o.docs[s].content }] : []));
     const instructions = lessonsInstructions({
-      task: { title: info.title, description: info.description, kind: o.state.kind, request: info.request, addendum: null, flags: info.flags },
+      task: { ...this.inputTask(o), addendum: null },
       evidence: this.wf.lessonEvidence(info.task_id), documents,
     });
     let started: { dispatch_id: string; platform: string };
@@ -85,12 +94,7 @@ export class Actions {
       this.wf.markLessonRun(info.task_id, null);
       return { outcome: "none" as const, detail: `no lessons were collected, the dispatch was refused: ${String(e?.message ?? e)}. Nothing else depends on them; advance again` };
     }
-    try {
-      this.wf.setDispatch(info.task_id, started.dispatch_id, "in-flight");
-    } catch (e) {
-      await this.dx.cancel(started.dispatch_id, "another advance already started a dispatch for this task").catch(() => undefined);
-      throw e;
-    }
+    await this.claim(info.task_id, started.dispatch_id);
     this.wf.markLessonRun(info.task_id, started.dispatch_id);
     return { outcome: "dispatched" as const, detail: `started ${action.skill} on ${started.platform} (${action.why})`, dispatch_id: started.dispatch_id };
   }
@@ -106,20 +110,15 @@ export class Actions {
 
   async startAuthoring(o: Observation, action: Extract<Action, { kind: "dispatch" }>) {
     const { info } = o;
-    const doc = (s: string): PriorDocument | null => (o.docs[s] ? { stage: s, version: o.docs[s].version, content: o.docs[s].content } : null);
-    const instructions = authoringInstructions({ task: { title: info.title, description: info.description, kind: o.state.kind, request: info.request, addendum: info.addendum, flags: info.flags }, requirement: doc("requirement"), plan: doc("plan"), bugAnalysis: doc(BUG_STAGE), changes: this.wf.changes(info.task_id) });
+    const doc = (s: string) => this.document(o, s);
+    const instructions = authoringInstructions({ task: this.inputTask(o), requirement: doc("requirement"), plan: doc("plan"), bugAnalysis: doc(BUG_STAGE), changes: this.wf.changes(info.task_id) });
     let started: { dispatch_id: string; platform: string };
     try {
       started = await this.dx.startAuthoring({ task_id: info.task_id, project_root: info.project_root, stage: action.stage, branch: info.branch!, base_branch: info.base_branch, instructions, input_refs: action.inputs, tier: o.tier?.tier });
     } catch (e: any) {
       return { outcome: "blocked" as const, detail: `the test-writing dispatch was refused: ${String(e?.message ?? e)}` };
     }
-    try {
-      this.wf.setDispatch(info.task_id, started.dispatch_id, "in-flight");
-    } catch (e) {
-      await this.dx.cancel(started.dispatch_id, "another advance already started a dispatch for this task").catch(() => undefined);
-      throw e;
-    }
+    await this.claim(info.task_id, started.dispatch_id);
     noteSession(info.task_id, started.dispatch_id, action.stage, info.addendum);
     noteStageSession(o, started.dispatch_id);
     return { outcome: "dispatched" as const, detail: `started the test-writing session on ${started.platform}, branch ${info.branch} (${action.why})${tierNote(o)}`, dispatch_id: started.dispatch_id };
@@ -127,7 +126,7 @@ export class Actions {
 
   async startReview(o: Observation) {
     const { info } = o;
-    const doc = (s: string): PriorDocument | null => (o.docs[s] ? { stage: s, version: o.docs[s].version, content: o.docs[s].content } : null);
+    const doc = (s: string) => this.document(o, s);
     try {
       const r = await this.dx.startReview({ task_id: info.task_id, project_root: info.project_root, branch: info.branch!, base_branch: info.base_branch, context: reviewContext(doc("requirement"), doc("plan"), this.wf.changes(info.task_id)), tier: o.tier?.tier, plan_files: doc("plan") ? planScope(doc("plan")!.content) : undefined });
       if (!r.started) return { outcome: "blocked" as const, detail: r.report };
@@ -152,12 +151,7 @@ export class Actions {
     let started: { dispatch_id: string; command: string };
     try { started = this.dx.startTests(info.task_id, info.project_root, expectFail); }
     catch (e: any) { return { outcome: "blocked" as const, detail: `the test run was refused: ${String(e?.message ?? e)}` }; }
-    try {
-      this.wf.setDispatch(info.task_id, started.dispatch_id, "in-flight");
-    } catch (e) {
-      await this.dx.cancel(started.dispatch_id, "another advance already started a dispatch for this task").catch(() => undefined);
-      throw e;
-    }
+    await this.claim(info.task_id, started.dispatch_id);
     return { outcome: "dispatched" as const, detail: `started the tests: ${started.command}`, dispatch_id: started.dispatch_id };
   }
 

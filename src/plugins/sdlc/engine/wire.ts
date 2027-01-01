@@ -230,5 +230,12 @@ export async function assessTask(wf: Workflow | null, task_id: string) {
   const t = wf?.getTask(task_id);
   if (!t) throw new WorkflowError(`unknown task '${task_id}'`);
   const r = await ensureAssessment({ task_id: t.task_id, project_root: t.project_root, title: t.title, description: t.description });
-  return { task_id: t.task_id, status: r.status, assessment_id: r.assessment_id, assessment: r.assessment, dispatch_id: r.dispatch_id, next: r.status === "pending" ? "call assess_task again until the status changes" : r.status === "none" ? "this task was created before assessments were required; nothing to do" : "sessions may start for this task" };
+  const undecided = r.rewrite.status === "pending";
+  if (r.status !== "pending" && r.status !== "none" && !undecided) wf!.routeTask(task_id, { status: r.status, assessment: r.assessment });
+  const now = wf!.getTask(task_id);
+  const next = r.status === "pending" ? "call assess_task again until the status changes"
+    : r.status === "none" ? "this task was created before assessments were required; nothing to do"
+    : undecided ? "the user must approve or reject the rewritten request first (get_request_rewrite, decide_request_rewrite); then call assess_task again"
+    : `sessions may start for this task, at its stage '${now.stage}'`;
+  return { task_id: t.task_id, status: r.status, assessment_id: r.assessment_id, assessment: r.assessment, dispatch_id: r.dispatch_id, route: now.route, stage: now.stage, next };
 }

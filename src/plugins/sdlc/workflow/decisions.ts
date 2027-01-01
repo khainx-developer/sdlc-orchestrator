@@ -10,8 +10,6 @@ export const DECISION_STAGES = ["requirement", "design", "plan"];
 const MAX_TEXT = 600;
 const MIN_REASON = 10;
 
-const now = () => new Date().toISOString();
-
 export interface DecisionGate {
   state: "off" | "no_document" | "passed" | "waived" | "failed";
   version?: number;
@@ -77,17 +75,13 @@ export class Decisions {
     return { in_force: all.filter((d) => d.status === "active"), retired: all.filter((d) => d.status === "retired") };
   }
 
-  private latestVersion(task_id: string, stage: string): number | null {
-    return (this.wf.db.prepare("SELECT MAX(version) AS v FROM stage_artifacts WHERE task_id=? AND stage=?").get(task_id, stage) as { v: number | null }).v;
-  }
-
   gate(task_id: string, stage: string): DecisionGate {
     const t = this.wf.shape(this.wf.row(task_id));
     const inForce = DECISION_STAGES.includes(stage) ? activeDecisions(t.project_root) : [];
     if (!inForce.length) return { state: "off", lines: [], problems: [] };
-    const version = this.latestVersion(task_id, stage);
+    const version = this.wf.gates.latestVersion(task_id, stage);
     if (!version) return { state: "no_document", lines: [], problems: [] };
-    const earlier = (s: string) => (s !== stage && this.latestVersion(task_id, s) ? (this.wf.getArtifact(task_id, s).content as string) : null);
+    const earlier = (s: string) => (s !== stage && this.wf.gates.latestVersion(task_id, s) ? (this.wf.getArtifact(task_id, s).content as string) : null);
     const check = checkDecisions(this.wf.getArtifact(task_id, stage, version).content, inForce, earlier);
     if (check.ok) return { state: "passed", version, lines: check.lines, problems: [] };
     const waiver = this.wf.gates.waiverFor(task_id, waiverName(stage), version);
@@ -97,14 +91,9 @@ export class Decisions {
   }
 
   waive(task_id: string, reason: string) {
-    const t = this.wf.shape(this.wf.row(task_id));
-    if (t.autonomous) throw new WorkflowError("an autonomous run never waives the decisions gate: park the task for the human instead");
-    const g = this.gate(task_id, t.stage);
-    if (g.state !== "failed") throw new WorkflowError(`the ${t.stage} does not fail the decisions gate (${g.state}); there is nothing to waive`);
-    const why = this.clean(t.project_root, reason);
-    if (!why || why.length < MIN_REASON) throw new WorkflowError("give the human's reason for waiving the decisions gate (at least a short sentence); it is logged");
-    this.wf.db.prepare("INSERT INTO gate_waivers (task_id,gate,version,reason,created_at) VALUES (?,?,?,?,?)").run(task_id, waiverName(t.stage), g.version!, why.slice(0, 500), now());
-    return { gate: this.gate(task_id, t.stage), message: `Waived for this version of the ${t.stage}. A revision and the next stage are checked again.` };
+    const { stage } = this.wf.shape(this.wf.row(task_id));
+    this.wf.gates.waive(task_id, { gate: waiverName(stage), label: "decisions", document: stage, reason, check: () => this.gate(task_id, stage) });
+    return { gate: this.gate(task_id, stage), message: `Waived for this version of the ${stage}. A revision and the next stage are checked again.` };
   }
 
   uncheckedIn(project_root: string, review: string): string[] {

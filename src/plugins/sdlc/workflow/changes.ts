@@ -1,8 +1,6 @@
 import { WorkflowError } from "../../../shared/errors.js";
 import type { Workflow } from "./service.js";
-
-const now = () => new Date().toISOString();
-const j = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
+import { now, toJson as j } from "../../../shared/values.js";
 
 export class Changes {
   constructor(private wf: Workflow) {}

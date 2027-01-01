@@ -74,7 +74,7 @@ test("every golden artifact passes its case, and every case has one", () => {
 
 test("every analysis stage skill has at least one eval case", () => {
   const covered = new Set(loadCases().map((c) => c.skill));
-  for (const s of ["verification", "requirement-analysis", "design-analysis", "plan-creation", "task-breakdown", "code-review", "decision-mining", "lesson-mining", "claim-verification", "conventions", "domain-rules", "triage-analysis"]) assert.ok(covered.has(s), `no eval case for ${s}`);
+  for (const s of ["verification", "requirement-analysis", "design-analysis", "plan-creation", "task-breakdown", "code-review", "decision-mining", "lesson-mining", "claim-verification", "conventions", "domain-rules", "assessment-analysis"]) assert.ok(covered.has(s), `no eval case for ${s}`);
 });
 
 test("the checks reject documents that break the skill's contract", () => {
@@ -103,17 +103,17 @@ test("the checks reject documents that break the skill's contract", () => {
 });
 
 test("triage route checks: the golden documents pick the route the repo supports, and a swapped answer is rejected", () => {
-  const big = loadCases().find((c) => c.name === "triage-analysis-small-text-big-repo")!;
-  const small = loadCases().find((c) => c.name === "triage-analysis-big-text-small-repo")!;
+  const big = loadCases().find((c) => c.name === "assessment-size-small-text-big-repo")!;
+  const small = loadCases().find((c) => c.name === "assessment-size-big-text-small-repo")!;
   assert.equal(big.checks.triage_route?.expect, "heavy");
   assert.equal(small.checks.triage_route?.expect, "light");
-  const swap = (md: string, n: number, p: string) => md.replace(/files_affected: \d+/, `files_affected: ${n}`).replace(/has_precedent: \w+/, `has_precedent: ${p}`);
-  const r1 = checkArtifact(swap(goldenFor(big)!, 1, "yes"), big.checks);
+  const swap = (md: string, n: number, p: string) => md.replace(/"files_affected": \d+/, `"files_affected": ${n}`).replace(/"has_precedent": \w+/, `"has_precedent": ${p}`);
+  const r1 = checkArtifact(swap(goldenFor(big)!, 1, "true"), big.checks);
   assert.ok(r1.failures.some((x) => /route should be heavy/.test(x)), r1.failures.join(" | "));
-  const r2 = checkArtifact(swap(goldenFor(small)!, 12, "no"), small.checks);
+  const r2 = checkArtifact(swap(goldenFor(small)!, 12, "false"), small.checks);
   assert.ok(r2.failures.some((x) => /route should be light/.test(x)), r2.failures.join(" | "));
-  const r3 = checkArtifact(goldenFor(big)!.replace(/files_affected: \d+/, "files_affected: many"), big.checks);
-  assert.ok(r3.failures.some((x) => /files_affected: <integer>/.test(x)));
+  const r3 = checkArtifact(goldenFor(big)!.replace(/"files_affected": \d+/, '"files_affected": "many"'), big.checks);
+  assert.ok(r3.failures.some((x) => /needs files_affected/.test(x)));
 });
 
 test("an Open Questions section of 'None.' is fine when questions are not required", () => {

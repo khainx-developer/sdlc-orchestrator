@@ -1,11 +1,10 @@
 import { WorkflowError } from "../../../shared/errors.js";
 import type { Workflow } from "./service.js";
+import { now } from "../../../shared/values.js";
 
 export const MAX_LESSONS = 3;
 const ROUTINE_TEST_FAILURES = 1;
 const MAX_FINDINGS = 3000;
-
-const now = () => new Date().toISOString();
 
 export interface LessonSignal {
   kind: "sent_back" | "repeated_test_failure" | "change_request" | "review_parked" | "bug";

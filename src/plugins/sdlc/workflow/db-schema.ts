@@ -6,6 +6,7 @@ import { requireFeature } from "./features.js";
 import { WorkflowError } from "../../../shared/errors.js";
 import type { Workflow } from "./service.js";
 import { attempt } from "../../../shared/attempt.js";
+import { now } from "../../../shared/values.js";
 
 export const DB_ENGINES = ["sqlserver", "postgres", "mysql", "other"] as const;
 export const STALE_AFTER_DAYS = 30;
@@ -26,7 +27,6 @@ const Report = z.strictObject({
 });
 export type DbSchemaReport = z.infer<typeof Report>;
 
-const now = () => new Date().toISOString();
 const clean = (s: string) => s.replace(/[`\r\n]+/g, " ").replace(/\s+/g, " ").trim();
 const full = (o: { schema?: string; name: string }) => (o.schema ? `${o.schema}.${o.name}` : o.name);
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "database";

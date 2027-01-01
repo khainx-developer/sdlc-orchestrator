@@ -3,8 +3,7 @@ import { WorkflowError, ConflictError } from "../../../shared/errors.js";
 import { AUTONOMOUS_PREFIX } from "./autonomy.js";
 import type { Gates } from "./gates.js";
 import type { Workflow } from "./service.js";
-
-const now = () => new Date().toISOString();
+import { now } from "../../../shared/values.js";
 
 export class Approvals {
   constructor(private wf: Workflow) {}

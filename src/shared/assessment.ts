@@ -9,6 +9,8 @@ export interface Assessment {
   difficulty: (typeof LEVELS)[number];
   risk: (typeof LEVELS)[number];
   suggested_tier: (typeof TIERS)[number];
+  files_affected?: number;
+  has_precedent?: boolean;
 }
 
 export interface AssessedRequest {
@@ -23,6 +25,9 @@ export interface AssessmentResult {
   request: AssessedRequest | null;
   prompt_addendum: string | null;
 }
+
+const RATING_KEYS = "difficulty,risk,suggested_tier";
+const MEASURED_KEYS = "difficulty,files_affected,has_precedent,risk,suggested_tier";
 
 const text = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() && v.length <= max ? v.trim() : null);
 
@@ -55,13 +60,16 @@ export function parseAssessmentResult(raw: string): AssessmentResult | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const o = value as Record<string, unknown>;
   const { request, prompt_addendum, ...rest } = o;
-  if (Object.keys(rest).sort().join(",") !== "difficulty,risk,suggested_tier") return null;
+  const keys = Object.keys(rest).sort().join(",");
+  if (keys !== RATING_KEYS && keys !== MEASURED_KEYS) return null;
+  const measured = keys === MEASURED_KEYS;
+  if (measured && (!Number.isInteger(o.files_affected) || (o.files_affected as number) < 0 || typeof o.has_precedent !== "boolean")) return null;
   if (!LEVELS.includes(o.difficulty as never) || !LEVELS.includes(o.risk as never) || !TIERS.includes(o.suggested_tier as never)) return null;
   const parsed = request === undefined ? null : parseRequest(request);
   if (request !== undefined && !parsed) return null;
   const addendum = prompt_addendum === undefined ? null : text(prompt_addendum, ADDENDUM_MAX);
   if (prompt_addendum !== undefined && addendum === null) return null;
-  return { prompt_addendum: addendum, assessment: { difficulty: o.difficulty as Assessment["difficulty"], risk: o.risk as Assessment["risk"], suggested_tier: o.suggested_tier as Assessment["suggested_tier"] }, request: parsed };
+  return { prompt_addendum: addendum, assessment: { difficulty: o.difficulty as Assessment["difficulty"], risk: o.risk as Assessment["risk"], suggested_tier: o.suggested_tier as Assessment["suggested_tier"], ...(measured ? { files_affected: o.files_affected as number, has_precedent: o.has_precedent as boolean } : {}) }, request: parsed };
 }
 
 export function parseAssessment(raw: string): Assessment | null {

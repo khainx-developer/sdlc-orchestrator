@@ -6,8 +6,7 @@ import { readDispatchMeta } from "../stores/dispatch-store.js";
 import { gradeFindings, gradeText, isMinorOnly, isSerious } from "./review-findings.js";
 import { WorkflowError } from "../../../shared/errors.js";
 import type { Workflow } from "./service.js";
-
-const now = () => new Date().toISOString();
+import { now } from "../../../shared/values.js";
 
 export function extractFindings(markdown: string): string {
   const lines = markdown.split(/\r?\n/);

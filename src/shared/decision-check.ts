@@ -1,3 +1,5 @@
+import { sectionLines } from "./markdown.js";
+
 export type DecisionVerdict = "follows" | "not applicable" | "conflict";
 
 export interface DecisionRef {
@@ -22,23 +24,14 @@ export const DECISION_HEADING = "Decision Check";
 const LINE = /^\s*[-*]\s+\*\*([DWG]\d+)\.?\*\*\s*(?:—|–|-|:)+\s*(follows|not applicable|conflict)\b\s*(?:—|–|-|:)*\s*(.*)$/i;
 const QUESTION_REF = /(?:\b(requirement|design|plan)\s+)?\b(Q\d+)\b/i;
 
-function sectionLines(markdown: string, heading: string): string[] {
-  const lines = markdown.split(/\r?\n/);
-  const at = lines.findIndex((l) => l.trim().toLowerCase() === `## ${heading}`.toLowerCase());
-  if (at < 0) return [];
-  const rest = lines.slice(at + 1);
-  const end = rest.findIndex((l) => /^#{1,2}\s/.test(l));
-  return end < 0 ? rest : rest.slice(0, end);
-}
-
 export function decisionLines(markdown: string): DecisionLine[] {
-  return sectionLines(markdown, DECISION_HEADING).flatMap((l) => {
+  return (sectionLines(markdown, DECISION_HEADING) ?? []).flatMap((l) => {
     const m = LINE.exec(l);
     return m ? [{ id: m[1].toUpperCase(), verdict: m[2].toLowerCase() as DecisionVerdict, detail: m[3].trim() }] : [];
   });
 }
 
-const mentionsQuestion = (lines: string[], id: string) => lines.some((l) => l.toUpperCase().includes(`**${id.toUpperCase()}.**`));
+const mentionsQuestion = (lines: string[] | null, id: string) => !!lines?.some((l) => l.toUpperCase().includes(`**${id.toUpperCase()}.**`));
 
 export function conflictQuestionIds(markdown: string): string[] {
   return decisionLines(markdown)

@@ -35,6 +35,7 @@ import { type ComputedTriage, type TriageRules } from "./triage.js";
 import type { Answer } from "./questions.js";
 import { acceptSuggestedAnswers } from "./default-answers.js";
 import { attempt } from "../../../shared/attempt.js";
+import { now, fromJson as p } from "../../../shared/values.js";
 
 export interface Flags {
   files_affected: number;
@@ -45,8 +46,6 @@ export interface Flags {
   computed?: ComputedTriage;
   estimated?: { files_affected: number; has_precedent: boolean };
 }
-const now = () => new Date().toISOString();
-const p = (s: any) => (s ? JSON.parse(s) : null);
 
 export { WorkflowError };
 
@@ -76,30 +75,11 @@ export class Workflow {
   private file: string;
   constructor(file = join(dataDir(), "workflow.db"), opts: { readOnly?: boolean } = {}) {
     this.file = file;
-    if (opts.readOnly) {
-      this.db = new DatabaseSync(file, { readOnly: true });
-      this.db.exec("PRAGMA busy_timeout=3000; PRAGMA query_only=ON;");
-      this.autonomy = new Autonomy(this);
-      this.candidates = new Candidates(this, false);
-      this.prFeedback = new PrFeedback(this);
-      this.bugs = new Bugs(this);
-      this.gates = new Gates(this);
-      this.dbSchema = new DbSchema(this);
-      this.deploys = new Deploys(this);
-      this.views = new Views(this);
-      this.approvals = new Approvals(this);
-      this.cycles = new Cycles(this);
-      this.artifacts = new Artifacts(this);
-      this.routing = new Routing(this);
-      this.tasks = new Tasks(this);
-      this.specWrong = new SpecWrong(this);
-      this.changes = new Changes(this);
-      return;
-    }
-    this.db = new DatabaseSync(file);
-    prepareDatabase(this.db);
+    this.db = opts.readOnly ? new DatabaseSync(file, { readOnly: true }) : new DatabaseSync(file);
+    if (opts.readOnly) this.db.exec("PRAGMA busy_timeout=3000; PRAGMA query_only=ON;");
+    else prepareDatabase(this.db);
     this.autonomy = new Autonomy(this);
-    this.candidates = new Candidates(this);
+    this.candidates = new Candidates(this, !opts.readOnly);
     this.prFeedback = new PrFeedback(this);
     this.bugs = new Bugs(this);
     this.gates = new Gates(this);
@@ -113,7 +93,7 @@ export class Workflow {
     this.tasks = new Tasks(this);
     this.specWrong = new SpecWrong(this);
     this.changes = new Changes(this);
-    normaliseRoots(this.db);
+    if (!opts.readOnly) normaliseRoots(this.db);
   }
 
   policy(): Policy {
@@ -177,11 +157,7 @@ export class Workflow {
 
   decideRewrite(task_id: string, a: { decision: "approved" | "rejected"; by: string; edited?: unknown }) { return this.routing.decideRewrite(task_id, a); }
 
-
   routeTask(task_id: string, a: { status: AssessmentState; assessment?: Assessment | null }) { return this.routing.routeTask(task_id, a); }
-
-
-
 
   setBase(task_id: string, base_branch: string) { return this.tasks.setBase(task_id, base_branch); }
 
@@ -266,7 +242,6 @@ export class Workflow {
   openQuestions(task_id: string, stage?: string) { return this.artifacts.openQuestions(task_id, stage); }
 
   answerQuestions(task_id: string, stage: string, answers: Answer[], accept_suggested: string[] = [], source = "mcp-answers", seen_version?: number) { return this.artifacts.answerQuestions(task_id, stage, answers, accept_suggested, source, seen_version); }
-
 
   recordChange(task_id: string, request: string, affects?: string) { return this.changes.record(task_id, request, affects); }
 

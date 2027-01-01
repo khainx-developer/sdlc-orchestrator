@@ -261,7 +261,7 @@ Work on D:/work/ProjectA: add retry with backoff to the email sender
 
 A Jira key works too (`start jira PROJ-123`). Name the repo, the file if you know it, and what "done" looks like.
 
-**2. Assessment and triage.** A small model first rates difficulty and risk, and may propose a clearer version of your request, which you approve or edit. The agent then rates the story and a short read-only session measures the repo. It tells you which path the story takes:
+**2. Assessment and triage.** A small model first rates difficulty and risk, and may propose a clearer version of your request, which you approve or edit. The same session measures in the repo how many files the story touches. The agent tells you which path the story takes:
 
 - **Light** (small, reversible, clear): straight to implementation.
 - **Heavy** (breaking, irreversible, vague, or many files): requirement, design and plan first.
@@ -412,12 +412,12 @@ Bug reports and feature requests go in [GitHub issues](https://github.com/khainx
 | [docs/knowledge-pipeline.md](docs/knowledge-pipeline.md), [docs/learnings.md](docs/learnings.md) | Project knowledge pages and team notes |
 | **Reference** | |
 | [docs/mcp-servers.md](docs/mcp-servers.md) | Every MCP tool |
-| [docs/document-templates.md](docs/document-templates.md) | What each stage document contains |
 | [docs/features.md](docs/features.md) | The feature list and a log of what shipped |
 | **Design and contributing** | |
 | [docs/architecture.md](docs/architecture.md) | How it fits together, and the decisions behind it |
-| [docs/ai-factory-architecture.md](docs/ai-factory-architecture.md), [docs/ai-factory-migration-plan.md](docs/ai-factory-migration-plan.md) | The target split into a plugin, a general-purpose core and a runtime adapter, and the plan to get there |
-| [docs/lifecycle-design.md](docs/lifecycle-design.md), [docs/dashboard-design.md](docs/dashboard-design.md), [docs/knowledge-base-design.md](docs/knowledge-base-design.md) | Design notes for the lifecycle, the dashboard and the knowledge base |
+| [docs/ai-factory-architecture.md](docs/ai-factory-architecture.md) | The split into a plugin, a general-purpose core and a runtime adapter |
+| [docs/lifecycle-workflow.md](docs/lifecycle-workflow.md), [docs/dashboard-design.md](docs/dashboard-design.md), [docs/knowledge-base-design.md](docs/knowledge-base-design.md) | The full lifecycle with what is built; design notes for the dashboard and the knowledge base |
+| [docs/archive/](docs/archive/README.md) | Old plans and designs, kept for their reasons and no longer updated |
 | [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md) | How to contribute; rules for AI assistants and contributors (open work is in the GitHub issues) |
 | [SECURITY.md](SECURITY.md), [docs/demo.md](docs/demo.md) | How to report a vulnerability; a demo script |
 

@@ -129,10 +129,6 @@ export function requireAssessmentRecord(task_id: string | undefined): void {
   if (rewriteOf(rec).status === "pending") throw new WorkflowError(`the rewritten request of task ${task_id} waits for the user's approval, so no session may start for it. Show it with get_request_rewrite and record their decision with decide_request_rewrite`);
 }
 
-export function fullRouteForced(status: AssessmentStatus | "none" | "pending"): boolean {
-  return status === "failed" || status === "unparsed";
-}
-
 export interface AssessmentRow {
   task_id: string;
   project_root: string | null;

@@ -8,10 +8,7 @@ import { checkVerification } from "../stores/verification-doc.js";
 import { parseOpenQuestions, renderGuidance, applyAnswers, type Answer, type OpenQuestion } from "./questions.js";
 import { artifactRel, artifactAbs } from "./artifact-paths.js";
 import type { Workflow } from "./service.js";
-
-const now = () => new Date().toISOString();
-const j = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
-const p = (s: any) => (s ? JSON.parse(s) : null);
+import { now, toJson as j, fromJson as p } from "../../../shared/values.js";
 
 export class Artifacts {
   constructor(private wf: Workflow) {}

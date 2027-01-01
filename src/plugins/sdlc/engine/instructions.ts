@@ -1,5 +1,6 @@
 import type { TaskKind } from "./next-action.js";
 import type { AssessedRequest } from "../../../shared/assessment.js";
+import { sectionLines } from "../../../shared/markdown.js";
 
 export interface InstructionTask {
   title: string;
@@ -198,12 +199,7 @@ export function authoringInstructions(i: { task: InstructionTask; requirement: P
 }
 
 export function markdownSection(doc: string, heading: string): string | null {
-  const lines = doc.split(/\r?\n/);
-  const at = lines.findIndex((l) => l.trim().toLowerCase() === `## ${heading}`.toLowerCase());
-  if (at < 0) return null;
-  const rest = lines.slice(at + 1);
-  const end = rest.findIndex((l) => /^##\s/.test(l));
-  return (end < 0 ? rest : rest.slice(0, end)).join("\n").trim() || null;
+  return sectionLines(doc, heading)?.join("\n").trim() || null;
 }
 
 export function bugFixScope(doc: string): string[] {

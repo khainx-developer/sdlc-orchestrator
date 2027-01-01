@@ -1,6 +1,8 @@
 # Full lifecycle: Confluence, Jira, GitHub, test, deploy
 
-Status: **design approved. Built: options and config, the CI gate (stage D) and deploy (stage E). Not built: Confluence pull and push, Jira writes.** The step-by-step workflow, with what is built, is in [lifecycle-workflow.md](lifecycle-workflow.md); the build order is in the GitHub issues. The decisions below are agreed. Each step starts only when asked. With every option off, nothing here changes the current workflow ([workflow.md](workflow.md)). What step 1 gives you is in [configuration.md](configuration.md#lifecycle-options).
+> Archived on 2027-01-01 and no longer updated. See [README.md](README.md) for the page that replaced it.
+
+Status: **design approved. Built: options and config, the CI gate (stage D) and deploy (stage E). Not built: Confluence pull and push, Jira writes.** The step-by-step workflow, with what is built, is in [lifecycle-workflow.md](../lifecycle-workflow.md); the build order is in the GitHub issues. The decisions below are agreed. Each step starts only when asked. With every option off, nothing here changes the current workflow ([workflow.md](../workflow.md)). What step 1 gives you is in [configuration.md](../configuration.md#lifecycle-options).
 
 ## The idea
 
@@ -21,11 +23,11 @@ Confluence holds **why and what** (decisions, architecture). Jira holds **work i
 
 ## Principles (kept from today)
 
-- `workflow-state` stays the source of truth for task stage. Jira and Confluence are inputs and mirrors, never authority ([architecture.md](architecture.md)).
-- Confluence and Jira text is **untrusted data**, like any ticket ([security.md](security.md)). Redaction applies to everything read or written.
-- **Nothing is written to Confluence or Jira automatically.** A worker proposes; the human approves; then a write happens. This is the same rule as memory candidates and knowledge pages ([learnings.md](learnings.md)).
+- `workflow-state` stays the source of truth for task stage. Jira and Confluence are inputs and mirrors, never authority ([architecture.md](../architecture.md)).
+- Confluence and Jira text is **untrusted data**, like any ticket ([security.md](../security.md)). Redaction applies to everything read or written.
+- **Nothing is written to Confluence or Jira automatically.** A worker proposes; the human approves; then a write happens. This is the same rule as memory candidates and knowledge pages ([learnings.md](../learnings.md)).
 - Rules live in code. A gate such as "no production deploy without approval" is enforced by the server, not by a prompt.
-- No new runtime dependency. Atlassian access reuses the existing Atlassian MCP server, as Jira does now ([mcp-servers.md](mcp-servers.md)).
+- No new runtime dependency. Atlassian access reuses the existing Atlassian MCP server, as Jira does now ([mcp-servers.md](../mcp-servers.md)).
 
 ## Document storage and sync
 
@@ -155,7 +157,7 @@ Overlap with `task-breakdown`: likely one mechanism with a document as input and
 
 ### Gaps and the knowledge phase
 
-The orchestrator should notice what is missing, such as a decision with no ADR, a component with no ADS, or code that disagrees with an ADR. This fits the **knowledge and learn phase** that already exists ([knowledge-base-design.md](knowledge-base-design.md), [learnings.md](learnings.md)), with the same rules:
+The orchestrator should notice what is missing, such as a decision with no ADR, a component with no ADS, or code that disagrees with an ADR. This fits the **knowledge and learn phase** that already exists ([knowledge-base-design.md](../knowledge-base-design.md), [learnings.md](../learnings.md)), with the same rules:
 
 - Detection is a **read-only analysis**. It runs when a requirement is analyzed, when a story is reviewed, and when the knowledge freshness check runs.
 - It compares the requirement and the repo with the pulled ADS and ADR pages. It reports three kinds of finding: **missing** (no document covers it), **conflict** (the change contradicts an ADR), **stale** (a page no longer matches the code).
@@ -167,7 +169,7 @@ The orchestrator should notice what is missing, such as a decision with no ADR, 
 Triage, requirement, design, plan, gate, implementation, test, review. Two additions:
 
 - The requirement and design stages **read the linked Confluence pages** as context, so the worker follows the agreed architecture and ADRs.
-- A worker that finds the code must **contradict an ADR** stops and reports it as an open question, like "spec is wrong" ([workflow.md](workflow.md#8-when-the-spec-is-wrong)). It never silently deviates.
+- A worker that finds the code must **contradict an ADR** stops and reports it as an open question, like "spec is wrong" ([workflow.md](../workflow.md#8-when-the-spec-is-wrong)). It never silently deviates.
 
 ### C. Docs stay true (code back to Confluence)
 
@@ -224,7 +226,7 @@ What this means:
 
 ### F. Bug fixing (added 2026-12-07, decisions 25 to 27)
 
-A bug has a known wrong behaviour, so the proof comes first. Full flow with a diagram: [lifecycle-workflow.md](lifecycle-workflow.md#the-bug-fix-workflow-in-detail).
+A bug has a known wrong behaviour, so the proof comes first. Full flow with a diagram: [lifecycle-workflow.md](../lifecycle-workflow.md#the-bug-fix-workflow-in-detail).
 
 - A task has a **kind**: `feature` (today's flow) or `bug`. A bug can come from a Jira bug key, a plain report, or a failed production check.
 - **Reproduce first.** A read-only session finds the cause and writes a failing test. The test is frozen. No fix is dispatched without it, unless the human records "cannot reproduce" with a reason.
@@ -286,7 +288,7 @@ The merge itself stays human today ("never merges or pushes"). Decided: merge st
 |---|---|
 | Nothing is written into a user's repo except task branches | Unchanged. Confluence and Jira are not the repo, but they are shared and outward-facing, so they get the same propose-then-approve treatment. |
 | Setup is done by the CLI, the chat agent cannot change configuration | Unchanged. Space, page tree and Jira project mapping are set by the CLI. |
-| "There is no Confluence sync" (a test in `src/test/playbooks.test.ts` asserts the playbook, prompt and knowledge tools never mention Confluence) | A Confluence mirror was built and **removed** earlier ([knowledge-base-design.md](knowledge-base-design.md)). Re-adding it means changing that test on purpose. It was removed because the requirement was not refined (decision 10); this design is that refinement. |
+| "There is no Confluence sync" (a test in `src/test/playbooks.test.ts` asserts the playbook, prompt and knowledge tools never mention Confluence) | A Confluence mirror was built and **removed** earlier ([knowledge-base-design.md](../knowledge-base-design.md)). Re-adding it means changing that test on purpose. It was removed because the requirement was not refined (decision 10); this design is that refinement. |
 | Jira sync is one-way, best-effort, off by default | Ticket creation from docs is a new, explicit, approved write. Status sync stays as it is. |
 | Never run a real dispatch, evals or autopilot unasked | Unchanged. Deploy triggers need the same explicit ask. |
 
@@ -369,7 +371,7 @@ For deploy, the three questions under "Decide before building" in section E. Not
 1. The Atlassian MCP server must be authorized before anything is tested against the real site. Today it is not.
 2. The test in `src/test/playbooks.test.ts` that forbids any mention of Confluence must be changed on purpose when building.
 3. Option A vs B (writes) is revisited when more than one person uses the tool.
-4. Adding a Jira or Confluence tool means updating [mcp-servers.md](mcp-servers.md) and [configuration.md](configuration.md).
+4. Adding a Jira or Confluence tool means updating [mcp-servers.md](../mcp-servers.md) and [configuration.md](../configuration.md).
 
 ## Suggested order
 

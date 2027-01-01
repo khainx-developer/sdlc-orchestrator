@@ -47,7 +47,6 @@ export const SKILL_ROLES: Record<string, string> = {
 
 export const SKILL_DEFAULT_TIERS: Record<string, Tier> = {
   "assessment-analysis": "small",
-  "triage-analysis": "small",
   "module-analysis": "medium",
   conventions: "medium",
   "domain-rules": "medium",
