@@ -103,6 +103,53 @@ test("an autonomous run never saves the page; the human does, after the run", ()
   assert.equal((wf.dbSchema.approve(r.proposal_id) as any).ok, true);
 });
 
+const startRun = (wf: InstanceType<typeof Workflow>, run_id: string) =>
+  wf.db.prepare("INSERT INTO autonomy_runs (run_id, project_root, started_at, max_dispatches, status) SELECT ?, project_root, ?, 5, 'active' FROM db_schema_proposals LIMIT 1").run(run_id, new Date().toISOString());
+const proposalStatus = (wf: InstanceType<typeof Workflow>, id: number) =>
+  (wf.db.prepare("SELECT status FROM db_schema_proposals WHERE id=?").get(id) as { status: string }).status;
+const proposalOfTask = (wf: InstanceType<typeof Workflow>, database: string) => {
+  const { task_id } = wf.createTask({ project_root: ROOT, title: database, source: "adhoc", flags: { files_affected: 1, reversible: true, breaking: false, has_precedent: false, requirement_clarity: "high" as const } });
+  const { proposal_id, page } = wf.dbSchema.report(ROOT, report({ database }), task_id);
+  return { task_id, proposal_id, page };
+};
+
+test("a proposal is approved after its task is deleted", () => {
+  on();
+  const wf = new Workflow();
+  const p = proposalOfTask(wf, "Orphan");
+  wf.deleteTask(p.task_id);
+  assert.equal(wf.dbSchema.approve(p.proposal_id).page, p.page);
+  assert.match(readKnowledgeDocument(ROOT, p.page).content, /### public\.orders/);
+  assert.equal(proposalStatus(wf, p.proposal_id), "applied");
+});
+
+test("a proposal whose task is deleted is still refused while an autonomous run is active", () => {
+  on();
+  const wf = new Workflow();
+  const p = proposalOfTask(wf, "OrphanRun");
+  wf.deleteTask(p.task_id);
+  startRun(wf, "run2");
+  try {
+    assert.throws(() => wf.dbSchema.approve(p.proposal_id), /autonomous run is active/);
+    assert.equal(proposalStatus(wf, p.proposal_id), "pending");
+    assert.throws(() => readKnowledgeDocument(ROOT, p.page));
+  } finally {
+    wf.autonomy.stopRun("run2");
+  }
+});
+
+test("a proposal of an existing autonomous task is refused even with no active run", () => {
+  on();
+  const wf = new Workflow();
+  const p = proposalOfTask(wf, "AutoTask");
+  startRun(wf, "run3");
+  wf.autonomy.enroll(p.task_id, "run3");
+  wf.autonomy.stopRun("run3");
+  assert.throws(() => wf.dbSchema.approve(p.proposal_id), /only on the human's say-so/);
+  assert.equal(proposalStatus(wf, p.proposal_id), "pending");
+  assert.throws(() => readKnowledgeDocument(ROOT, p.page));
+});
+
 test("the table diff compares blocks by table name", () => {
   const page = (b: string) => `# x\n\n## Tables (1)\n\n### t\n${b}\n\n## Views (0)\n`;
   assert.deepEqual(diffSchema(page("- a"), page("- a")), { added: [], removed: [], changed: [], unchanged: 1 });

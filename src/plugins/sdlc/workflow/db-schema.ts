@@ -140,9 +140,8 @@ export class DbSchema {
   approve(id: number) {
     const r = this.row(id);
     requireFeature(r.project_root, "db_schema");
-    const t = r.task_id ? this.wf.getTask(r.task_id) : null;
     const run = this.db.prepare("SELECT 1 FROM autonomy_runs WHERE project_root=? AND status='active'").get(r.project_root);
-    if (t?.autonomous || run) throw new WorkflowError("a schema page is written only on the human's say-so, never while an autonomous run is active for this repo: ask them after the run, or stop the run first");
+    if (this.taskIsAutonomous(r.task_id) || run) throw new WorkflowError("a schema page is written only on the human's say-so, never while an autonomous run is active for this repo: ask them after the run, or stop the run first");
     let exists = true;
     try { readKnowledgeDocument(r.project_root, r.path); } catch { exists = false; }
     const doc = writeKnowledgeDocument(r.project_root, r.path, r.content, exists);
@@ -155,6 +154,10 @@ export class DbSchema {
     requireFeature(r.project_root, "db_schema");
     this.db.prepare("UPDATE db_schema_proposals SET status='dismissed', resolution=?, resolved_at=? WHERE id=?").run(reason ? redactSecrets(reason).text.slice(0, 300) : "the human skipped it", now(), id);
     return { ok: true, proposal_id: id, status: "dismissed" };
+  }
+
+  private taskIsAutonomous(task_id: string | null): boolean {
+    return !!this.db.prepare("SELECT 1 FROM tasks WHERE task_id=? AND autonomous=1").get(task_id);
   }
 
   private row(id: number): Row {
