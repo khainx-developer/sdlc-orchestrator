@@ -217,6 +217,7 @@ export class Tasks {
     this.wf.db.exec("BEGIN");
     try {
       for (const id of [...ids].reverse()) {
+        this.wf.autonomy.keepUsageOfDeletedTask(id);
         for (const table of TABLES_DELETED_WITH_TASK)
           this.wf.db.prepare(`DELETE FROM ${table} WHERE task_id=?`).run(id);
         this.wf.db.prepare("DELETE FROM tasks WHERE task_id=?").run(id);

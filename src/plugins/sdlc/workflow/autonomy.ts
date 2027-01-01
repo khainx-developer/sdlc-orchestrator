@@ -19,6 +19,8 @@ export interface RunRow {
   status: "active" | "stopped" | "finished";
   ended_at: string | null;
   end_reason: string | null;
+  deleted_dispatches: number;
+  deleted_turns: number;
 }
 
 type TaskView = ReturnType<Workflow["getTask"]>;
@@ -131,10 +133,24 @@ export class Autonomy {
 
   budget(run: RunRow) {
     const ids = (this.db.prepare("SELECT task_id FROM tasks WHERE run_id=?").all(run.run_id) as { task_id: string }[]).map((r) => r.task_id);
-    const used = dispatchesSince(run.started_at, ids).length;
-    const turns = (this.db.prepare("SELECT COUNT(*) AS n FROM autonomy_log WHERE run_id=? AND kind='tick'").get(run.run_id) as { n: number }).n;
+    const used = run.deleted_dispatches + dispatchesSince(run.started_at, ids).length;
+    const turns = run.deleted_turns + (this.db.prepare("SELECT COUNT(*) AS n FROM autonomy_log WHERE run_id=? AND kind='tick'").get(run.run_id) as { n: number }).n;
     const turns_max = this.rules.max_turns_per_run;
     return { used, max: run.max_dispatches, turns_used: turns, turns_max, exhausted: used >= run.max_dispatches || turns >= turns_max };
+  }
+
+  keepUsageOfDeletedTask(task_id: string) {
+    this.db
+      .prepare(`UPDATE autonomy_runs SET deleted_turns = deleted_turns +
+        (SELECT COUNT(*) FROM autonomy_log l WHERE l.run_id=autonomy_runs.run_id AND l.task_id=? AND l.kind='tick')`)
+      .run(task_id);
+    const run = this.db
+      .prepare("SELECT r.run_id, r.started_at FROM autonomy_runs r JOIN tasks t ON t.run_id=r.run_id WHERE t.task_id=?")
+      .get(task_id) as Pick<RunRow, "run_id" | "started_at"> | undefined;
+    if (!run) return;
+    this.db
+      .prepare("UPDATE autonomy_runs SET deleted_dispatches = deleted_dispatches + ? WHERE run_id=?")
+      .run(dispatchesSince(run.started_at, [task_id]).length, run.run_id);
   }
 
   listRuns(limit = 10): RunRow[] {

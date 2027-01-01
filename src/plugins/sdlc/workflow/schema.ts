@@ -150,7 +150,9 @@ CREATE TABLE IF NOT EXISTS autonomy_runs (
   max_dispatches INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','stopped','finished')),
   ended_at TEXT,
-  end_reason TEXT
+  end_reason TEXT,
+  deleted_dispatches INTEGER NOT NULL DEFAULT 0,
+  deleted_turns INTEGER NOT NULL DEFAULT 0
 );
 -- every decision, approval, park and runner tick of an unattended run: the source of the morning report
 CREATE TABLE IF NOT EXISTS autonomy_log (
