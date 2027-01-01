@@ -17,7 +17,7 @@ import { now, toJson as j } from "../../../shared/values.js";
 export const DEVELOPER = "developer";
 export const TABLES_DELETED_WITH_TASK: readonly string[] = [
   "transitions", "stage_artifacts", "edge_cases", "change_requests", "approvals", "lesson_runs",
-  "review_cycles", "ci_cycles", "gate_waivers", "pr_feedback_replies", "pr_feedback_items", "autonomy_log", "search_fts",
+  "review_cycles", "ci_cycles", "gate_waivers", "pr_feedback_replies", "pr_feedback_items", "autonomy_log", "autonomy_run_dispatches", "search_fts",
 ];
 export const TABLES_THAT_BLOCK_DELETION: readonly string[] = ["deployments"];
 

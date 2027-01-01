@@ -154,6 +154,12 @@ CREATE TABLE IF NOT EXISTS autonomy_runs (
   deleted_dispatches INTEGER NOT NULL DEFAULT 0,
   deleted_turns INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS autonomy_run_dispatches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL, task_id TEXT NOT NULL, dispatch_id TEXT NOT NULL,
+  UNIQUE (run_id, dispatch_id)
+);
+CREATE INDEX IF NOT EXISTS idx_autonomy_run_dispatches_task ON autonomy_run_dispatches(task_id);
 -- every decision, approval, park and runner tick of an unattended run: the source of the morning report
 CREATE TABLE IF NOT EXISTS autonomy_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
