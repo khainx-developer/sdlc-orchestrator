@@ -69,7 +69,7 @@ test("a symlink that escapes the evidence folder is refused", { skip: process.pl
 test("rebuild discards the worker's Summary and Manual steps and orders the criteria", () => {
   const r = checkVerification(doc([ok("AC1", "met", [a]), ok("AC2", "not met", [b]), `- **AC3** — not verifiable — backend only rule`]), CRITERIA, root, []);
   assert.doesNotMatch(r.rebuilt!, /worker wrote this/);
-  assert.doesNotMatch(r.rebuilt!, /H9/);
+  assert.doesNotMatch(r.rebuilt!, /invented by the worker/);
   const lines = r.rebuilt!.split("\n").filter((l) => l.startsWith("- **AC"));
   assert.deepEqual(lines.map((l) => /AC\d/.exec(l)![0]), ["AC3", "AC2", "AC1"]);
   const again = checkVerification(r.rebuilt!, CRITERIA, root, []);
