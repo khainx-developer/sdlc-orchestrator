@@ -40,6 +40,7 @@ export interface ArtifactInfo {
 export interface GateInfo {
   requirement: GateView;
   test_levels: GateView;
+  decisions: GateView;
   approval: { required: boolean; approved: boolean };
 }
 
@@ -71,6 +72,10 @@ export interface WorkflowPort {
   reviewFeedback(task_id: string, afterCoding: string | null): string | null;
   reviewRetries(task_id: string): number;
   handleReview(task_id: string, review_dispatch_id: string): { action: string; message: string };
+  lessonsDue(task_id: string): boolean;
+  lessonEvidence(task_id: string): string;
+  markLessonRun(task_id: string, dispatch_id: string | null): void;
+  parkLessons(task_id: string, dispatch_id: string, document: string): { parked: { id: number; rule: string }[]; skipped: string[] };
   bug(task_id: string): { reproduction: "missing" | "recorded" | "waived"; repro_dispatch_id: string | null; hotfix: boolean } | null;
   recordReproduction(task_id: string, test_dispatch_id: string, run_dispatch_id: string): void;
   transitionBlock(task_id: string, target: string): string | null;

@@ -6,15 +6,14 @@ import { SCHEMA } from "./schema.js";
 import { migrateOlderTables } from "./migrations.js";
 import { artifactRel, artifactAbs } from "./artifact-paths.js";
 
-export function allowGithubSource(db: DatabaseSync): void {
-  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='tasks'").get() as { sql: string };
-  const before = "('jira','adhoc')", after = "('jira','github','adhoc')";
-  if (!row.sql.includes(before)) return;
-  const rebuilt = row.sql.replace(before, after).replace(/^CREATE TABLE (IF NOT EXISTS )?"?tasks"?/i, "CREATE TABLE tasks_new");
+function widenCheck(db: DatabaseSync, a: { table: string; before: string; after: string; index: string }): void {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(a.table) as { sql: string };
+  if (!row.sql.includes(a.before)) return;
+  const rebuilt = row.sql.replace(a.before, a.after).replace(new RegExp(`^CREATE TABLE (IF NOT EXISTS )?"?${a.table}"?`, "i"), `CREATE TABLE ${a.table}_new`);
   db.exec("PRAGMA foreign_keys=OFF");
   try {
     db.exec("BEGIN");
-    db.exec(`${rebuilt}; INSERT INTO tasks_new SELECT * FROM tasks; DROP TABLE tasks; ALTER TABLE tasks_new RENAME TO tasks; CREATE INDEX IF NOT EXISTS idx_tasks_repo_stage ON tasks(project_root, stage)`);
+    db.exec(`${rebuilt}; INSERT INTO ${a.table}_new SELECT * FROM ${a.table}; DROP TABLE ${a.table}; ALTER TABLE ${a.table}_new RENAME TO ${a.table}; ${a.index}`);
     db.exec("COMMIT");
   } catch (e) {
     db.exec("ROLLBACK");
@@ -22,6 +21,17 @@ export function allowGithubSource(db: DatabaseSync): void {
   } finally {
     db.exec("PRAGMA foreign_keys=ON");
   }
+}
+
+export function allowGithubSource(db: DatabaseSync): void {
+  widenCheck(db, { table: "tasks", before: "('jira','adhoc')", after: "('jira','github','adhoc')", index: "CREATE INDEX IF NOT EXISTS idx_tasks_repo_stage ON tasks(project_root, stage)" });
+}
+
+export function allowDecisionCandidates(db: DatabaseSync): void {
+  widenCheck(db, {
+    table: "memory_candidates", before: "('repo_instruction','knowledge','learning')", after: "('repo_instruction','knowledge','learning','decision')",
+    index: "CREATE INDEX IF NOT EXISTS idx_memory_candidates_repo ON memory_candidates(project_root, status)",
+  });
 }
 
 export function migrateArtifactsToFiles(db: DatabaseSync): void {
@@ -44,6 +54,7 @@ export function prepareDatabase(db: DatabaseSync): void {
   db.exec(SCHEMA);
   migrateArtifactsToFiles(db);
   allowGithubSource(db);
+  allowDecisionCandidates(db);
   const taskCols = db.prepare("PRAGMA table_info(tasks)").all() as { name: string }[];
   if (!taskCols.some((c) => c.name === "base_branch")) db.exec("ALTER TABLE tasks ADD COLUMN base_branch TEXT");
   for (const [col, ddl] of TASK_COLUMNS)

@@ -82,6 +82,14 @@ test("parseAssessment accepts only the three fields with known values", () => {
   assert.equal(parseAssessment("[]"), null);
 });
 
+test("parseAssessment takes the measured size, both numbers or neither", () => {
+  const rated = { difficulty: "low", risk: "low", suggested_tier: "small" };
+  const sized = { ...rated, files_affected: 11, has_precedent: false };
+  assert.deepEqual(parseAssessment(JSON.stringify(sized)), sized);
+  for (const bad of [{ ...rated, files_affected: 3 }, { ...sized, files_affected: "3" }, { ...sized, files_affected: 1.5 }, { ...sized, has_precedent: "yes" }])
+    assert.equal(parseAssessment(JSON.stringify(bad)), null);
+});
+
 test("every new task is assessed before its first session, and the route is the one triage chose", async () => {
   writeCfg("assess-good");
   const { t, first, second } = await firstTwoSteps(newRepo());

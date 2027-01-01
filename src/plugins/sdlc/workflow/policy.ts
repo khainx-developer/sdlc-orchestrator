@@ -68,6 +68,7 @@ export const PolicySchema = z
     spec_wrong_return_to: z.array(z.string()).default(["requirement", "design", "plan"]),
     max_spec_wrong_returns: z.number().int().min(0).default(2),
     edge_case_review_after: z.number().int().min(0).default(5),
+    lesson_mining: z.boolean().default(true),
     triage: z
       .object({
         heavy_files_affected: z.number().int().min(1).default(DEFAULT_TRIAGE.heavy_files_affected),

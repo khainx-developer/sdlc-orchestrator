@@ -392,63 +392,50 @@ test("change log: small changes are logged, shown in task state, folded later, a
   assert.equal(wf.db.prepare("SELECT COUNT(*) AS n FROM change_requests WHERE task_id=?").get(t.task_id)?.n, 0);
 });
 
-const { dispatchDir, metaFile } = await import("../plugins/sdlc/stores/dispatch-store.js");
-const { mkdirSync, writeFileSync, readFileSync } = await import("node:fs");
+const { readFileSync } = await import("node:fs");
 const { dataDir } = await import("../shared/paths.js");
-function fakeTriage(id: string, artifact: string | undefined, o: Record<string, unknown> = {}) {
-  mkdirSync(dispatchDir(id), { recursive: true });
-  writeFileSync(metaFile(id), JSON.stringify({ dispatch_id: id, kind: "analysis", task_id: "triage-x", platform: "fake", project_root: "/r", status: "completed", started_at: new Date().toISOString(), artifact, ...o }));
-}
-const doc = (n: number, p: "yes" | "no") => `# Triage Analysis: t\n\n## Files Affected\nfiles_affected: ${n}\n- \`a.js\` — x\n\n## Precedent\nhas_precedent: ${p}\n- none found\n`;
+const sized = (wf: InstanceType<typeof Workflow>, files_affected: number, has_precedent: boolean, flags = light, extra = {}) => {
+  const t = wf.createTask({ project_root: "/r", title: "sized", source: "adhoc", flags, ...extra });
+  wf.routeTask(t.task_id, { status: "assessed", assessment: { difficulty: "low", risk: "low", suggested_tier: "small", files_affected, has_precedent } });
+  return wf.getTask(t.task_id) as any;
+};
 
-test("triage dispatch: measured numbers replace the text guess, both are kept and logged, and a big change goes heavy", () => {
+test("assessed size: measured numbers replace the text guess, both are kept and logged, and a big change goes heavy", () => {
   const wf = new Workflow();
-  fakeTriage("d_0000b161", doc(11, "no"));
-  const t: any = wf.createTask({ project_root: "/r", title: "small-sounding", source: "adhoc", flags: light, triage_dispatch_id: "d_0000b161" });
+  const t = sized(wf, 11, false);
   assert.equal(t.stage, "requirement", "text said 1 file with precedent (light); the repo says 11 files, no precedent");
+  assert.equal(t.route, "full");
   assert.equal(t.flags.files_affected, 11);
   assert.equal(t.flags.has_precedent, false);
   assert.deepEqual(t.flags.estimated, { files_affected: 1, has_precedent: true });
-  assert.equal(t.flags.computed.dispatch_id, "d_0000b161");
-  assert.match(t.history[0].reason, /heavy pipeline \(11 files affected \(limit 8\)\); repo analysis 11 files, precedent no, text guess 1 files, precedent yes/);
-  const log = readFileSync(join(dataDir(), "triage-log.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((l) => l.task_id === t.task_id);
-  assert.equal(log.route, "heavy"); assert.equal(log.estimated.files_affected, 1); assert.equal(log.computed.files_affected, 11);
+  assert.match(t.route_reasons.join(" "), /11 files affected \(limit 8\)/);
+  const log = readFileSync(join(dataDir(), "triage-log.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((l) => l.task_id === t.task_id);
+  assert.equal(log.length, 1);
+  assert.equal(log[0].route, "heavy"); assert.equal(log[0].estimated.files_affected, 1); assert.equal(log[0].computed.files_affected, 11);
   assert.equal(wf.validTransitions(t.task_id).find((x) => x.stage === "implementation")?.allowed, false);
 });
 
-test("triage dispatch: a big-sounding ticket the repo shows to be small and precedented stays light; no precedent at 4+ files is heavy", () => {
+test("assessed size: a small precedented change stays light whatever the text said; no precedent at 4+ files is heavy; a bug follows the same rule", () => {
   const wf = new Workflow();
-  fakeTriage("d_00005a11", doc(3, "yes"));
-  const bigText = { ...light, files_affected: 20, has_precedent: false };
-  assert.equal(wf.createTask({ project_root: "/r", title: "big-sounding", source: "adhoc", flags: bigText, triage_dispatch_id: "d_00005a11" }).stage, "implementation");
-  fakeTriage("d_00000a04", doc(4, "no"));
-  assert.equal(wf.createTask({ project_root: "/r", title: "novel", source: "adhoc", flags: light, triage_dispatch_id: "d_00000a04" }).stage, "requirement");
-  fakeTriage("d_00000a03", doc(3, "no"));
-  assert.equal(wf.createTask({ project_root: "/r", title: "novel small", source: "adhoc", flags: light, triage_dispatch_id: "d_00000a03" }).stage, "implementation");
+  assert.equal(sized(wf, 3, true, { ...light, files_affected: 20, has_precedent: false }).stage, "implementation");
+  assert.equal(sized(wf, 4, false).stage, "requirement");
+  assert.equal(sized(wf, 3, false).stage, "implementation");
+  assert.equal(sized(wf, 11, false, light, { kind: "bug" }).stage, "requirement");
 });
 
 test("text guesses never trigger the size rules, and the thresholds come from policy", () => {
   const wf = new Workflow();
   assert.equal(wf.createTask({ project_root: "/r", title: "g", source: "adhoc", flags: { ...light, files_affected: 50, has_precedent: false } }).stage, "implementation");
   updatePolicy({ triage: { heavy_files_affected: 3 } });
-  try {
-    fakeTriage("d_00000b0b", doc(3, "yes"));
-    assert.equal(wf.createTask({ project_root: "/r", title: "p", source: "adhoc", flags: light, triage_dispatch_id: "d_00000b0b" }).stage, "requirement");
-  } finally { updatePolicy({ triage: { heavy_files_affected: 8 } }); }
+  try { assert.equal(sized(wf, 3, true).stage, "requirement"); }
+  finally { updatePolicy({ triage: { heavy_files_affected: 8 } }); }
 });
 
-test("triage dispatch: an unusable dispatch is refused with a way forward", () => {
+test("an assessment with no measured size leaves the route as triage chose it", () => {
   const wf = new Workflow();
-  const make = (id: string) => wf.createTask({ project_root: "/r", title: "u", source: "adhoc", flags: light, triage_dispatch_id: id });
-  assert.throws(() => make("d_deadbeef"), /unknown triage dispatch/);
-  fakeTriage("d_00000e01", doc(1, "yes"), { status: "in-flight" });
-  assert.throws(() => make("d_00000e01"), /in-flight.*without triage_dispatch_id/);
-  fakeTriage("d_00000e02", "I looked around and it seems fine.");
-  assert.throws(() => make("d_00000e02"), /no readable "files_affected/);
-  fakeTriage("d_00000e03", doc(1, "yes"), { kind: "coding" });
-  assert.throws(() => make("d_00000e03"), /not a triage analysis/);
-  fakeTriage("d_00000e04", doc(1, "yes"), { project_root: "/elsewhere" });
-  assert.throws(() => make("d_00000e04"), /not \/r/);
+  const t = wf.createTask({ project_root: "/r", title: "u", source: "adhoc", flags: light });
+  assert.equal(wf.routeTask(t.task_id, { status: "failed", assessment: null }), null);
+  assert.equal(wf.getTask(t.task_id).stage, "implementation");
 });
 
 {

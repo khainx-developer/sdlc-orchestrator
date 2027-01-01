@@ -36,7 +36,7 @@ export async function startCodingSession(a: CodingSessionArgs) {
     return {
       workDir: workDir === a.project_root ? undefined : workDir, kind: "coding", mcpSession: "coding", overrideBudget: a.override_budget, task_id: a.task_id, platformId: mem.platform, modelSource: mem.source, branch: a.branch, targetFiles: a.target_files, frozenFiles, scopeCheck: a.scope_check,
       requestMetadata: a.request_metadata,
-      req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: codingPrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, targetFiles: a.target_files, frozenFiles, learnings: ctx.learnings, knowledge: ctx.knowledge, mcp: ctx.mcp }) },
+      req: { projectRoot: a.project_root, extraReadRoots: ctx.readRoots, model: mem.model, prompt: codingPrompt({ instructions: a.instructions, projectRoot: workDir, branch: a.branch, readRoots: roots, targetFiles: a.target_files, frozenFiles, decisions: ctx.decisions, learnings: ctx.learnings, knowledge: ctx.knowledge, mcp: ctx.mcp }) },
     };
   };
   const m = await factoryClient.submitSession({ ...build(plan[0]), alternates: plan.slice(1).map((mem) => () => build(mem)) });

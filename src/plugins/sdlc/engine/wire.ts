@@ -54,9 +54,11 @@ function workflowPort(wf: Workflow): WorkflowPort {
       const t = wf.shape(wf.row(task_id));
       const req = wf.requirementGate(task_id);
       const levels = wf.testLevelsGate(task_id);
+      const decisions = wf.decisions.gate(task_id, t.stage);
       return {
         requirement: { state: req.state, problems: req.problems },
         test_levels: { state: levels.state, problems: levels.problems },
+        decisions: { state: decisions.state, problems: decisions.problems },
         approval: { required: !!wf.gates.requiredGate(t, t.stage, wf.policy()), approved: wf.gates.isApproved(task_id, t.stage) },
       };
     },
@@ -76,6 +78,10 @@ function workflowPort(wf: Workflow): WorkflowPort {
       const r = wf.handleReviewResult(task_id, review_dispatch_id);
       return { action: r.action, message: r.message };
     },
+    lessonsDue: (task_id) => wf.lessons.due(task_id),
+    lessonEvidence: (task_id) => wf.lessons.evidence(task_id),
+    markLessonRun: (task_id, dispatch_id) => { wf.lessons.markRun(task_id, dispatch_id); },
+    parkLessons: (task_id, dispatch_id, document) => wf.lessons.park(task_id, dispatch_id, document),
     bug(task_id) {
       const b = wf.bugs.view(task_id);
       return b ? { reproduction: b.reproduction, repro_dispatch_id: b.repro_dispatch_id, hotfix: b.hotfix } : null;
@@ -147,7 +153,7 @@ function dispatchPortFor(wf: Workflow): DispatchPort {
   async startReview(a) {
     const r = await startReview({ task_id: a.task_id, project_root: a.project_root, branch: a.branch, base_branch: a.base_branch ?? undefined, context: a.context, tier: a.tier, plan_files: a.plan_files });
     if (r.status === "precheck_failed") return { started: false, report: `${(r as { report: string }).report}\n${(r as { next: string }).next}` };
-    return { started: true, dispatch_id: (r as { dispatch_id: string }).dispatch_id, platform: (r as { platform: string }).platform, report: "" };
+    return { started: true, dispatch_id: (r as { dispatch_id: string }).dispatch_id, platform: (r as { platform: string }).platform, report: (r as { independence: string }).independence };
   },
   async startAuthoring(a) {
     const r = await startTestAuthoringSession({
@@ -224,5 +230,12 @@ export async function assessTask(wf: Workflow | null, task_id: string) {
   const t = wf?.getTask(task_id);
   if (!t) throw new WorkflowError(`unknown task '${task_id}'`);
   const r = await ensureAssessment({ task_id: t.task_id, project_root: t.project_root, title: t.title, description: t.description });
-  return { task_id: t.task_id, status: r.status, assessment_id: r.assessment_id, assessment: r.assessment, dispatch_id: r.dispatch_id, next: r.status === "pending" ? "call assess_task again until the status changes" : r.status === "none" ? "this task was created before assessments were required; nothing to do" : "sessions may start for this task" };
+  const undecided = r.rewrite.status === "pending";
+  if (r.status !== "pending" && r.status !== "none" && !undecided) wf!.routeTask(task_id, { status: r.status, assessment: r.assessment });
+  const now = wf!.getTask(task_id);
+  const next = r.status === "pending" ? "call assess_task again until the status changes"
+    : r.status === "none" ? "this task was created before assessments were required; nothing to do"
+    : undecided ? "the user must approve or reject the rewritten request first (get_request_rewrite, decide_request_rewrite); then call assess_task again"
+    : `sessions may start for this task, at its stage '${now.stage}'`;
+  return { task_id: t.task_id, status: r.status, assessment_id: r.assessment_id, assessment: r.assessment, dispatch_id: r.dispatch_id, route: now.route, stage: now.stage, next };
 }

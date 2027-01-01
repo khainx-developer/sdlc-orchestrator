@@ -14,6 +14,9 @@ import { WorkflowError } from "../../../shared/errors.js";
 import { recordHumanDecision } from "../stores/review-outcomes.js";
 import { Autonomy } from "./autonomy.js";
 import { Candidates } from "./candidates.js";
+import { Decisions } from "./decisions.js";
+import { Lessons } from "./lessons.js";
+import { DECISIONS_DIR } from "../stores/decisions.js";
 import { PrFeedback } from "./pr-feedback.js";
 import { Bugs, type TaskKind } from "./bug.js";
 import { Gates, isHeavy, isRisky } from "./gates.js";
@@ -32,6 +35,7 @@ import { type ComputedTriage, type TriageRules } from "./triage.js";
 import type { Answer } from "./questions.js";
 import { acceptSuggestedAnswers } from "./default-answers.js";
 import { attempt } from "../../../shared/attempt.js";
+import { now, fromJson as p } from "../../../shared/values.js";
 
 export interface Flags {
   files_affected: number;
@@ -42,8 +46,6 @@ export interface Flags {
   computed?: ComputedTriage;
   estimated?: { files_affected: number; has_precedent: boolean };
 }
-const now = () => new Date().toISOString();
-const p = (s: any) => (s ? JSON.parse(s) : null);
 
 export { WorkflowError };
 
@@ -55,6 +57,8 @@ export class Workflow {
   db: DatabaseSync;
   readonly autonomy: Autonomy;
   readonly candidates: Candidates;
+  readonly decisions = new Decisions(this);
+  readonly lessons = new Lessons(this);
   readonly prFeedback: PrFeedback;
   readonly bugs: Bugs;
   readonly gates: Gates;
@@ -71,30 +75,11 @@ export class Workflow {
   private file: string;
   constructor(file = join(dataDir(), "workflow.db"), opts: { readOnly?: boolean } = {}) {
     this.file = file;
-    if (opts.readOnly) {
-      this.db = new DatabaseSync(file, { readOnly: true });
-      this.db.exec("PRAGMA busy_timeout=3000; PRAGMA query_only=ON;");
-      this.autonomy = new Autonomy(this);
-      this.candidates = new Candidates(this, false);
-      this.prFeedback = new PrFeedback(this);
-      this.bugs = new Bugs(this);
-      this.gates = new Gates(this);
-      this.dbSchema = new DbSchema(this);
-      this.deploys = new Deploys(this);
-      this.views = new Views(this);
-      this.approvals = new Approvals(this);
-      this.cycles = new Cycles(this);
-      this.artifacts = new Artifacts(this);
-      this.routing = new Routing(this);
-      this.tasks = new Tasks(this);
-      this.specWrong = new SpecWrong(this);
-      this.changes = new Changes(this);
-      return;
-    }
-    this.db = new DatabaseSync(file);
-    prepareDatabase(this.db);
+    this.db = opts.readOnly ? new DatabaseSync(file, { readOnly: true }) : new DatabaseSync(file);
+    if (opts.readOnly) this.db.exec("PRAGMA busy_timeout=3000; PRAGMA query_only=ON;");
+    else prepareDatabase(this.db);
     this.autonomy = new Autonomy(this);
-    this.candidates = new Candidates(this);
+    this.candidates = new Candidates(this, !opts.readOnly);
     this.prFeedback = new PrFeedback(this);
     this.bugs = new Bugs(this);
     this.gates = new Gates(this);
@@ -108,7 +93,7 @@ export class Workflow {
     this.tasks = new Tasks(this);
     this.specWrong = new SpecWrong(this);
     this.changes = new Changes(this);
-    normaliseRoots(this.db);
+    if (!opts.readOnly) normaliseRoots(this.db);
   }
 
   policy(): Policy {
@@ -172,11 +157,7 @@ export class Workflow {
 
   decideRewrite(task_id: string, a: { decision: "approved" | "rejected"; by: string; edited?: unknown }) { return this.routing.decideRewrite(task_id, a); }
 
-
   routeTask(task_id: string, a: { status: AssessmentState; assessment?: Assessment | null }) { return this.routing.routeTask(task_id, a); }
-
-
-
 
   setBase(task_id: string, base_branch: string) { return this.tasks.setBase(task_id, base_branch); }
 
@@ -230,11 +211,12 @@ export class Workflow {
   handleCiResult(task_id: string, a: { pr_number: number; head_sha?: string; checks: CiCheckInput[] }) { return this.cycles.handleCiResult(task_id, a); }
 
   waiveCiGate(task_id: string, reason: string) { return this.cycles.waiveCiGate(task_id, reason); }
-  waiveGate(task_id: string, gate: "requirement" | "test_levels" | "ci", reason: string) {
+  waiveGate(task_id: string, gate: "requirement" | "test_levels" | "ci" | "decisions", reason: string) {
     if (gate === "requirement") return this.waiveRequirementGate(task_id, reason);
     if (gate === "test_levels") return this.waiveTestLevelsGate(task_id, reason);
     if (gate === "ci") return this.waiveCiGate(task_id, reason);
-    throw new WorkflowError(`unknown gate '${gate}': use requirement, test_levels or ci`);
+    if (gate === "decisions") return this.decisions.waive(task_id, reason);
+    throw new WorkflowError(`unknown gate '${gate}': use requirement, test_levels, decisions or ci`);
   }
 
   ciHistory(task_id: string) { return this.cycles.ciHistory(task_id); }
@@ -260,7 +242,6 @@ export class Workflow {
   openQuestions(task_id: string, stage?: string) { return this.artifacts.openQuestions(task_id, stage); }
 
   answerQuestions(task_id: string, stage: string, answers: Answer[], accept_suggested: string[] = [], source = "mcp-answers", seen_version?: number) { return this.artifacts.answerQuestions(task_id, stage, answers, accept_suggested, source, seen_version); }
-
 
   recordChange(task_id: string, request: string, affects?: string) { return this.changes.record(task_id, request, affects); }
 
@@ -325,11 +306,11 @@ export class Workflow {
     if (existsSync(target)) return target;
     this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     copyFileSync(this.file, target);
-    for (const name of ["learnings", ARTIFACTS_DIR]) {
-      const src = join(name === "learnings" ? teamDir() : dataDir(), name);
+    for (const name of ["learnings", DECISIONS_DIR, ARTIFACTS_DIR]) {
+      const src = join(name === ARTIFACTS_DIR ? dataDir() : teamDir(), name);
       if (existsSync(src)) cpSync(src, join(dir, `${name}-${day}`), { recursive: true });
     }
-    for (const prefix of ["workflow-", "learnings-", `${ARTIFACTS_DIR}-`]) {
+    for (const prefix of ["workflow-", "learnings-", `${DECISIONS_DIR}-`, `${ARTIFACTS_DIR}-`]) {
       const files = readdirSync(dir).filter((f) => f.startsWith(prefix)).sort();
       for (const f of files.slice(0, Math.max(0, files.length - retain))) {
         attempt(() => rmSync(join(dir, f), { recursive: true, force: true }));

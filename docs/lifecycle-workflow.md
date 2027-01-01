@@ -1,6 +1,6 @@
 # The full lifecycle, step by step
 
-The target workflow: from a document to a running, watched release, and from a bug back to a fix. This page says **what happens at each step, who does it, what the server enforces, and whether it is built**. The reasons and decisions are in [lifecycle-design.md](lifecycle-design.md). The order of work is in the GitHub issues.
+The target workflow: from a document to a running, watched release, and from a bug back to a fix. This page says **what happens at each step, who does it, what the server enforces, and whether it is built**. The reasons and decisions are in [lifecycle-design.md](archive/lifecycle-design.md). The order of work is in the GitHub issues.
 
 Every part that touches a shared system (Confluence, Jira, CI, deploy) is an option per repo, off by default ([configuration.md](configuration.md#lifecycle-options)). A repo with nothing on runs the coding workflow ([workflow.md](workflow.md)) unchanged.
 
@@ -95,7 +95,7 @@ This is where AI controls the requirement. It never decides; it analyzes, propos
 | 4.7 Verify | After staging: smoke checks read from CI or a command; a failure blocks promotion | Result recorded; gate in code | `deploy` | Built (option `deploy`) |
 | 4.8 Production | A **human gate** recorded by the server. Rollback is offered as a proposal, never automatic | Gate in code; autonomous mode never deploys | `deploy` | Built (option `deploy`) |
 
-What 4.2 means in practice. The agent is told how (system prompt), but the rule is in `Workflow.handleCiResult` and in the review-to-done check, so a prompt that forgets cannot skip it. The server does not call GitHub itself (the same "approve, then write" split as Atlassian, [lifecycle-design.md](lifecycle-design.md#how-writes-reach-jira-and-confluence)); it decides from what the agent reports, and a task cannot be marked done on a bare claim. The one escape is `waive_gate` (gate `ci`): your say-so, a reason, logged, and refused in an autonomous run.
+What 4.2 means in practice. The agent is told how (system prompt), but the rule is in `Workflow.handleCiResult` and in the review-to-done check, so a prompt that forgets cannot skip it. The server does not call GitHub itself (the same "approve, then write" split as Atlassian, [lifecycle-design.md](archive/lifecycle-design.md#how-writes-reach-jira-and-confluence)); it decides from what the agent reports, and a task cannot be marked done on a bare claim. The one escape is `waive_gate` (gate `ci`): your say-so, a reason, logged, and refused in an autonomous run.
 
 ## Phase 5. Run and learn: bugs, incidents, docs
 
@@ -106,7 +106,7 @@ What 4.2 means in practice. The agent is told how (system prompt), but the rule 
 | 5.3 Minimal fix | A coding session fixes the cause only. Scope check is `fail` for a bug: touching files outside the plan is refused | Scope check, frozen test | none | **Built** |
 | 5.4 Regression check | The new test and the whole suite pass; CI gate as usual | As in phases 3 and 4 | none | **Built** (the frozen test is part of the suite; CI gate as usual) |
 | 5.5 Hotfix path | A production bug may skip requirement and design (light path) but never the reproduction test, the AI review, the CI gate or the production gate | Policy path, no skipping of the four | `deploy` | Partly built: light start, reproduction, AI review and CI gate are enforced; the production gate is built with the option `deploy` |
-| 5.6 Root cause note | The task ends with a short root cause and what would have caught it earlier, parked as a candidate (a learning, a test, an ADR) | Candidates need approval | none | **Built** (`record_root_cause`) |
+| 5.6 Root cause note | The task ends with a short root cause and what would have caught it earlier, which lesson mining turns into a proposed decision (parked as a learning candidate when mining is off or has already run) | Candidates need approval | none | **Built** (`record_root_cause`) |
 | 5.7 Doc update proposal | A change that affects a documented decision parks a diff or a draft ADR locally. A human approves; push sends it with a version check | Push refused if the page changed since the pull | `confluence_push` | Not built (backlog 8) |
 | 5.8 Learn | Recurring problems become rules through `edge-case-review` | Approval | none | **Built** |
 | 5.9 Measure | Cycle time per stage, retries, CI first-pass rate, review overrule rate, cost per task | Read only | none | Partly built (cost, usage, review stats; no cycle time or CI rate) (backlog 10) |

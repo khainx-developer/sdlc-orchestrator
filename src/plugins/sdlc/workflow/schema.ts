@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS memory_candidates (
   project_root TEXT NOT NULL,
   task_id TEXT, -- no foreign key: a candidate outlives the task it came from
   action TEXT NOT NULL DEFAULT 'add', -- add | remove | migrate
-  target TEXT NOT NULL CHECK (target IN ('repo_instruction','knowledge','learning')), -- where it is added or moved to; for remove, the layer it is removed from
+  target TEXT NOT NULL CHECK (target IN ('repo_instruction','knowledge','learning','decision')), -- where it is added or moved to; for remove, the layer it is removed from
   source_layer TEXT, source_ref TEXT, -- remove and migrate: where the content lives now
   note TEXT NOT NULL, evidence TEXT,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','applied','dismissed')),
@@ -114,6 +114,12 @@ CREATE TABLE IF NOT EXISTS gate_waivers (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   task_id TEXT NOT NULL REFERENCES tasks(task_id),
   gate TEXT NOT NULL, version INTEGER NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL
+);
+-- one row per lesson-mining session started (or refused, dispatch_id null) for a task; a newer correction makes another one due (lessons.ts)
+CREATE TABLE IF NOT EXISTS lesson_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id TEXT NOT NULL REFERENCES tasks(task_id),
+  dispatch_id TEXT, created_at TEXT NOT NULL
 );
 -- database structure the agent reported (db-schema.ts): a proposed knowledge page, written to the knowledge store only when the human approves
 CREATE TABLE IF NOT EXISTS db_schema_proposals (

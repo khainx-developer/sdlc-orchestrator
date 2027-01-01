@@ -568,6 +568,27 @@ test("start_review is refused as a blocked step when the branch has no changes t
   assert.equal(dispatchCount(t.task_id), 0);
 });
 
+test("a review started by the engine gets the change log and says whether the reviewer is independent; a later change is coded after sending the task back", async () => {
+  writeCfg("none");
+  const t = atReview();
+  const g = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: t.project_root, encoding: "utf8" });
+  const base = g("branch", "--show-current").trim();
+  g("checkout", "-q", "-b", wf.getTask(t.task_id).branch!);
+  writeFileSync(join(t.project_root, "feature.txt"), "x\n");
+  g("add", "."); g("commit", "-q", "-m", "feature"); g("checkout", "-q", base);
+  wf.recordChange(t.task_id, "rename the retry flag to attempts");
+  const r = await engine.step(t.task_id, { start_review: true });
+  assert.equal(r.outcome, "dispatched", r.detail);
+  assert.match(r.detail, /independence cannot be checked|NOT independent/);
+  await finish(r.dispatch_id!);
+  assert.match(readFileSync(join(dir, "dispatches", r.dispatch_id!, "prompt.md"), "utf8"), /=== CHANGE LOG ===[\s\S]*rename the retry flag to attempts/);
+  assert.equal((await engine.step(t.task_id)).outcome, "reviewed");
+  wf.transition(t.task_id, "implementation", "the user chose a minor finding to fix");
+  const next = await engine.next(t.task_id);
+  assert.equal(next.kind, "dispatch");
+  assert.equal((next as { mode: string }).mode, "coding");
+});
+
 test("a review that asks for changes sends the task back and the findings reach the coding session", async () => {
   writeCfg("changes");
   const t = atReview();
@@ -723,6 +744,22 @@ test("tests first: the engine has the tests written, proves them red, then freez
   await finish(coding.dispatch_id!);
   assert.equal((await engine.step(t.task_id)).outcome, "coded");
   assert.equal((await engine.step(t.task_id)).stage_after, "test");
+});
+
+test("tests first: once the user accepted the offer and the tests are written, advance proves them red and freezes them, although the repo setting is off", async () => {
+  writeCfg("none");
+  const t = atImplementation(NEEDS_FEATURE);
+  const { startTestAuthoringSession } = await import("../plugins/sdlc/dispatch/test-authoring-session.js");
+  const written = await startTestAuthoringSession({ task_id: t.task_id, project_root: t.project_root, branch: wf.getTask(t.task_id).branch!, instructions: "write the tests" });
+  await finish(written.dispatch_id);
+  const red = await engine.step(t.task_id);
+  assert.equal(red.action.kind, "run_tests");
+  await finish(red.dispatch_id!);
+  assert.equal((await engine.step(t.task_id)).outcome, "tested");
+  const coding = await engine.step(t.task_id);
+  assert.equal(coding.outcome, "dispatched", coding.detail);
+  assert.deepEqual(getDispatch(coding.dispatch_id!).frozen_files, ["tests/a.test.js"]);
+  await finish(coding.dispatch_id!);
 });
 
 test("tests first: a session that writes no tests is retried, then the engine stops at the attempt limit", async () => {

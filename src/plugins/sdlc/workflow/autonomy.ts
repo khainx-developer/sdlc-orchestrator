@@ -2,14 +2,13 @@ import { randomUUID } from "node:crypto";
 import { normRoot } from "../../../shared/paths.js";
 import { dispatchesSince, readDispatchMeta, isRunning, type DispatchStatus } from "../stores/dispatch-store.js";
 import { WorkflowError } from "../../../shared/errors.js";
-import { parseOpenQuestions } from "./questions.js";
+import { parseOpenQuestions, suggestedAnswers } from "./questions.js";
 import type { AutonomyPolicy } from "./policy.js";
 import type { Workflow } from "./service.js";
 import { attempt } from "../../../shared/attempt.js";
+import { now } from "../../../shared/values.js";
 
 export const AUTONOMOUS_PREFIX = "autonomous:";
-
-const now = () => new Date().toISOString();
 
 export interface RunRow {
   run_id: string;
@@ -74,7 +73,6 @@ export class Autonomy {
       .prepare("INSERT INTO autonomy_log (run_id,task_id,kind,summary,detail,created_at) VALUES (?,?,?,?,?,?)")
       .run(run_id, task_id, kind, summary, detail === undefined ? null : JSON.stringify(detail), now());
   }
-
 
   getRun(run_id: string): RunRow {
     const r = this.db.prepare("SELECT * FROM autonomy_runs WHERE run_id=?").get(run_id) as RunRow | undefined;
@@ -148,7 +146,6 @@ export class Autonomy {
     return { run: r.run, live: r.live, budget: r.budget, open_tasks: r.open, ready_now: r.tasks, waiting_on_sessions: r.waiting };
   }
 
-
   park(task_id: string, reason: string, question?: string, suggested_answer?: string, kind: "park" | "ready" = "park") {
     const t = this.wf.getTask(task_id);
     if (!t.autonomous) throw new WorkflowError(`task ${task_id} is not part of an autonomous run, so there is nothing to park (ask the human instead)`);
@@ -170,7 +167,6 @@ export class Autonomy {
     this.log(t.run_id, task_id, "unpark", note?.trim() || "put back in the run by a human");
     return this.wf.getTask(task_id);
   }
-
 
   private requireLive(task_id: string): { t: TaskView; run: RunRow } {
     const t = this.wf.getTask(task_id);
@@ -210,8 +206,7 @@ export class Autonomy {
     }
     const doc = this.wf.getArtifact(task_id, stage);
     const qs = parseOpenQuestions(doc.content);
-    const withDefault = qs.filter((q) => q.suggested);
-    const without = qs.filter((q) => !q.suggested);
+    const { accepted: withDefault, unanswered: without } = suggestedAnswers(doc.content);
     const neverWhy = neverAutonomousReason(t, this.rules.never_autonomous, doc.content);
     if (qs.length && neverWhy) {
       this.park(task_id, `open questions in the ${stage} need a human: ${neverWhy}`, qs.map((q) => `${q.id}: ${q.question}${q.suggested ? ` (suggested: ${q.suggested})` : ""}`).join("\n"));
@@ -228,14 +223,13 @@ export class Autonomy {
     if (without.length) {
       this.park(
         task_id,
-        `${without.length} open question(s) in the ${stage} have no suggested answer`,
+        `${without.length} open question(s) in the ${stage} have no suggested answer, or ask to break a project decision`,
         without.map((q) => `${q.id}: ${q.question}`).join("\n")
       );
       return { parked: true, accepted: withDefault.map((q) => q.id), unanswered: without.map((q) => q.id) };
     }
     return { parked: false, accepted: withDefault.map((q) => q.id), unanswered: [] as string[] };
   }
-
 
   private lastMoveId(task_id: string): number {
     return ((this.db.prepare("SELECT MAX(id) AS n FROM transitions WHERE task_id=?").get(task_id) as any).n as number | null) ?? 0;
@@ -287,7 +281,6 @@ export class Autonomy {
     const log = this.db.prepare("SELECT id, task_id, kind, summary, created_at FROM autonomy_log WHERE run_id=? AND kind<>'tick' ORDER BY id DESC LIMIT ?").all(run_id, logLimit);
     return { ...rep, live: this.isLive(rep.run), log };
   }
-
 
   report(run_id: string) {
     const run = this.getRun(run_id);

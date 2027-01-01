@@ -218,7 +218,6 @@ test("skillTier follows the task tier and the stage offset, keeps a floored task
   assert.equal(skillTier("something-else", medium), "medium");
   assert.equal(skillTier("requirement-analysis", { tier: "large", reasons: ["breaking"], floored: true }), "large");
   assert.equal(skillTier("assessment-analysis", { tier: "large", reasons: ["breaking"], floored: true }), "small");
-  assert.equal(skillTier("triage-analysis", null), "small");
   assert.equal(skillTier("module-analysis", null), "medium");
   assert.equal(skillTier("requirement-analysis", null), "large");
 });
@@ -243,7 +242,6 @@ test("a stage session started by hand for a floored task stays on large for ever
 test("a read-only scan with no task tier runs on a cheap group instead of the large one", async () => {
   const repo = newRepo(SMALL);
   const run = async (skill: string) => getDispatch((await startAnalysisSession({ task_id: "knowledge-scan", project_root: repo, skill, instructions: "x" })).dispatch_id).model;
-  assert.equal(await run("triage-analysis"), "m-small");
   assert.equal(await run("module-analysis"), "m-medium");
   assert.equal(await run("requirement-analysis"), "m-large");
 });

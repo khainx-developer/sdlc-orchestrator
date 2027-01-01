@@ -1,38 +1,36 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { dataDir, normRoot } from "../../../shared/paths.js";
+import { dataDir } from "../../../shared/paths.js";
 import { WorkflowError } from "../../../shared/errors.js";
+import { routingMode } from "../../../config/config.js";
 import { redactSecrets } from "../../../config/redact.js";
-import { readDispatchMeta } from "../stores/dispatch-store.js";
 import { appendAssessmentRecord, taskAssessment, type TaskRewrite } from "../stores/assessment-store.js";
 import { parseRequest, type Assessment, type AssessedRequest } from "../../../shared/assessment.js";
 import type { AssessmentState } from "../../../shared/tier.js";
-import { parseTriageAnalysis, type ComputedTriage } from "./triage.js";
+import { routeFor } from "./triage.js";
 import { chooseRoute, type RouteChoice } from "./router.js";
 import { policyVersion, type Policy, type RouteName } from "./policy.js";
 import { AUTONOMOUS_PREFIX } from "./autonomy.js";
 import type { Flags, Workflow } from "./service.js";
 import { attempt } from "../../../shared/attempt.js";
-
-const now = () => new Date().toISOString();
-const j = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
+import { now, toJson as j } from "../../../shared/values.js";
 
 export class Routing {
   constructor(private wf: Workflow) {}
 
   routeTask(task_id: string, a: { status: AssessmentState; assessment?: Assessment | null }): RouteChoice | null {
     const t = this.wf.shape(this.wf.row(task_id));
-    if (t.route_source !== "triage" || t.kind === "bug") return null;
-    const untouched = !this.wf.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=?").get(task_id)
-      && !this.wf.db.prepare("SELECT 1 FROM approvals WHERE task_id=?").get(task_id)
-      && !t.dispatch_id
-      && (this.wf.db.prepare("SELECT COUNT(*) AS n FROM transitions WHERE task_id=?").get(task_id) as { n: number }).n === 1;
-    if (!untouched) return null;
+    if (t.route_source !== "triage" || this.wf.bugs.view(task_id)?.hotfix || !this.untouched(task_id, t.dispatch_id)) return null;
     const pol = this.wf.policy();
-    const choice = chooseRoute({
-      kind: /^\s*Kind:\s*investigation\b/i.test(t.description ?? "") ? "investigation" : t.kind, status: a.status, assessment: a.assessment, flags: t.flags,
-      retried_after_test_failure: t.retry_count > 0, rewrite: taskAssessment(task_id).rewrite.status, routes: pol.routes, triage: pol.triage,
-    });
+    const flags = this.measure(task_id, t.flags, a.assessment);
+    const choice = routingMode(t.project_root) === "assessment" && t.kind !== "bug"
+      ? chooseRoute({
+          kind: /^\s*Kind:\s*investigation\b/i.test(t.description ?? "") ? "investigation" : t.kind, status: a.status, assessment: a.assessment, flags,
+          retried_after_test_failure: t.retry_count > 0, rewrite: taskAssessment(task_id).rewrite.status, routes: pol.routes, triage: pol.triage,
+        })
+      : this.routeBySize(t.route, flags, pol);
+    if (flags !== t.flags) this.logTriage(task_id, flags, routeFor(flags, pol.triage).heavy);
+    if (!choice) return null;
     const stage = this.startStage(pol, choice.route);
     const at = now();
     this.wf.db.prepare("UPDATE tasks SET route=?, route_reasons_json=?, route_source='assessment', stage=?, stage_entered_at=?, updated_at=? WHERE task_id=?").run(choice.route, j(choice.reasons), stage, at, at, task_id);
@@ -41,19 +39,28 @@ export class Routing {
     return choice;
   }
 
-  startStage(pol: Policy, route: RouteName): string {
-    return route === "full" ? pol.heavy_start_stage : pol.routes[route].stages[0] ?? pol.light_start_stage;
+  private untouched(task_id: string, dispatch_id: string | null): boolean {
+    return !dispatch_id
+      && !this.wf.db.prepare("SELECT 1 FROM stage_artifacts WHERE task_id=?").get(task_id)
+      && !this.wf.db.prepare("SELECT 1 FROM approvals WHERE task_id=?").get(task_id)
+      && (this.wf.db.prepare("SELECT COUNT(*) AS n FROM transitions WHERE task_id=?").get(task_id) as { n: number }).n === 1;
   }
 
-  computedTriage(dispatch_id: string, project_root: string): ComputedTriage {
-    let m;
-    try { m = readDispatchMeta(dispatch_id); } catch { throw new WorkflowError(`unknown triage dispatch '${dispatch_id}'`); }
-    if (m.kind !== "analysis") throw new WorkflowError(`dispatch ${dispatch_id} is a ${m.kind} dispatch, not a triage analysis`);
-    if (normRoot(m.project_root) !== normRoot(project_root)) throw new WorkflowError(`dispatch ${dispatch_id} analysed ${m.project_root}, not ${project_root}`);
-    if (m.status !== "completed") throw new WorkflowError(`triage dispatch ${dispatch_id} is ${m.status}${m.error ? `: ${m.error}` : ""}; create the task without triage_dispatch_id to use the text estimate`);
-    const parsed = parseTriageAnalysis(m.artifact ?? "");
-    if (!parsed) throw new WorkflowError(`triage dispatch ${dispatch_id} has no readable "files_affected: N" and "has_precedent: yes|no" lines; create the task without triage_dispatch_id to use the text estimate`);
-    return { ...parsed, dispatch_id };
+  private measure(task_id: string, flags: Flags, a?: Assessment | null): Flags {
+    if (flags.computed || a?.files_affected === undefined || a.has_precedent === undefined) return flags;
+    const size = { files_affected: a.files_affected, has_precedent: a.has_precedent };
+    const measured: Flags = { ...flags, ...size, computed: size, estimated: { files_affected: flags.files_affected, has_precedent: flags.has_precedent } };
+    this.wf.db.prepare("UPDATE tasks SET flags_json=? WHERE task_id=?").run(j(measured), task_id);
+    return measured;
+  }
+
+  private routeBySize(current: string | null, flags: Flags, pol: Policy): RouteChoice | null {
+    const r = routeFor(flags, pol.triage);
+    return r.heavy && current !== "full" ? { route: "full", tier: pol.routes.full.tier, reasons: r.reasons } : null;
+  }
+
+  startStage(pol: Policy, route: RouteName): string {
+    return route === "full" ? pol.heavy_start_stage : pol.routes[route].stages[0] ?? pol.light_start_stage;
   }
 
   logTriage(task_id: string, f: Flags, heavy: boolean) {

@@ -1,5 +1,7 @@
 # Document templates (proposal)
 
+> Archived on 2027-01-01 and no longer updated. See [README.md](README.md) for the page that replaced it.
+
 Status: **proposal, nothing built.** Templates for the documents the team keeps in Confluence and the orchestrator pulls, reads and drafts locally. Part of [lifecycle-design.md](lifecycle-design.md).
 
 Rules for every template:

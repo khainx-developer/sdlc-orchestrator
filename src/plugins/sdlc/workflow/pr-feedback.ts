@@ -4,8 +4,8 @@ import { requireFeature } from "./features.js";
 import { redactCi } from "./ci-gate.js";
 import { WorkflowError } from "../../../shared/errors.js";
 import type { Workflow } from "./service.js";
+import { now } from "../../../shared/values.js";
 
-const now = () => new Date().toISOString();
 const MAX_TEXT = 1500;
 const MAX_PER_REPORT = 50;
 const MAX_OPEN = 100;

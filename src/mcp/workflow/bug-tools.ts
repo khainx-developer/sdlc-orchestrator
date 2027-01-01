@@ -17,7 +17,7 @@ export function registerBugTools(server: McpServer): void {
   );
   server.tool(
     "record_root_cause",
-    "For a task of kind bug, once it is fixed: record the root cause in a sentence or two, and what would have caught it earlier (a test, a check, a rule). It is kept on the task and parked as a memory candidate for the human; nothing is written to learnings, knowledge or the repo until they approve.",
+    "For a task of kind bug, once the fix is coded and before the task reaches review: record the root cause in a sentence or two, and what would have caught it earlier (a test, a check, a rule). It is kept on the task. The lesson-mining session at review reads it and proposes a decision; when that session is off or has already run, the cause is parked as a learning candidate instead. Either way the human decides: nothing is written to learnings, knowledge or the repo until they approve.",
     { task_id: tid, cause: z.string(), would_have_caught_it: z.string().optional() },
     (a) => run(() => wf.bugs.recordRootCause(a.task_id, a)),
   );

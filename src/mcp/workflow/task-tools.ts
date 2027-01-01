@@ -5,13 +5,12 @@ import { wf, run, Flags, tid } from "./shared.js";
 export function registerTaskTools(server: McpServer): void {
   server.tool(
     "create_task",
-    "Register a task. Pass the triage flags (from the triage-task skill); the server picks the start stage from policy (heavy -> requirement, light -> implementation).",
+    "Register a task. Pass the triage flags (from the triage-task skill); the server picks the start stage from policy (heavy -> requirement, light -> implementation). The assessment that runs before the first session measures the size from the repo and may still move a light task to requirement.",
     {
       project_root: z.string(), title: z.string(), description: z.string().optional(),
       source: z.enum(["jira", "github", "adhoc"]).describe("where the task came from: jira (a Jira issue), github (a GitHub issue; see get_repo_settings ticket_source and the github-issue-intake skill) or adhoc (plain text)"), flags: Flags,
       linked_refs: z.record(z.string(), z.any()).optional(), parent_task_id: z.string().optional(),
       related_repos: z.array(z.string()).optional(), coordinated_release: z.boolean().optional(),
-      triage_dispatch_id: z.string().optional().describe("the completed triage-analysis dispatch (see triage-task): its repo-computed files_affected and has_precedent replace your text guesses in `flags`; both are logged. Omit it when no analysis ran"),
       kind: z.enum(["feature", "bug"]).optional().describe("bug = a known wrong behaviour: it is reproduced with a frozen failing test before any fix is dispatched (see record_bug_reproduction). Default feature"),
       hotfix: z.boolean().optional().describe("a production bug that cannot wait: starts at the light stage; needs ci_gate on; never skips the reproduction test, the AI review or the CI gate. Only with kind bug, and only when the human says it is a production bug"),
       base_branch: z.string().optional().describe("branch this story starts from and is reviewed against. Omit it to use what the repo has checked out now (the human's 'I am on dev, start story A'); the result's base_branch says what was chosen"),
@@ -39,7 +38,7 @@ export function registerTaskTools(server: McpServer): void {
   );
   server.tool(
     "handle_review_result",
-    "Call when an AI review dispatch (dispatch_review_task) of a task in 'review' has completed. If the verdict is changes-requested and the findings are not all graded minor (a finding with no grade counts as serious; a hotfix always counts), and fewer than policy.review_retry_limit automatic fixes were used, the task goes back to implementation and `coding_instructions` holds the findings: start dispatch_coding_task with them, run_tests, then review again. At the limit the task is parked (autonomous run) or flagged needs_attention, with the findings of every review in `review_history`: show them to the human. An approve verdict, a failed reviewer session or a review without a verdict changes nothing.",
+    "Call when an AI review dispatch (dispatch_review_task) of a task in 'review' has completed. If the verdict is changes-requested and the findings are not all graded minor (a finding with no grade counts as serious; a hotfix always counts), and fewer than policy.review_retry_limit automatic fixes were used, the task goes back to implementation: continue with advance_task, which hands the findings to the coding session (`coding_instructions` holds them for a dispatch by hand). At the limit the task is parked (autonomous run) or flagged needs_attention, with the findings of every review in `review_history`: show them to the human. An approve verdict, a failed reviewer session or a review without a verdict changes nothing.",
     { task_id: tid, review_dispatch_id: z.string() },
     (a) => run(() => wf.handleReviewResult(a.task_id, a.review_dispatch_id))
   );

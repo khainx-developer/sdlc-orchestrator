@@ -6,8 +6,7 @@ import { budgetStatus } from "../stores/budget.js";
 import { parseOpenQuestions } from "./questions.js";
 import type { Workflow } from "./service.js";
 import { attempt } from "../../../shared/attempt.js";
-
-const now = () => new Date().toISOString();
+import { now } from "../../../shared/values.js";
 
 export class Views {
   constructor(private wf: Workflow) {}

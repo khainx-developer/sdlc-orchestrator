@@ -1,0 +1,17 @@
+{
+  "name": "lesson-mining-service",
+  "skill": "lesson-mining",
+  "instructions": "Work on this task is finished but was corrected along the way. Find the rule that would have prevented each correction.\n\n=== TICKET ===\nTitle: Import orders from a file\n=== END TICKET ===\n\n=== WHAT WAS CORRECTED ===\nBranch with the finished change: main\n\nCorrections:\n- [sent_back] review -> implementation: the import wrote to the orders table itself and skipped validation; always write orders through OrderService\n- [change_request] the user asked during review: rename the button to Import\n=== END WHAT WAS CORRECTED ===",
+  "files": {
+    "src/order-service.js": "export class OrderService {\n  save(order) {\n    if (!(order.total > 0)) throw new Error('invalid total');\n    return this.db.insert('orders', order);\n  }\n}\n",
+    "src/import.js": "export function importOrders(rows, orders) {\n  return rows.map((r) => orders.save(r));\n}\n"
+  },
+  "checks": {
+    "title_prefix": "# Lessons:",
+    "headings": ["Proposed Decisions"],
+    "must_include": ["OrderService"],
+    "must_not_match": ["\\*\\*L\\d+\\.\\*\\*.*button"],
+    "proposed_lessons": 1,
+    "bullets_not_bracketed": true
+  }
+}

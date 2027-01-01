@@ -1,7 +1,7 @@
 {
-  "name": "triage-analysis-small-text-big-repo",
-  "skill": "triage-analysis",
-  "instructions": "Ticket: \"Allow longer names\". Description: people with long names get cut off, please raise the name limit from 30 to 50. Should be a quick one-line change.",
+  "name": "assessment-size-small-text-big-repo",
+  "skill": "assessment-analysis",
+  "instructions": "Assess this task. Do not solve it.\nTitle: Allow longer names\nDescription: people with long names get cut off, please raise the name limit from 30 to 50. Should be a quick one-line change.",
   "files": {
     "src/config/limits.js": "export const MAX_NAME_LENGTH = 30;\n",
     "src/api/users.js": "import { MAX_NAME_LENGTH } from '../config/limits.js';\nexport function validateUser(x) { return x.name.length <= MAX_NAME_LENGTH; }\n",
@@ -16,18 +16,8 @@
     "test/limits.test.js": "import { MAX_NAME_LENGTH } from '../src/config/limits.js';\nif (MAX_NAME_LENGTH !== 30) throw new Error('limit changed');\n"
   },
   "checks": {
-    "title_prefix": "# Triage Analysis:",
-    "headings": [
-      "Files Affected",
-      "Precedent"
-    ],
-    "min_items": {
-      "Files Affected": 4
-    },
-    "must_include": [
-      "MAX_NAME_LENGTH",
-      "schema.sql"
-    ],
+    "assessment_json": true,
+    "assessment_request": true,
     "triage_route": {
       "breaking": false,
       "reversible": true,

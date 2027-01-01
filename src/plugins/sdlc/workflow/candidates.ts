@@ -1,12 +1,15 @@
 import { normRoot } from "../../../shared/paths.js";
 import { redactSecrets } from "../../../config/redact.js";
 import { redactSettings } from "../../../config/config.js";
+import { activeDecisions } from "../stores/decisions.js";
 import { listNotes } from "../stores/learnings.js";
 import { WorkflowError } from "../../../shared/errors.js";
 import { DUPLICATE, RANK, SIMILAR, bestMatch, repoStatements, sim, wordSet, type Layer } from "./overlaps.js";
 import type { Workflow } from "./service.js";
+import { now, squash } from "../../../shared/values.js";
 
-export const CANDIDATE_TARGETS = ["repo_instruction", "knowledge", "learning"] as const satisfies readonly Layer[];
+export const CANDIDATE_LAYERS = ["repo_instruction", "knowledge", "learning"] as const satisfies readonly Layer[];
+export const CANDIDATE_TARGETS = [...CANDIDATE_LAYERS, "decision"] as const;
 export type CandidateTarget = (typeof CANDIDATE_TARGETS)[number];
 export const CANDIDATE_ACTIONS = ["add", "remove", "migrate"] as const;
 export type CandidateAction = (typeof CANDIDATE_ACTIONS)[number];
@@ -16,15 +19,13 @@ export const MAX_PENDING = 30;
 const MAX_NOTE = 600;
 const MAX_EVIDENCE = 400;
 
-const now = () => new Date().toISOString();
-
 export interface CandidateRow {
   id: number;
   project_root: string;
   task_id: string | null;
   action: CandidateAction;
   target: CandidateTarget;
-  source_layer: CandidateTarget | null;
+  source_layer: Layer | null;
   source_ref: string | null;
   note: string;
   evidence: string | null;
@@ -34,18 +35,18 @@ export interface CandidateRow {
   resolved_at: string | null;
 }
 
-const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 const noteText = (line: string) => line.replace(/^- \[[^\]]*\]\s*/, "");
 
-const REMOVE_SOURCE: Record<CandidateTarget, string> = {
+const REMOVE_SOURCE: Record<Layer, string> = {
   learning: "read_learnings again (positions shift), find the note, then remove_learning(index)",
   knowledge: "read_knowledge_document, show the page without that statement, and after approval write_knowledge_document with overwrite=true",
   repo_instruction: "none: show the exact lines to delete and let the human edit the repo",
 };
 
 function applyWith(r: Pick<CandidateRow, "action" | "target" | "source_layer">): string {
-  if (r.action === "remove") return `remove from ${r.target}: ${REMOVE_SOURCE[r.target]}`;
+  if (r.action === "remove") return `remove from ${r.target}: ${REMOVE_SOURCE[r.target as Layer]}`;
   const write: Record<CandidateTarget, string> = {
+    decision: "record_decision with this candidate_id (it saves the rule and closes the candidate; pass rule or why to use the human's edited wording)",
     learning: "write_learning (omit project_root when it holds for every repo; use the workspace root when it holds for every child repo)",
     knowledge: "write_knowledge_document on the dispatch server (draft in chat and get approval first; see the project-knowledge playbook)",
     repo_instruction: "none: print the text and where it belongs, and let the human commit it to the repo's own instruction files",
@@ -70,19 +71,20 @@ export class Candidates {
     if (!(CANDIDATE_ACTIONS as readonly string[]).includes(action)) throw new WorkflowError(`action must be one of ${CANDIDATE_ACTIONS.join(", ")}`);
     if (!(CANDIDATE_TARGETS as readonly string[]).includes(input.target)) throw new WorkflowError(`target must be one of ${CANDIDATE_TARGETS.join(", ")}`);
     const target = input.target as CandidateTarget;
-    let sourceLayer: CandidateTarget | null = null;
+    if (target === "decision" && action !== "add") throw new WorkflowError("a decision is only proposed with action add; to end one, the user retires it (retire_decision)");
+    let sourceLayer: Layer | null = null;
     const sourceRef = input.source_ref ? squash(input.source_ref).slice(0, 300) : null;
     if (action === "add") {
       if (input.source_layer || sourceRef) throw new WorkflowError("source_layer and source_ref are only for remove and migrate");
     } else {
       if (!sourceRef) throw new WorkflowError(`${action} needs source_ref: the learning note's text, or the page or file path with a line (knowledge/orders.md:12, CLAUDE.md:30)`);
       if (action === "remove") {
-        sourceLayer = target;
+        sourceLayer = target as Layer;
         if (input.source_layer && input.source_layer !== target) throw new WorkflowError("for remove, target is the layer the item lives in; omit source_layer");
       } else {
-        if (!(CANDIDATE_TARGETS as readonly string[]).includes(input.source_layer ?? "")) throw new WorkflowError(`migrate needs source_layer (${CANDIDATE_TARGETS.join(", ")}): where the content lives now`);
-        sourceLayer = input.source_layer as CandidateTarget;
-        if (RANK[target] <= RANK[sourceLayer]) throw new WorkflowError(`migrate moves content to a stronger layer (learning -> knowledge -> repo_instruction); ${sourceLayer} -> ${target} is not`);
+        if (!(CANDIDATE_LAYERS as readonly string[]).includes(input.source_layer ?? "")) throw new WorkflowError(`migrate needs source_layer (${CANDIDATE_LAYERS.join(", ")}): where the content lives now`);
+        sourceLayer = input.source_layer as Layer;
+        if (RANK[target as Layer] <= RANK[sourceLayer]) throw new WorkflowError(`migrate moves content to a stronger layer (learning -> knowledge -> repo_instruction); ${sourceLayer} -> ${target} is not`);
       }
     }
     const root = normRoot(input.project_root);
@@ -106,7 +108,11 @@ export class Candidates {
         const have = [...listNotes(input.project_root), ...listNotes()].find((n) => noteText(n).toLowerCase() === note.toLowerCase());
         if (have) return { ok: true, duplicate: true, message: "this learning already exists; not recorded" };
       }
-      const inRepo = bestMatch(wordSet(note), repoStatements(input.project_root), DUPLICATE);
+      if (target === "decision") {
+        const have = activeDecisions(input.project_root).find((d) => d.rule.toLowerCase() === note.toLowerCase() || sim(wordSet(d.rule), wordSet(note)) >= DUPLICATE);
+        if (have) return { ok: true, duplicate: true, message: `decision ${have.id} already says this ("${have.rule.slice(0, 120)}"); not recorded` };
+      }
+      const inRepo = target === "decision" ? null : bestMatch(wordSet(note), repoStatements(input.project_root), DUPLICATE);
       if (inRepo && target !== "repo_instruction")
         return { ok: true, duplicate: true, message: `the repo's instructions already say this (${inRepo.statement.ref}: "${inRepo.statement.text.slice(0, 120)}"); not recorded. If the repo's wording is wrong, propose a change to that file instead.` };
       if (inRepo) return { ok: true, duplicate: true, message: `already in the repo's instructions at ${inRepo.statement.ref}; not recorded` };
@@ -152,17 +158,37 @@ export class Candidates {
     return (this.db.prepare("SELECT COUNT(*) AS n FROM memory_candidates WHERE project_root=? AND status='pending'").get(normRoot(project_root)) as any).n as number;
   }
 
-  resolve(id: number, action: "applied" | "dismissed", resolution?: string, skip_repo_check = false) {
+  private pendingRow(id: number): CandidateRow {
     const row = this.db.prepare("SELECT * FROM memory_candidates WHERE id=?").get(id) as unknown as CandidateRow | undefined;
     if (!row) throw new WorkflowError(`no memory candidate ${id}`);
     if (row.status !== "pending") throw new WorkflowError(`candidate ${id} is already ${row.status}`);
+    return row;
+  }
+
+  pendingDecision(id: number): CandidateRow {
+    const row = this.pendingRow(id);
+    if (row.target !== "decision") throw new WorkflowError(`candidate ${id} is for ${row.target}, not a decision; apply it with: ${applyWith(row)}`);
+    return row;
+  }
+
+  closeDecision(id: number, resolution: string) {
+    this.close(this.pendingDecision(id), "applied", resolution);
+  }
+
+  private close(row: CandidateRow, status: "applied" | "dismissed", resolution: string | null) {
+    this.db.prepare("UPDATE memory_candidates SET status=?, resolution=?, resolved_at=? WHERE id=?").run(status, resolution, now(), row.id);
+  }
+
+  resolve(id: number, action: "applied" | "dismissed", resolution?: string, skip_repo_check = false) {
+    const row = this.pendingRow(id);
+    if (action === "applied" && row.target === "decision") throw new WorkflowError(`candidate ${id} is a decision: call record_decision with candidate_id ${id}, which saves the rule and closes it`);
     if (action === "applied" && row.action === "migrate" && row.target === "repo_instruction" && !skip_repo_check) {
       const found = bestMatch(wordSet(row.note), repoStatements(row.project_root), SIMILAR);
       if (!found)
         throw new WorkflowError(`the repo's instruction files do not hold this text yet. Ask the human to add it (and save the file), then resolve again. If they committed it in different words, resolve with skip_repo_check=true.`);
     }
     const text = resolution ? redactSecrets(squash(resolution), redactSettings(row.project_root).redact_extra).text.slice(0, MAX_EVIDENCE) : null;
-    this.db.prepare("UPDATE memory_candidates SET status=?, resolution=?, resolved_at=? WHERE id=?").run(action, text, now(), id);
+    this.close(row, action, text);
     return { ok: true, id, status: action, remaining: this.pendingCount(row.project_root) };
   }
 }

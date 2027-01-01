@@ -1,4 +1,4 @@
-import { BUG_STAGE } from "./next-action.js";
+import { BUG_STAGE, LESSONS_STAGE } from "./next-action.js";
 import type { ArtifactInfo, DispatchPort, DispatchView, TaskInfo, WorkflowPort } from "./ports.js";
 
 import { MAX_WAIT_SECONDS, RUNNING, type Observation } from "./engine-types.js";
@@ -27,9 +27,19 @@ export class Settler {
       this.wf.setDispatch(info.task_id, v.dispatch_id, "failed");
       return { outcome: "dispatch_failed" as const, detail: `dispatch ${v.dispatch_id} completed without a document`, dispatch_id: v.dispatch_id, warnings };
     }
+    if (v.stage === LESSONS_STAGE) return this.settleLessons(info, v, warnings);
     const rec = this.wf.recordArtifact(info.task_id, v.stage!, v.artifact, v.input_refs, v.skill_version ?? undefined, v.platform);
     this.wf.setDispatch(info.task_id, v.dispatch_id, "completed");
     return { outcome: "recorded" as const, detail: `recorded the ${v.stage} document v${rec.version} from ${v.dispatch_id}`, dispatch_id: v.dispatch_id, artifact: { stage: v.stage!, version: rec.version, path: rec.path }, warnings };
+  }
+
+  settleLessons(info: TaskInfo, v: DispatchView, warnings: string[]) {
+    const r = this.wf.parkLessons(info.task_id, v.dispatch_id, v.artifact!);
+    this.wf.setDispatch(info.task_id, v.dispatch_id, "completed");
+    const found = r.parked.length
+      ? `${r.parked.length} decision(s) proposed for the user to approve, none in force yet: ${r.parked.map((p) => `candidate ${p.id}: ${p.rule}`).join("; ")}`
+      : "no new decision to propose";
+    return { outcome: "recorded" as const, detail: `lessons from this task: ${found}${r.skipped.length ? ` (skipped: ${r.skipped.join("; ")})` : ""}`, dispatch_id: v.dispatch_id, warnings };
   }
 
   settleWork(info: TaskInfo, v: DispatchView) {
@@ -60,7 +70,7 @@ export class Settler {
 
   foreign(info: TaskInfo, v: DispatchView): string | null {
     if (v.task_id !== info.task_id || v.kind !== "analysis") return `dispatch ${v.dispatch_id} is not an analysis dispatch of this task; check it, then fix the status with set_dispatch_status`;
-    if (v.stage !== info.stage && !(v.stage === BUG_STAGE && info.stage === "implementation")) return `dispatch ${v.dispatch_id} was not started by advance for stage '${info.stage}'; record it with record_stage_artifact or mark it with set_dispatch_status, then advance again`;
+    if (v.stage !== info.stage && !(v.stage === BUG_STAGE && info.stage === "implementation") && !(v.stage === LESSONS_STAGE && info.stage === "review")) return `dispatch ${v.dispatch_id} was not started by advance for stage '${info.stage}'; record it with record_stage_artifact or mark it with set_dispatch_status, then advance again`;
     return null;
   }
 

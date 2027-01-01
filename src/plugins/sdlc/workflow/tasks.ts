@@ -12,9 +12,7 @@ import type { TaskKind } from "./bug.js";
 import { droppedKeywords } from "./autonomy.js";
 import { ARTIFACTS_DIR, artifactRel, artifactAbs } from "./artifact-paths.js";
 import type { Flags, Workflow } from "./service.js";
-
-const now = () => new Date().toISOString();
-const j = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
+import { now, toJson as j } from "../../../shared/values.js";
 
 export const DEVELOPER = "developer";
 
@@ -36,7 +34,6 @@ export class Tasks {
     related_repos?: string[];
     coordinated_release?: boolean;
     base_branch?: string;
-    triage_dispatch_id?: string;
     kind?: TaskKind;
     hotfix?: boolean;
   }) {
@@ -61,11 +58,7 @@ export class Tasks {
         inherit = { run_id: parent.run_id };
       }
     }
-    let flags = a.flags;
-    if (a.triage_dispatch_id) {
-      const c = this.wf.routing.computedTriage(a.triage_dispatch_id, a.project_root);
-      flags = { ...a.flags, files_affected: c.files_affected, has_precedent: c.has_precedent, computed: c, estimated: { files_affected: a.flags.files_affected, has_precedent: a.flags.has_precedent } };
-    }
+    const flags = a.flags;
     const route = routeFor(flags, pol.triage);
     const heavy = route.heavy;
     const forced = routingMode(a.project_root) === "full" && !a.hotfix;
@@ -86,10 +79,9 @@ export class Tasks {
     this.wf.db.prepare("UPDATE tasks SET route=?, route_reasons_json=?, route_source=? WHERE task_id=?").run(routeName, j(routeReasons), forced ? "setting" : "triage", id);
     this.wf.db
       .prepare("INSERT INTO transitions (task_id,from_stage,to_stage,reason,policy_version,created_at) VALUES (?,?,?,?,?,?)")
-      .run(id, null, stage, `triage: ${heavy ? "heavy" : "light"} pipeline${heavy ? ` (${route.reasons.join(", ")})` : ""}${flags.computed ? `; repo analysis ${flags.computed.files_affected} files, precedent ${flags.computed.has_precedent ? "yes" : "no"}, text guess ${flags.estimated!.files_affected} files, precedent ${flags.estimated!.has_precedent ? "yes" : "no"}` : ""}`, policyVersion(pol), t);
+      .run(id, null, stage, `triage: ${heavy ? "heavy" : "light"} pipeline${heavy ? ` (${route.reasons.join(", ")})` : ""}`, policyVersion(pol), t);
     if (kind === "bug") this.wf.db.prepare("UPDATE tasks SET kind='bug', hotfix=? WHERE task_id=?").run(a.hotfix ? 1 : 0, id);
     if (inherit) this.wf.autonomy.enroll(id, inherit.run_id);
-    if (flags.computed) this.wf.routing.logTriage(id, flags, heavy);
     markAssessmentRequired(id);
     return this.getTask(id);
   }
@@ -218,7 +210,7 @@ export class Tasks {
     this.wf.db.exec("BEGIN");
     try {
       for (const id of [...ids].reverse()) {
-        for (const table of ["transitions", "stage_artifacts", "edge_cases", "change_requests", "approvals", "autonomy_log", "search_fts"])
+        for (const table of ["transitions", "stage_artifacts", "edge_cases", "change_requests", "approvals", "lesson_runs", "autonomy_log", "search_fts"])
           this.wf.db.prepare(`DELETE FROM ${table} WHERE task_id=?`).run(id);
         this.wf.db.prepare("DELETE FROM tasks WHERE task_id=?").run(id);
       }

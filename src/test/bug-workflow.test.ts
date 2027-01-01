@@ -144,10 +144,22 @@ test("a hotfix review that grades every finding minor is still sent back, becaus
   assert.equal(wf.getTask(id).stage, "implementation");
 });
 
-test("the root cause is kept on the task and parked as a candidate, redacted, never written to a learning", () => {
+test("a root cause recorded before lesson mining is left to that session, so the user is asked once", () => {
   config();
   const wf = new Workflow();
   const id = bugTask(wf);
+  const before = wf.candidates.list(ROOT).candidates.length;
+  const r: any = wf.bugs.recordRootCause(id, { cause: "The total used the net price, not the gross" });
+  assert.equal(r.candidate, null);
+  assert.equal(wf.candidates.list(ROOT).candidates.length, before);
+  assert.match(wf.lessons.evidence(id), /Root cause:\n- The total used the net price/);
+});
+
+test("once lesson mining has run, the root cause is parked as a candidate, redacted, never written to a learning", () => {
+  config();
+  const wf = new Workflow();
+  const id = bugTask(wf);
+  wf.lessons.markRun(id, null);
   assert.throws(() => wf.bugs.recordRootCause(id, { cause: "short" }), /sentence/);
   const secret = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
   const r: any = wf.bugs.recordRootCause(id, { cause: `The total used the net price, not the gross, with token ${secret}`, would_have_caught_it: "a test with a taxed item" });

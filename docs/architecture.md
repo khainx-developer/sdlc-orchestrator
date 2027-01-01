@@ -122,6 +122,7 @@ Other state on disk, all under `~/.ai-sdlc-orchestrator/` (override with `SDLC_D
 | `policy.json` | Stages, allowed transitions, approval gates, retry limits. Validated on every edit |
 | `config.json` | Which AI platform and model do the work, per-repo overrides, registered repos, timeouts, retention |
 | `learnings/` | Durable notes about the team's habits and ticketing quirks, injected into every dispatch |
+| `decisions/` | Binding rules per project, injected into every session and checked against every requirement, design and plan |
 | `dispatches/<id>/` | One folder per worker session: the prompt, raw output, `meta.json` (status, timings, results). New records use the `ExecutionRecord` shape from `src/ai-factory-core/execution/record.ts` with the workflow's own fields under `metadata`; old records still load. Old ones are pruned automatically |
 | `backups/` | Daily copy of the database, learnings and artifacts (newest 14 kept) |
 
@@ -195,8 +196,9 @@ These are enforced by the dispatch server, not requested from the AI:
 
 ## Memory
 
-Two kinds, kept separate on purpose (details in [learnings.md](learnings.md)):
+Three kinds, kept separate on purpose (details in [learnings.md](learnings.md)):
 
+- **Decisions:** binding rules about how work on the *project* is done. Injected into every session; the server refuses a requirement, design or plan that does not account for each one.
 - **Learnings:** short notes about the *team* (how requests are phrased, ticketing quirks). Read in full, injected into every dispatch.
 - **Precedent search:** full-text search over past stage documents and edge cases, so a new request can find "we decided this before".
 
@@ -241,6 +243,8 @@ Each decision has a record in [decisions/](decisions/README.md) that says why it
 | Ask only on a risky requirement or plan; take suggested answers on other tasks | [0023](decisions/0023-ask-only-on-risky-requirements-and-plans.md) | A taken suggestion is often wrong, or the keyword list lets a risky task through |
 | The human approves the requirement and the design by default; auto-approval is an explicit override | [0024](decisions/0024-approve-requirement-and-design-by-default.md) | Approving two documents on small tasks costs more than the mistakes it catches |
 | The user can give a project's workers their own MCP servers | [0025](decisions/0025-project-mcp-servers-reach-workers.md) | A server's write tools cause harm from a read-only session |
+| Project decisions are checked by the server on every requirement, design and plan, and proposed from corrections | [0026](decisions/0026-decisions-are-gated-and-learned-from-corrections.md) | Documents claim to follow a decision that the code then breaks |
+| The assessment measures the size of a task; there is no separate triage session | [0027](decisions/0027-the-assessment-measures-the-size.md) | The measured size is often far from the files the coding session changed |
 | A review whose findings are all minor does not send the task back (a hotfix still needs `approve`) | [0022](decisions/0022-minor-only-review-does-not-send-the-task-back.md) | Tasks come back with a defect that a minor-only review had listed, or reviewers rarely grade their findings |
 | The review and verify sessions run on the task's last recorded tier | [0016](decisions/0016-review-and-verify-follow-the-task-tier.md) | Reviews on the small tier miss findings the large tier finds |
 | Every request is assessed and rewritten (user approves) before any dispatch; a pure router picks a named route (full, light, direct, answer) | [0015](decisions/0015-assess-then-route-each-request.md) | Most direct or answer routes end in a retry, or users reject most rewrites |
@@ -255,7 +259,7 @@ Each decision has a record in [decisions/](decisions/README.md) that says why it
 **Still open**
 
 - **Cost or token budget per stage.** A per-task budget is checked between dispatches (`budget` in config.json: warn or block). A single running session still cannot be stopped by tokens, only by the timeout. Read the usage numbers from real use to see which stage runs long (likely design or plan, since they explore the repo) before choosing a limit.
-- **Triage accuracy.** A short `triage-analysis` session now measures `files_affected` and `has_precedent` on the repo, and the text guesses are kept beside them. Check `triage-log.jsonl` to see how far the text was off before changing the thresholds.
+- **Triage accuracy.** The assessment measures `files_affected` and `has_precedent` on the repo, and the text guesses are kept beside them. Check `triage-log.jsonl` to see how far the text was off before changing the thresholds.
 - **Two-way Jira sync.** Deferred on purpose.
 - **Poll interval and auto-approve timeout defaults.** Pick real numbers once you see how long a plan or coding run typically takes.
 - **Per-kind timeouts.** One `dispatch_timeout_minutes` applies to every dispatch; analysis stalls would be caught sooner with a shorter limit for analysis.
@@ -266,7 +270,7 @@ Each decision has a record in [decisions/](decisions/README.md) that says why it
 
 - It never edits code itself and never merges or pushes.
 - It has no embedded chat: chat stays in the user's AI tool.
-- It is not a CI or CD system: it reads CI results and records deploys, and the repo's own pipeline runs them ([lifecycle-design.md](lifecycle-design.md)).
+- It is not a CI or CD system: it reads CI results and records deploys, and the repo's own pipeline runs them ([lifecycle-workflow.md](lifecycle-workflow.md)).
 - It has no vulnerability scanner of its own: it runs the repo's audit and static-analysis commands.
 - It does not track document versions or sync in the background: pulls and pushes are explicit, and a push is refused when the page version changed.
 - It has no shared database for task state: a team shares through the ticket tracker, the documentation space and `shared_dir`.

@@ -1,6 +1,6 @@
 # Learnings: how the orchestrator's memory works
 
-Learnings are short, durable notes that outlive any single task and are fed back into every later task on the same repo. They are the orchestrator's only long-term memory beyond task history.
+Learnings are short, durable notes that outlive any single task and are fed back into every later task on the same repo. Binding rules about how the work is done are a separate store: [project decisions](#project-decisions-binding-rules).
 
 Part of the [documentation](../README.md#documentation). This page is the practical guide; the reasoning behind it is under Decisions in [architecture.md](architecture.md#decisions-and-when-to-revisit-them).
 
@@ -19,6 +19,7 @@ Everything else has a better place:
 | Knowledge | Goes to | Why |
 |---|---|---|
 | A routing rule (which stages, gates, retries) | `policy.json` (`update_policy`) | Enforced by code, not by a model reading a note |
+| A binding rule about how work on the project is done ("write orders only through OrderService") | A [project decision](#project-decisions-binding-rules) | The server checks every requirement, design and plan against it |
 | A fact about the codebase (structure, conventions, deprecated modules, flaky tests) | The repo's own `.github/agents`, `.github/skills` or `CLAUDE.md` | Committed, team-visible, read by coding sessions |
 | Data about one task (artifacts, edge cases) | SQLite (`workflow.db`) | Searchable per task; see `search_precedent` |
 
@@ -56,6 +57,30 @@ Three ways only:
 
 **Never automatically from a dispatched session, a ticket or a repo file.** Those can contain text planted by someone else, and a note is injected into every future dispatch. If a dispatched session discovers a codebase fact that isn't written down anywhere, it lists it under **Suggested repo-instruction additions** in its artifact. The orchestrator shows you that, and you commit it to the repo yourself.
 
+## Project decisions: binding rules
+
+A decision is a rule that came out of earlier work and must hold in the next task, for example "Write orders only through `OrderService`; never insert into the table from a controller". Use it when a mistake was corrected and must not come back. It differs from a learning in one way: the server checks it.
+
+| Step | Who does it |
+|---|---|
+| Notice that a task was corrected | The server, from its own records: a move back from review or for a wrong spec, a second failed test run, a change request, a review that kept asking for changes, or a bug task |
+| Find the rule behind the correction | One read-only `lesson-mining` worker, at the review stage. At most 3 proposals, often none |
+| Park the proposals | The server, as memory candidates with target `decision`. Nothing is in force yet |
+| Put a rule in force | You. Approve a candidate, or say it in chat ("from now on, always ..."). The agent calls `record_decision` |
+| Give it to every session | The server: analysis, coding, test writing and review |
+| Check the requirement, design and plan | The server refuses a document that does not account for every decision in its `Decision Check` section |
+| Check the code | The AI review (optional) lists each decision; code that breaks one is a `major` finding |
+
+- **Scope.** `D1` is for one repo, `W1` for a workspace and all its child repos, `G1` for every project.
+- **Conflict.** When a task needs to break a decision, the document asks you. Your answer holds for the later documents of that task. Nobody else can answer: not a suggested default, not an autonomous run.
+- **A new decision applies at once**, also to a document that is waiting to move on: the next step sends it back to account for the rule.
+- **Precedence.** Decisions stand above knowledge pages, learnings and the repo's instruction files.
+- **Retire** a rule that no longer holds (`retire_decision`, with your reason). It stays in the file and its ID is not reused. At most 30 are in force per project, because every session reads them all.
+- **Small tasks** that go straight to coding have no documents to check. Their coding session still gets the decisions, and the review checks them.
+- **Word a rule so a plan can be checked against it:** what to do, where, and what not to do.
+
+The files are `decisions/<name>.json` next to `learnings/`, and they move with `shared_dir` too.
+
 ## Memory candidates: how the agent proposes what to remember
 
 Learnings are one of three places a durable fact can live. Listed from most shared to least:
@@ -84,10 +109,11 @@ For each one the agent calls `record_memory_candidate`. This only parks a propos
 | remove | A duplicate: a stronger layer (or an earlier copy) already holds the statement | A learning that `CLAUDE.md` now says too |
 | migrate | Move content up so it can be shared | A learning that is really a code fact -> repo instructions |
 
-An add has one of three targets:
+An add has one of four targets:
 
 | Target | Meaning | When you save it |
 |---|---|---|
+| `decision` | A binding rule about how work on this project is done | The agent calls `record_decision` with the candidate; from then on the server checks it |
 | `repo_instruction` | A rule or fact coding sessions must follow in this repo | The agent prints the text; you commit it to the repo's own instruction files. The orchestrator never writes into your repo |
 | `knowledge` | A description of the code (module, domain rule, decision) | The agent drafts a page in chat; after your approval it saves it with `write_knowledge_document` |
 | `learning` | A team, ticket or process habit with no home in the repo | The agent calls `write_learning` |
@@ -149,4 +175,3 @@ Notes go stale (a team changes its process, a ticket template gets fixed). Each 
 
 - **No search or embeddings.** The files are small and read whole. Real retrieval is revisited only if keyword search demonstrably misses similar past cases (see `list_zero_hit_searches`).
 - **No codemap or code index.** An index goes stale as code changes. Structural overviews belong in the repo's own instruction files. Revisit only if analysis sessions spend most of their time locating code (check `duration_ms` in `dispatches/<id>/meta.json`).
-- **Not team-shared.** Learnings live in a per-machine data dir. If several people share one orchestrator setup, revisit this (see [architecture.md](architecture.md#decisions-and-when-to-revisit-them)).

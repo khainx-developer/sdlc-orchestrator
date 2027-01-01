@@ -19,7 +19,7 @@ Two situations use this playbook: the human asks you to **start or review a run*
 Your whole reply is one line. No Options block, no questions, no waiting for an answer. Never answer for the human with their name. Never call `approve_stage` with a person's name, `answer_open_questions`, `delete_task`, `update_policy`, `write_learning`, `cancel_dispatch`, or change config.
 
 1. `get_task_state`. If the task is not `autonomous`, is `parked_reason`, or its run is over, reply `skipped: <why>` and stop. If a dispatch is in flight, call `get_dispatch_result` with `wait_seconds: 55` up to 12 times; if it is still running, reply `waiting: dispatch <id> running` and stop (the next turn resumes).
-2. Work the task with the normal loop (`list_valid_transitions`, dispatch, `record_stage_artifact`, `transition_stage`) as far as it goes in this turn. Where the normal loop would stop for the human, do this instead:
+2. Call `advance_task` again and again, as far as it goes in this turn. It retries failed sessions and failed tests up to their limits by itself. Where it stops for the human, do this instead:
 
 | It would stop for | Do this |
 |---|---|
@@ -28,9 +28,9 @@ Your whole reply is one line. No Options block, no questions, no waiting for an 
 | A breakdown | Record it, then `approve_stage(task_id, "breakdown", "autonomous:<run_id>")`. If refused, park. If approved, create the child tasks (they join the run on their own; the parent is then only an overview). |
 | `needs_clarification` from a coding session | `park_task` with its question as `question`. Never answer it. |
 | `spec_wrong` | `report_spec_wrong` as usual, then `autonomous_answer_open_questions` on the returned document. If the server refuses (cap reached), park. |
-| `frozen_test_violation` | Retry once with an explicit instruction not to touch the frozen files; if it happens again, park. |
-| `scope_violation` (warn) | Keep the files, and `record_edge_case` listing them and why you kept them. If the dispatch failed because `scope_check` is fail, retry once naming those files in `target_files` only if the plan truly needs them; otherwise park. |
-| A failed or timed-out dispatch | Retry the same step at most `max_dispatch_retries` times (see `get_policy`), then park. Never cancel a running dispatch yourself; `dispatch_timeout_minutes` ends it. |
+| `frozen_test_violation` | Retry once by hand (`dispatch_coding_task`) with an explicit instruction not to touch the frozen files; if it happens again, park. |
+| `scope_violation` | When it is only a warning, keep the files and `record_edge_case` listing them and why. If the dispatch failed because `scope_check` is fail, retry once by hand naming those files in `target_files`, only if the plan truly needs them; otherwise park. |
+| The attempt limit for failed sessions | `park_task`. Never cancel a running dispatch yourself; `dispatch_timeout_minutes` ends it. |
 | Tests still failing at `max_test_retries` | Follow the server (`review` with `needs_attention`), then `park_task("tests still failing after N attempts", question = the failing test names)`. Do not call it done. |
 | Offers that cost a session (independent AI review, browser verification, tests first when `tests_first` is false) | Skip them. Never offer `dispatch_verify_task`: it needs the developer at a terminal. Do `tests first` only when `get_repo_settings` says it is on. |
 | Anything else that would need the human, or you are unsure | `park_task`. Never guess, never invent an answer. |

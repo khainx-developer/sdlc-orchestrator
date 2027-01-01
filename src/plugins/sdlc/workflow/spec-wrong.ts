@@ -3,8 +3,7 @@ import { readDispatchMeta } from "../stores/dispatch-store.js";
 import { policyVersion } from "./policy.js";
 import { addOpenQuestion } from "./questions.js";
 import type { Workflow } from "./service.js";
-
-const now = () => new Date().toISOString();
+import { now } from "../../../shared/values.js";
 
 export class SpecWrong {
   constructor(private wf: Workflow) {}

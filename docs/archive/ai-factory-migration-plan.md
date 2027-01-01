@@ -1,6 +1,8 @@
 # AI Factory migration plan
 
-Step-by-step plan to move from the current code to the target in [ai-factory-architecture.md](ai-factory-architecture.md). Core is general-purpose. The SDLC logic becomes a plugin.
+> Archived on 2027-01-01 and no longer updated. See [README.md](README.md) for the page that replaced it.
+
+Step-by-step plan to move from the current code to the target in [ai-factory-architecture.md](../ai-factory-architecture.md). Core is general-purpose. The SDLC logic becomes a plugin.
 
 **Status:** Phases 0, 1 and 2 are done, with the leftovers of Phase 1 closed (issues #44 and #52): a Core entry point for the client, explicit request fields, one execution service in Core, no worker process start outside the runtime folder, groups and health in the client. Phase 3 is done: step 3.1 (a second plugin in the tests) and step 3.2 (the decision note, section 18.3 of the vision document). Task Management and the guarded state machine stay in the SDLC plugin. Paths in the step table are the ones of the time; where a folder moved, the table says where it lives now.
 
@@ -34,10 +36,10 @@ The outside behaviour does not change. The MCP tools, the CLI, the dashboard and
 ## Rules for every step
 
 - One step is one reviewable change. `npm test` passes before and after it.
-- A test comes first (see [AGENTS.md](../AGENTS.md)). A rule that moves keeps its refusal test.
+- A test comes first (see [AGENTS.md](../../AGENTS.md)). A rule that moves keeps its refusal test.
 - No tool, CLI or stored-data change is visible to a user, unless the step says so.
 - Imports go down only. Core imports only from `ai-runtime-adapter/`, `shared/` and itself. The adapter layer imports only `shared/` and itself.
-- Update the docs the step touches, and record shipped work in [features.md](features.md).
+- Update the docs the step touches, and record shipped work in [features.md](../features.md).
 - No comments, no new dependencies, no real names.
 
 ## Target layout

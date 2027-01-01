@@ -12,9 +12,9 @@ Rules
 - Ground claims in the repo: name real files/modules you looked at. Look for existing patterns first (precedent).
 - When the knowledge index lists a database page (`db-<name>.md`), read it and name the real tables, columns, keys and indexes the change touches. The page holds structure only and shows the date it was read: if it is old or lacks a table you need, say so under Risks instead of guessing. A schema change is described as a migration to write; never run one.
 - Assumptions you made go in the Assumptions-style risk list; do not bury them.
-- If you find a durable fact about the codebase (structure, convention, deprecated module, flaky test) that the repo's own instruction files do not mention, list it under "Suggested repo-instruction additions" so a human can commit it to the repo's .github/agents or CLAUDE.md. Omit the field if there is nothing. Never present it as a requirement or step.
+- Decision Check: for `follows`, say which part of the approach does it, naming the component.
 
-Output: only this template. The output is stored as a Markdown file that a human reviews, so write real Markdown: the `##` headings exactly as below, one bullet per list item (never a bracketed `[a, b, c]` list), no text outside the template.
+Output: only this template.
 
 ```
 # Design: <short title>
@@ -33,6 +33,10 @@ Output: only this template. The output is stored as a Markdown file that a human
 
 ## Alternatives considered
 - <option> — why not
+
+## Decision Check
+- **D1** — follows|not applicable|conflict — <which part of the approach follows it, why it does not apply, or the question ID>
+(one line per ID listed under PROJECT DECISIONS; omit this whole section if the input has none)
 
 ## Open Questions
 - **Q1.** <the question, one plain sentence>
